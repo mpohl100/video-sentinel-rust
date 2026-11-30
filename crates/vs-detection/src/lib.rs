@@ -10,3 +10,5 @@ pub(crate) use vs_tracing::{traced_mosaics, traces};
 pub mod bucketed_mosaics;
 pub mod eye;
 pub mod object_detection;
+pub mod triangles_3d;
+
