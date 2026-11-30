@@ -20,8 +20,30 @@ pub struct BucketedMosaicsPerSection {
 }
 
 impl BucketedMosaicsPerSection {
-    pub(super) fn region(&self) -> &WrappedRelativeRectangle {
+    pub fn region(&self) -> &WrappedRelativeRectangle {
         &self.region
+    }
+
+    pub fn get_all_mosaics(&self) -> Vec<TracedRelativeMosaic> {
+        self.bucket.values().flat_map(|v| v.clone()).collect()
+    }
+
+    pub fn get_overlapping_mosaics(&self, rectangle: &Rectangle) -> Vec<TracedRelativeMosaic> { 
+        let mut overlapping_mosaics = Vec::new();
+        for mosaics in self.bucket.values() {
+            for mosaic in mosaics {
+                let bounding_box = Rectangle::new_from_math_rectangle(
+                    &mosaic
+                        .get_relative_mosaic()
+                        .get_bounding_box()
+                        .to_global_rectangle(),
+                );
+                if bounding_box.overlaps(rectangle) {
+                    overlapping_mosaics.push(mosaic.clone());
+                }
+            }
+        }
+        overlapping_mosaics
     }
 }
 

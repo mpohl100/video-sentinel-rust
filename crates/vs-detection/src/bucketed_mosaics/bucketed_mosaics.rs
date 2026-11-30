@@ -36,6 +36,14 @@ impl BucketedMosaics {
         BucketedMosaics { sections }
     }
 
+    pub fn get_all_mosaics(&self) -> Vec<TracedRelativeMosaic> {
+        let mut all_mosaics = Vec::new();
+        for section in &self.sections {
+            all_mosaics.extend(section.get_all_mosaics());
+        }
+        all_mosaics
+    }
+
     pub fn add_mosaic(&mut self, mosaic: &TracedRelativeMosaic) {
         for section in &mut self.sections {
             section.add_mosaic(mosaic.clone());
@@ -108,7 +116,7 @@ impl BucketedMosaics {
         mosaics_by_center_of_mass.into_values().collect()
     }
 
-    pub(super) fn get_overlapping_sections(
+    pub fn get_overlapping_sections(
         &self,
         bounding_box: Rectangle,
     ) -> Vec<&BucketedMosaicsPerSection> {
@@ -116,6 +124,10 @@ impl BucketedMosaics {
             .iter()
             .filter(|section| section.region().overlaps(&bounding_box))
             .collect()
+    }
+
+    pub fn get_sections(&self) -> &Vec<BucketedMosaicsPerSection> {
+        &self.sections
     }
 
     fn calculate_regions(tile_params: TileParams) -> Vec<WrappedRelativeRectangle> {
