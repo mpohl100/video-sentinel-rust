@@ -18,6 +18,8 @@ use funcs::{
     compare_with_rotation, deduce_longest_radius, deduce_slices_from_mosaic, f64_from_usize,
     trace_debug_enabled, deduce_slices_from_pizza, get_overlaps
 };
+
+pub use funcs::combine_skeletons;
 pub use polar_slice::PolarSlice;
 use ratio::Ratio;
 use tag::Tag;

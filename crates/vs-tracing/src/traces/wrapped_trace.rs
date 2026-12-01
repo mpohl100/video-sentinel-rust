@@ -9,6 +9,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::Trace;
+use crate::traces::Skeleton;
+use crate::ring::Pizza;
 
 #[derive(Clone)]
 pub struct WrappedTrace {
@@ -32,5 +34,15 @@ impl WrappedTrace {
         let mut self_trace = self.trace.lock().unwrap();
         let mut other_trace = other.trace.lock().unwrap();
         self_trace.compare_with(target_similarity, &mut other_trace)
+    }
+
+    pub fn to_pizza(&self) -> Pizza {
+        let trace = self.trace.lock().unwrap();
+        trace.to_pizza()
+    }
+
+    pub fn get_skeleton(&self) -> Skeleton {
+        let trace = self.trace.lock().unwrap();
+        trace.get_skeleton()
     }
 }

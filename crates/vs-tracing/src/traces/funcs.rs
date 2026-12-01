@@ -15,6 +15,7 @@ use crate::math::PolarCoordinates;
 use crate::math::Rectangle;
 use crate::mosaics::WrappedMosaic;
 use crate::ring::Pizza;
+use crate::traces::Skeleton;
 use num_traits::ToPrimitive;
 use rs_math3d::Vec3d;
 use smallvec::SmallVec;
@@ -376,4 +377,15 @@ pub(super) fn deduce_longest_radius(
         }
     }
     longest_radius
+}
+
+pub fn combine_skeletons(skeletons: &[Skeleton]) -> Option<Skeleton> {
+    if skeletons.is_empty() {
+        return None;
+    }
+    let mut combined = skeletons[0].clone();
+    for skeleton in skeletons.iter().skip(1) {
+        combined = combined.combine_with(skeleton);
+    }
+    Some(combined)
 }

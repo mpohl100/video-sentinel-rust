@@ -111,4 +111,11 @@ impl AnonymizedCoordinateSystem {
             AnonymizedCoordinateSystem::Indirect(wrapped_cs) => wrapped_cs.align_x_axis_with(other),
         }
     }
+
+    pub fn get_origin(&self) -> Vec3d {
+        match self {
+            AnonymizedCoordinateSystem::Direct(cs) => cs.origin(),
+            AnonymizedCoordinateSystem::Indirect(wrapped_cs) => wrapped_cs.origin(),
+        }
+    }
 }
