@@ -1,8 +1,12 @@
+
+
 use vs_math::math::CoordinateSystem;
 
 use crate::traces::trace_params::TraceParams;
 use crate::traces::funcs::f64_from_usize;
 use crate::math::AnonymizedCoordinateSystem;
+use vs_math::math::Ray;
+use rs_math3d::FloatVector;
 
 use rs_math3d::Vec3d;
 
@@ -56,5 +60,28 @@ impl Skeleton {
 
     pub fn get_delta_angle_degrees(&self) -> f64 {
         self.delta_angle
+    }
+
+    pub fn combine_with(&self, other: &Skeleton) -> Skeleton {
+        let this_skeleton_midpoint = self.coordinate_system.get_origin();
+        let other_skeleton_midpoint = other.coordinate_system.get_origin();
+        let direction_vec = other_skeleton_midpoint - this_skeleton_midpoint;
+        let ray = Ray::new(this_skeleton_midpoint, direction_vec);
+        let first_point = ray.get_point_on_ray(-self.get_radius());
+        let second_point = ray.get_point_on_ray(direction_vec.length() + other.get_radius());
+
+        let midpoint = (first_point + second_point) * 0.5;
+        let combined_radius = (second_point - midpoint).length();
+        
+        let combined_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+            midpoint,
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+        ));
+        Skeleton {
+            coordinate_system: combined_coordinate_system,
+            delta_angle: self.delta_angle,
+            radius: combined_radius,
+        }
     }
 }

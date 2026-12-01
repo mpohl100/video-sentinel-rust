@@ -13,6 +13,7 @@ mod polar_coordinates;
 mod rectangle;
 mod regioned_angle;
 mod wrapped_coordinate_system;
+mod ray;
 
 pub use anonymized_coordinate_system::AnonymizedCoordinateSystem;
 pub use circle::Circle;
@@ -32,3 +33,4 @@ pub use polar_coordinates::PolarCoordinates;
 pub use rectangle::Rectangle;
 pub use regioned_angle::RegionedAngle;
 pub use wrapped_coordinate_system::WrappedCoordinateSystem;
+pub use ray::Ray;

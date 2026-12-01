@@ -116,6 +116,10 @@ impl Trace {
         }
     }
 
+    pub fn get_skeleton(&self) -> Skeleton {
+        self.skeleton.clone()
+    }
+
     fn make_relative_ratio_lines(ratio_lines: &[RatioLine], skeleton: &Skeleton) -> Vec<RatioLine> {
         let mut relative_ratio_lines = Vec::with_capacity(ratio_lines.len());
         for (i, ratio_line) in ratio_lines.iter().enumerate() {
