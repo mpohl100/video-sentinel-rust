@@ -57,6 +57,19 @@ impl RingSector {
         polar_coordinares.to_cartesian()
     }
 
+    pub fn get_max_distance_to_point(&self, point: CoordinatedPoint) -> f64 {
+        let coordinated_start_angle = self.top_left.get_angle();
+        let coordinated_end_angle = self.bottom_right.get_angle();
+        let top_circle = CoordinatedCircle::new(CoordinatedPoint::new(self.top_left.get_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)), self.top_left.get_radius());
+        let top_partial_circle = CoordinatedPartialCircle::new(top_circle.clone(), coordinated_start_angle.clone(), coordinated_end_angle.clone());
+        let bottom_circle = CoordinatedCircle::new(CoordinatedPoint::new(self.bottom_right.get_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)), self.bottom_right.get_radius());
+        let bottom_partial_circle = CoordinatedPartialCircle::new(bottom_circle.clone(), coordinated_start_angle, coordinated_end_angle);
+      
+        let distance_to_top = top_partial_circle.get_max_distance_to_point(point.clone());
+        let distance_to_bottom = bottom_partial_circle.get_max_distance_to_point(point);
+        distance_to_top.max(distance_to_bottom)
+    }
+
     pub fn get_intersection_with_x_axis(
         &self,
         coordinate_system: AnonymizedCoordinateSystem,

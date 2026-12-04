@@ -1,4 +1,4 @@
-use vs_math::math::{AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedRegionedAngle};
+use vs_math::math::{AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedRegionedAngle, CoordinatedPoint};
 
 use crate::math::CoordinatedLine;
 use crate::ring::ring_sector::RingSector;
@@ -41,7 +41,7 @@ impl Pizza {
     pub fn calculate_smallest_possible_surrounding_skeleton(&self, num_skeleton: usize) -> Skeleton {
         let all_center_of_masses = self.ring_sectors.iter().map(|rs| (rs.get_center_of_mass(), rs.get_area())).collect::<Vec<_>>();
         let weighted_center_of_mass = all_center_of_masses.iter().fold((0.0, 0.0, 0.0), |acc, (point, area)| {
-            let Vec3d { x, y, z } = point.get_local_point();
+            let Vec3d { x, y, z } = point.to_global_point().get_local_point();
             (acc.0 + x * area, acc.1 + y * area, acc.2 + z * area)
         });
         let total_area: f64 = all_center_of_masses.iter().map(|(_, area)| *area).sum();
@@ -50,13 +50,18 @@ impl Pizza {
             weighted_center_of_mass.1 / total_area,
             weighted_center_of_mass.2 / total_area,
         );
+        let global_coordinate_system = AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+        ));
+        let global_weighted_center_of_mass = CoordinatedPoint::new(global_coordinate_system.clone(), weighted_center_of_mass.clone());
         let skeleton_coordinate_system = AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
             weighted_center_of_mass,
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
-        let longest_radius = 1.0;
-
-        Skeleton::new_from_trace_params(skeleton_coordinate_system, TraceParams::new(num_skeleton), longest_radius)
+        let longest_radiuses = self.ring_sectors.iter().map(|rs| rs.get_max_distance_to_point(global_weighted_center_of_mass.clone())).collect::<Vec<_>>();
+        Skeleton::new_from_trace_params(skeleton_coordinate_system, TraceParams::new(num_skeleton), *longest_radiuses.iter().max_by(|a, b| a.partial_cmp(b).unwrap()).unwrap())
     }
 }
