@@ -6,6 +6,7 @@ use vs_math::math::CoordinatedPoint;
 use vs_math::math::CoordinatedRegionedAngle;
 use vs_math::math::CoordinatedPartialCircle;
 use vs_math::math::PolarCoordinates;
+use vs_math::math::RegionedAngle;
 
 use rs_math3d::Vec3d;
 
@@ -43,6 +44,17 @@ impl RingSector {
         let bottom_right_radius = self.bottom_right.get_radius();
         let angle_diff = self.top_left.get_angle().get_angle_degrees() - self.bottom_right.get_angle().get_angle_degrees();
         (top_left_radius.powi(2) - bottom_right_radius.powi(2)) * angle_diff.to_radians().abs() * 0.5
+    }
+
+    pub fn get_center_of_mass(&self) -> CoordinatedPoint {
+        let radius = (self.top_left.get_radius() + self.bottom_right.get_radius()) / 2.0;
+        let angle = (self.top_left.get_angle().get_angle_degrees() + self.bottom_right.get_angle().get_angle_degrees()) / 2.0;
+        let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+            self.top_left.get_coordinate_system(),
+            RegionedAngle::new(angle, 0.0, 360.0),
+        );
+        let polar_coordinares = PolarCoordinates::new(radius, coordinated_regioned_angle);
+        polar_coordinares.to_cartesian()
     }
 
     pub fn get_intersection_with_x_axis(
