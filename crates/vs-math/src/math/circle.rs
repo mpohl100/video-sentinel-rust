@@ -6,8 +6,13 @@
     clippy::unused_async_trait_impl
 )]
 
+use crate::math::AnonymizedCoordinateSystem;
+use crate::math::CoordinateSystem;
+use crate::math::CoordinatedRegionedAngle;
+use crate::math::PolarCoordinates;
 use crate::math::RegionedAngle;
 use crate::math::get_circle_line_intersection_points;
+use crate::math::regioned_angle;
 use rs_math3d::{FloatVector, Vec3d};
 
 use super::Rectangle;
@@ -100,19 +105,38 @@ impl PartialCircle {
         intersection_points_raw
             .iter()
             .filter(|p| {
-                let vec = **p - self.circle.center();
-                let arcsin_angle_degrees =
-                    (vec.y / self.circle.radius()).asin() * 180.0 / std::f64::consts::PI;
-                let angle = if vec.x >= 0.0 {
-                    arcsin_angle_degrees
-                } else {
-                    180.0 - arcsin_angle_degrees
-                };
-                let regioned_angle = RegionedAngle::new(angle, 0.0, 360.0);
+                let regioned_angle = self.get_angle_of_point_on_circle(**p);
                 regioned_angle.get_angle() >= self.start_angle.get_angle()
                     && regioned_angle.get_angle() <= self.end_angle.get_angle()
             }).map(|p| *p)
             .collect()
+    }
+
+    pub fn get_max_distance_to_point(&self, point: Vec3d) -> f64 {
+        // calculate the point behind the circle center relative to the given point
+        let direction = point - self.circle.center();
+        let farthest_point = self.circle.center() - direction.normalize() * self.circle.radius();
+        let regioned_angle = self.get_angle_of_point_on_circle(farthest_point);
+        if regioned_angle.get_angle() >= self.start_angle.get_angle()
+            && regioned_angle.get_angle() <= self.end_angle.get_angle()
+        {
+            (farthest_point - point).length()
+        } else {
+            let coordinate_system = AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+                self.circle.center(),
+                Vec3d::new(1.0, 0.0, 0.0),
+                Vec3d::new(0.0, 1.0, 0.0),
+            ));
+            let start_angle = CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.start_angle);
+            let start_point = PolarCoordinates::new(self.circle.radius(), start_angle);
+            let start_point_cartesian = start_point.to_cartesian().to_global_point().get_local_point();
+            let start_distance = (start_point_cartesian - point).length();
+            let end_angle = CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.end_angle);
+            let end_point = PolarCoordinates::new(self.circle.radius(), end_angle);
+            let end_point_cartesian = end_point.to_cartesian().to_global_point().get_local_point();
+            let end_distance = (end_point_cartesian - point).length();
+            start_distance.max(end_distance)
+        }
     }
 
     #[must_use]
@@ -128,5 +152,16 @@ impl PartialCircle {
     #[must_use]
     pub fn get_end_angle(&self) -> RegionedAngle {
         self.end_angle
+    }
+
+    fn get_angle_of_point_on_circle(&self, point: Vec3d) -> RegionedAngle {
+        let vec = point - self.circle.center();
+        let arcsin_angle_degrees = (vec.y / self.circle.radius()).asin() * 180.0 / std::f64::consts::PI;
+        let angle = if vec.x >= 0.0 {
+            arcsin_angle_degrees
+        } else {
+            180.0 - arcsin_angle_degrees
+        };
+        RegionedAngle::new(angle, 0.0, 360.0)
     }
 }

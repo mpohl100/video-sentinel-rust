@@ -165,4 +165,19 @@ impl CoordinatedPartialCircle {
             })
             .collect::<Vec<_>>()
     }
+
+    pub fn get_max_distance_to_point(&self, point: CoordinatedPoint) -> f64 {
+        let global_circle = self.circle.to_global_circle();
+        let global_point = point.to_global_point().get_local_point();
+        let global_coordinate_system =
+            AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+                Vec3d::new(0.0, 0.0, 0.0),
+                Vec3d::new(1.0, 0.0, 0.0),
+                Vec3d::new(0.0, 1.0, 0.0),
+            ));
+        let start_angle = self.start_angle.convert_to(global_coordinate_system.clone()).get_regioned_angle();
+        let end_angle = self.end_angle.convert_to(global_coordinate_system.clone()).get_regioned_angle();
+        let partial_circle = PartialCircle::new(global_circle, start_angle, end_angle);
+        partial_circle.get_max_distance_to_point(global_point)
+    }
 }
