@@ -29,15 +29,10 @@ impl RingSector {
             angles.0.clone(),
             angles.1.convert_to(angles.0.get_coordinate_system()),
         );
-        let (bigger_angle, smaller_angle) =
-            if converted_angles.0.get_angle_degrees() > converted_angles.1.get_angle_degrees() {
-                (converted_angles.0, converted_angles.1)
-            } else {
-                (converted_angles.1, converted_angles.0)
-            };
+        let (start_angle, end_angle) = Self::order_angles(&converted_angles.0, &converted_angles.1);
         Self {
-            top_left: PolarCoordinates::new(bigger_radius, bigger_angle),
-            bottom_right: PolarCoordinates::new(smaller_radius, smaller_angle),
+            top_left: PolarCoordinates::new(bigger_radius, start_angle),
+            bottom_right: PolarCoordinates::new(smaller_radius, end_angle),
         }
     }
 
@@ -56,23 +51,23 @@ impl RingSector {
     pub fn get_area(&self) -> f64 {
         let top_left_radius = self.top_left.get_radius();
         let bottom_right_radius = self.bottom_right.get_radius();
-        let angle_diff = self.top_left.get_angle().get_angle_degrees()
-            - self.bottom_right.get_angle().get_angle_degrees();
-        (top_left_radius.powi(2) - bottom_right_radius.powi(2))
-            * angle_diff.to_radians().abs()
-            * 0.5
+        let angle_diff = self.angle_span_degrees();
+        (top_left_radius.powi(2) - bottom_right_radius.powi(2)) * angle_diff.to_radians() * 0.5
     }
 
     #[must_use]
     pub fn get_center_of_mass(&self) -> CoordinatedPoint {
         let radius = f64::midpoint(self.top_left.get_radius(), self.bottom_right.get_radius());
-        let angle = f64::midpoint(
-            self.top_left.get_angle().get_angle_degrees(),
-            self.bottom_right.get_angle().get_angle_degrees(),
-        );
+        let (start_angle, _) = self.ordered_arc_angles();
+        let angle_degrees = start_angle.get_angle_degrees() + self.angle_span_degrees() / 2.0;
+        let start_regioned_angle = start_angle.get_regioned_angle();
         let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
-            self.top_left.get_coordinate_system(),
-            RegionedAngle::new(angle, 0.0, 360.0),
+            start_angle.get_coordinate_system(),
+            RegionedAngle::new(
+                angle_degrees,
+                start_regioned_angle.get_min_degrees(),
+                start_regioned_angle.get_max_degrees(),
+            ),
         );
         let polar_coordinares = PolarCoordinates::new(radius, coordinated_regioned_angle);
         polar_coordinares.to_cartesian()
@@ -80,8 +75,7 @@ impl RingSector {
 
     #[must_use]
     pub fn get_max_distance_to_point(&self, point: &CoordinatedPoint) -> f64 {
-        let coordinated_start_angle = self.top_left.get_angle();
-        let coordinated_end_angle = self.bottom_right.get_angle();
+        let (coordinated_start_angle, coordinated_end_angle) = self.ordered_arc_angles();
         let top_circle = CoordinatedCircle::new(
             CoordinatedPoint::new(
                 self.top_left.get_coordinate_system(),
@@ -131,8 +125,7 @@ impl RingSector {
             .get_bottom_left_cartesian()
             .convert_to(coordinate_system.duplicate());
 
-        let coordinated_start_angle = self.top_left.get_angle();
-        let coordinated_end_angle = self.bottom_right.get_angle();
+        let (coordinated_start_angle, coordinated_end_angle) = self.ordered_arc_angles();
         // calculate the intersection of the top partial circle with the x-axis as an Option<f64>
         let top_circle = CoordinatedCircle::new(
             CoordinatedPoint::new(
@@ -243,24 +236,23 @@ impl RingSector {
                 let br_radius = self.bottom_right.get_radius()
                     + (self.top_left.get_radius() - self.bottom_right.get_radius())
                         * (f64_from_usize(j) / f64_from_usize(num_steps_radius));
-                let tl_angle = self.bottom_right.get_angle().get_angle_degrees()
-                    + (self.top_left.get_angle().get_angle_degrees()
-                        - self.bottom_right.get_angle().get_angle_degrees())
-                        * (f64_from_usize(i + 1) / f64_from_usize(num_steps_angle));
-                let br_angle = self.bottom_right.get_angle().get_angle_degrees()
-                    + (self.top_left.get_angle().get_angle_degrees()
-                        - self.bottom_right.get_angle().get_angle_degrees())
+                let (start_angle, _) = self.ordered_arc_angles();
+                let tl_angle = start_angle.get_angle_degrees()
+                    + self.angle_span_degrees()
                         * (f64_from_usize(i) / f64_from_usize(num_steps_angle));
+                let br_angle = start_angle.get_angle_degrees()
+                    + self.angle_span_degrees()
+                        * (f64_from_usize(i + 1) / f64_from_usize(num_steps_angle));
 
                 let tl_regioned_angle = RegionedAngle::new(tl_angle, 0.0, 360.0);
                 let br_regioned_angle = RegionedAngle::new(br_angle, 0.0, 360.0);
 
                 let tl_coordinated_regioned_angle = CoordinatedRegionedAngle::new(
-                    self.top_left.get_angle().get_coordinate_system(),
+                    start_angle.get_coordinate_system(),
                     tl_regioned_angle,
                 );
                 let br_coordinated_regioned_angle = CoordinatedRegionedAngle::new(
-                    self.bottom_right.get_angle().get_coordinate_system(),
+                    start_angle.get_coordinate_system(),
                     br_regioned_angle,
                 );
 
@@ -270,6 +262,29 @@ impl RingSector {
             }
         }
         subdivided_ring_sectors
+    }
+
+    fn angle_span_degrees(&self) -> f64 {
+        let (start, end) = self.ordered_arc_angles();
+        (end.get_angle_degrees() - start.get_angle_degrees()).rem_euclid(360.0)
+    }
+
+    fn order_angles(
+        start_angle: &CoordinatedRegionedAngle,
+        end_angle: &CoordinatedRegionedAngle,
+    ) -> (CoordinatedRegionedAngle, CoordinatedRegionedAngle) {
+        let end_angle = end_angle.convert_to(start_angle.get_coordinate_system());
+        let span =
+            (end_angle.get_angle_degrees() - start_angle.get_angle_degrees()).rem_euclid(360.0);
+        if span > 180.0 {
+            (end_angle, start_angle.clone())
+        } else {
+            (start_angle.clone(), end_angle)
+        }
+    }
+
+    fn ordered_arc_angles(&self) -> (CoordinatedRegionedAngle, CoordinatedRegionedAngle) {
+        Self::order_angles(&self.top_left.get_angle(), &self.bottom_right.get_angle())
     }
 
     fn calculate_two_contained_triangles(&self) -> Vec<CoordinatedTriangle> {

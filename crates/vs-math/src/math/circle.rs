@@ -102,26 +102,30 @@ impl PartialCircle {
     #[must_use]
     pub fn get_intersection_points(&self, line: &super::Line) -> Vec<Vec3d> {
         let intersection_points_raw = get_circle_line_intersection_points(&self.circle, line);
-        intersection_points_raw
-            .iter()
-            .filter(|p| {
-                let regioned_angle = self.get_angle_of_point_on_circle(**p);
-                regioned_angle.get_angle() >= self.start_angle.get_angle()
-                    && regioned_angle.get_angle() <= self.end_angle.get_angle()
-            })
-            .copied()
-            .collect()
+        let duplicate_tolerance = self.circle.radius().abs() * 1e-10 + f64::EPSILON;
+        let mut intersection_points = Vec::new();
+        for point in intersection_points_raw {
+            if self.contains_angle(self.get_angle_of_point_on_circle(point))
+                && intersection_points
+                    .iter()
+                    .all(|existing: &Vec3d| (*existing - point).length() > duplicate_tolerance)
+            {
+                intersection_points.push(point);
+            }
+        }
+        intersection_points
     }
 
     #[must_use]
     pub fn get_max_distance_to_point(&self, point: Vec3d) -> f64 {
         // calculate the point behind the circle center relative to the given point
         let direction = point - self.circle.center();
+        if direction.length() == 0.0 {
+            return self.circle.radius();
+        }
         let farthest_point = self.circle.center() - direction.normalize() * self.circle.radius();
         let regioned_angle = self.get_angle_of_point_on_circle(farthest_point);
-        if regioned_angle.get_angle() >= self.start_angle.get_angle()
-            && regioned_angle.get_angle() <= self.end_angle.get_angle()
-        {
+        if self.contains_angle(regioned_angle) {
             (farthest_point - point).length()
         } else {
             let coordinate_system = AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
@@ -171,5 +175,14 @@ impl PartialCircle {
             180.0 - arcsin_angle_degrees
         };
         RegionedAngle::new(angle, 0.0, 360.0)
+    }
+
+    fn contains_angle(&self, angle: RegionedAngle) -> bool {
+        let start = self.start_angle.get_angle().rem_euclid(360.0);
+        let end = self.end_angle.get_angle().rem_euclid(360.0);
+        let angle = angle.get_angle().rem_euclid(360.0);
+        let span = (end - start).rem_euclid(360.0);
+        let offset = (angle - start).rem_euclid(360.0);
+        offset <= span + 1e-10
     }
 }

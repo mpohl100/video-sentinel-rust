@@ -18,6 +18,9 @@ use crate::traces::Skeleton;
 use crate::traces::absolute_trace::AbsoluteTrace;
 use rs_math3d::Vec3d;
 use std::fmt::Write as _;
+use std::sync::Mutex;
+#[cfg(test)]
+use std::sync::MutexGuard;
 
 use super::{
     RatioLine, TraceParams, calculate_center_of_mass, calculate_total_mass,
@@ -32,15 +35,28 @@ pub enum TraceSource {
     AbsoluteTrace,
 }
 
-#[derive(Clone)]
 pub struct Trace {
     source: Option<TraceSource>,
     params: TraceParams,
-    skeleton: Skeleton,
-    ratio_lines: Vec<RatioLine>,
-    ratio_lines_populated: bool,
+    skeleton: Mutex<Skeleton>,
+    ratio_lines: Mutex<Vec<RatioLine>>,
+    ratio_lines_populated: Mutex<bool>,
     total_mass: f64,
     total_surrounding_circle_area: f64,
+}
+
+impl Clone for Trace {
+    fn clone(&self) -> Self {
+        Self {
+            source: self.source.clone(),
+            params: self.params,
+            skeleton: Mutex::new(self.skeleton.lock().unwrap().clone()),
+            ratio_lines: Mutex::new(self.ratio_lines.lock().unwrap().clone()),
+            ratio_lines_populated: Mutex::new(*self.ratio_lines_populated.lock().unwrap()),
+            total_mass: self.total_mass,
+            total_surrounding_circle_area: self.total_surrounding_circle_area,
+        }
+    }
 }
 
 impl Trace {
@@ -53,18 +69,18 @@ impl Trace {
         Self {
             source: None,
             params: TraceParams::new(ratio_lines.len()),
-            skeleton: Skeleton::default(),
-            ratio_lines,
-            ratio_lines_populated: true,
+            skeleton: Mutex::new(Skeleton::default()),
+            ratio_lines: Mutex::new(ratio_lines),
+            ratio_lines_populated: Mutex::new(true),
             total_mass,
             total_surrounding_circle_area,
         }
     }
 
     #[cfg(test)]
-    pub(super) fn ratio_lines(&mut self) -> &Vec<RatioLine> {
+    pub(super) fn ratio_lines(&self) -> MutexGuard<'_, Vec<RatioLine>> {
         self.populate_ratio_lines();
-        &self.ratio_lines
+        self.ratio_lines.lock().unwrap()
     }
 }
 
@@ -75,9 +91,9 @@ impl Trace {
         Trace {
             source: Some(TraceSource::Single(mosaic.clone())),
             params,
-            skeleton: Skeleton::default(),
-            ratio_lines: Vec::new(),
-            ratio_lines_populated: false,
+            skeleton: Mutex::new(Skeleton::default()),
+            ratio_lines: Mutex::new(Vec::new()),
+            ratio_lines_populated: Mutex::new(false),
             total_mass: calculate_total_mass(std::slice::from_ref(mosaic)),
             total_surrounding_circle_area: calculate_total_surrounding_circle_area(
                 std::slice::from_ref(mosaic),
@@ -91,9 +107,9 @@ impl Trace {
         Trace {
             source: Some(TraceSource::Multiple(mosaics.to_vec())),
             params,
-            skeleton: Skeleton::default(),
-            ratio_lines: Vec::new(),
-            ratio_lines_populated: false,
+            skeleton: Mutex::new(Skeleton::default()),
+            ratio_lines: Mutex::new(Vec::new()),
+            ratio_lines_populated: Mutex::new(false),
             total_mass: calculate_total_mass(mosaics),
             total_surrounding_circle_area: calculate_total_surrounding_circle_area(mosaics),
         }
@@ -108,9 +124,9 @@ impl Trace {
         Trace {
             source: Some(TraceSource::AbsoluteTrace),
             params: *absolute_trace.params(),
-            skeleton: absolute_trace.skeleton().clone(),
-            ratio_lines: relative_ratio_lines,
-            ratio_lines_populated: true,
+            skeleton: Mutex::new(absolute_trace.skeleton().clone()),
+            ratio_lines: Mutex::new(relative_ratio_lines),
+            ratio_lines_populated: Mutex::new(true),
             total_mass: absolute_trace.total_mass(),
             total_surrounding_circle_area: absolute_trace.total_surrounding_circle_area(),
         }
@@ -118,7 +134,8 @@ impl Trace {
 
     #[must_use]
     pub fn get_skeleton(&self) -> Skeleton {
-        self.skeleton.clone()
+        self.populate_ratio_lines();
+        self.skeleton.lock().unwrap().clone()
     }
 
     fn make_relative_ratio_lines(ratio_lines: &[RatioLine], skeleton: &Skeleton) -> Vec<RatioLine> {
@@ -152,12 +169,13 @@ impl Trace {
 
     #[cfg(test)]
     pub(super) fn ratio_lines_populated(&self) -> bool {
-        self.ratio_lines_populated
+        *self.ratio_lines_populated.lock().unwrap()
     }
 
     /// Computes and caches the ratio lines. Does nothing if already populated.
-    fn populate_ratio_lines(&mut self) {
-        if self.ratio_lines_populated {
+    fn populate_ratio_lines(&self) {
+        let mut ratio_lines_populated = self.ratio_lines_populated.lock().unwrap();
+        if *ratio_lines_populated {
             return;
         }
         let (skeleton, ratio_lines) = match &self.source {
@@ -166,15 +184,15 @@ impl Trace {
                 Self::ratio_lines_from_mosaics(mosaics, self.params)
             }
             Some(TraceSource::AbsoluteTrace) => {
-                let skeleton = self.skeleton.clone();
-                let ratio_lines = self.ratio_lines.clone();
+                let skeleton = self.skeleton.lock().unwrap().clone();
+                let ratio_lines = self.ratio_lines.lock().unwrap().clone();
                 (skeleton, ratio_lines)
             }
             None => (Skeleton::default(), Vec::new()),
         };
-        self.skeleton = skeleton;
-        self.ratio_lines = ratio_lines;
-        self.ratio_lines_populated = true;
+        *self.skeleton.lock().unwrap() = skeleton;
+        *self.ratio_lines.lock().unwrap() = ratio_lines;
+        *ratio_lines_populated = true;
     }
 
     fn ratio_lines_from_mosaic(
@@ -261,9 +279,11 @@ impl Trace {
 
     #[must_use]
     pub fn to_pizza(&self) -> Pizza {
+        self.populate_ratio_lines();
         let mut pizza = Pizza::new(Vec::new());
-        let delta_angle_degrees = 360.0 / f64_from_usize(self.ratio_lines.len());
-        for ratio_line in &self.ratio_lines {
+        let ratio_lines = self.ratio_lines.lock().unwrap();
+        let delta_angle_degrees = 360.0 / f64_from_usize(ratio_lines.len());
+        for ratio_line in ratio_lines.iter() {
             for slice in ratio_line.slices() {
                 let coordinated_regioned_delta_angle = CoordinatedRegionedAngle::new(
                     slice
@@ -287,14 +307,16 @@ impl Trace {
     pub fn compare_with(&mut self, target_similarity: f64, other: &mut Trace) -> f64 {
         self.populate_ratio_lines();
         other.populate_ratio_lines();
+        let self_ratio_lines = self.ratio_lines.lock().unwrap();
+        let other_ratio_lines = other.ratio_lines.lock().unwrap();
         let mut highest_similarity = 0.0;
         let first_factor = self.total_mass / self.total_surrounding_circle_area;
         let second_factor = other.total_mass / other.total_surrounding_circle_area;
         let closeness =
             (first_factor.min(second_factor) / first_factor.max(second_factor)).max(0.0);
 
-        for i in 0..self.ratio_lines.len() {
-            let similarity = compare_with_rotation(&self.ratio_lines, &other.ratio_lines, i);
+        for i in 0..self_ratio_lines.len() {
+            let similarity = compare_with_rotation(&self_ratio_lines, &other_ratio_lines, i);
             let adjusted_similarity = similarity * closeness;
             if trace_debug_enabled() {
                 println!(
@@ -317,14 +339,15 @@ impl Trace {
     #[must_use]
     pub fn dump_details(&mut self) -> String {
         self.populate_ratio_lines();
+        let ratio_lines = self.ratio_lines.lock().unwrap();
         let mut output = String::new();
         let _ = writeln!(
             output,
             "Trace {{ ratio_line_count: {} }}",
-            self.ratio_lines.len()
+            ratio_lines.len()
         );
 
-        for (line_index, ratio_line) in self.ratio_lines.iter().enumerate() {
+        for (line_index, ratio_line) in ratio_lines.iter().enumerate() {
             let _ = writeln!(
                 output,
                 "  ratio_line[{line_index}] {{ slice_count: {} }}",
