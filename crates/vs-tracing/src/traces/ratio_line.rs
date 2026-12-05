@@ -14,10 +14,12 @@ pub struct RatioLine {
 }
 
 impl RatioLine {
+    #[must_use]
     pub fn new(slices: Vec<PolarSlice>) -> Self {
         Self { slices }
     }
 
+    #[must_use]
     pub fn slices(&self) -> &Vec<PolarSlice> {
         &self.slices
     }

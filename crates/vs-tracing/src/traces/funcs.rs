@@ -307,12 +307,10 @@ pub fn deduce_slices_from_pizza(
     polar_slices.sort_by(|l, r| {
         let l_start = l
             .as_ref()
-            .map(|s| s.get_start().get_radius())
-            .unwrap_or(0.0);
+            .map_or(0.0, |s| s.get_start().get_radius());
         let r_start = r
             .as_ref()
-            .map(|s| s.get_start().get_radius())
-            .unwrap_or(0.0);
+            .map_or(0.0, |s| s.get_start().get_radius());
         l_start.partial_cmp(&r_start).unwrap()
     });
 
@@ -391,6 +389,7 @@ pub(super) fn deduce_longest_radius(
     longest_radius
 }
 
+#[must_use]
 pub fn combine_skeletons(skeletons: &[Skeleton]) -> Option<Skeleton> {
     if skeletons.is_empty() {
         return None;

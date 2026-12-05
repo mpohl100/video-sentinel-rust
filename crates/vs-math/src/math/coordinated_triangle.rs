@@ -6,32 +6,35 @@ use rs_math3d::Vec3d;
 
 #[derive(Clone)]
 pub struct CoordinatedTriangle {
-    first_point: CoordinatedPoint,
-    second_point: CoordinatedPoint,
-    third_point: CoordinatedPoint,
+    a: CoordinatedPoint,
+    b: CoordinatedPoint,
+    c: CoordinatedPoint,
 }
 
 impl CoordinatedTriangle {
+    #[must_use]
     pub fn new(
-        first_point: CoordinatedPoint,
-        second_point: CoordinatedPoint,
-        third_point: CoordinatedPoint,
+        a: CoordinatedPoint,
+        b: CoordinatedPoint,
+        c: CoordinatedPoint,
     ) -> Self {
         Self {
-            first_point,
-            second_point,
-            third_point,
+            a,
+            b,
+            c,
         }
     }
 
+    #[must_use]
     pub fn convert_to(&self, coordinate_system: AnonymizedCoordinateSystem) -> Self {
         Self {
-            first_point: self.first_point.convert_to(coordinate_system.clone()),
-            second_point: self.second_point.convert_to(coordinate_system.clone()),
-            third_point: self.third_point.convert_to(coordinate_system),
+            a: self.a.convert_to(coordinate_system.clone()),
+            b: self.b.convert_to(coordinate_system.clone()),
+            c: self.c.convert_to(coordinate_system),
         }
     }
 
+    #[must_use]
     pub fn to_global(&self) -> Self {
         self.convert_to(AnonymizedCoordinateSystem::new_direct(
             CoordinateSystem::new(
@@ -42,11 +45,12 @@ impl CoordinatedTriangle {
         ))
     }
 
+    #[must_use]
     pub fn get_local_triangle(&self) -> Triangle {
         Triangle::new(
-            self.first_point.get_local_point(),
-            self.second_point.get_local_point(),
-            self.third_point.get_local_point(),
+            self.a.get_local_point(),
+            self.b.get_local_point(),
+            self.c.get_local_point(),
         )
     }
 }

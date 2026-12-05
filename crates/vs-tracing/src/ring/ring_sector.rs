@@ -18,6 +18,7 @@ pub struct RingSector {
 }
 
 impl RingSector {
+    #[must_use]
     pub fn new_from_radiuses_and_angles(
         radiuses: (f64, f64),
         angles: (CoordinatedRegionedAngle, CoordinatedRegionedAngle),
@@ -40,6 +41,7 @@ impl RingSector {
         }
     }
 
+    #[must_use]
     pub fn new_from_polar_coordinates(
         top_left: PolarCoordinates,
         bottom_right: PolarCoordinates,
@@ -50,6 +52,7 @@ impl RingSector {
         }
     }
 
+    #[must_use]
     pub fn get_area(&self) -> f64 {
         let top_left_radius = self.top_left.get_radius();
         let bottom_right_radius = self.bottom_right.get_radius();
@@ -60,11 +63,10 @@ impl RingSector {
             * 0.5
     }
 
+    #[must_use]
     pub fn get_center_of_mass(&self) -> CoordinatedPoint {
-        let radius = (self.top_left.get_radius() + self.bottom_right.get_radius()) / 2.0;
-        let angle = (self.top_left.get_angle().get_angle_degrees()
-            + self.bottom_right.get_angle().get_angle_degrees())
-            / 2.0;
+        let radius = f64::midpoint(self.top_left.get_radius(), self.bottom_right.get_radius());
+        let angle = f64::midpoint(self.top_left.get_angle().get_angle_degrees(), self.bottom_right.get_angle().get_angle_degrees());
         let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
             self.top_left.get_coordinate_system(),
             RegionedAngle::new(angle, 0.0, 360.0),
@@ -73,6 +75,7 @@ impl RingSector {
         polar_coordinares.to_cartesian()
     }
 
+    #[must_use]
     pub fn get_max_distance_to_point(&self, point: CoordinatedPoint) -> f64 {
         let coordinated_start_angle = self.top_left.get_angle();
         let coordinated_end_angle = self.bottom_right.get_angle();
@@ -101,11 +104,12 @@ impl RingSector {
             coordinated_end_angle,
         );
 
-        let distance_to_top = top_partial_circle.get_max_distance_to_point(point.clone());
-        let distance_to_bottom = bottom_partial_circle.get_max_distance_to_point(point);
+        let distance_to_top = top_partial_circle.get_max_distance_to_point(&point);
+        let distance_to_bottom = bottom_partial_circle.get_max_distance_to_point(&point);
         distance_to_top.max(distance_to_bottom)
     }
 
+    #[must_use]
     pub fn get_intersection_with_x_axis(
         &self,
         coordinate_system: AnonymizedCoordinateSystem,
@@ -211,6 +215,7 @@ impl RingSector {
         None
     }
 
+    #[must_use]
     pub fn calculate_triangles_with_adjusted_area(
         &self,
         target_area: f64,
@@ -218,7 +223,7 @@ impl RingSector {
         let subdivided_ring_sectors = self.subdivide_to_target_area(target_area);
         subdivided_ring_sectors
             .iter()
-            .flat_map(|rs| rs.calculate_two_contained_triangles())
+            .flat_map(RingSector::calculate_two_contained_triangles)
             .collect()
     }
 

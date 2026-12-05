@@ -144,6 +144,7 @@ impl CoordinatedPartialCircle {
         }
     }
 
+    #[must_use]
     pub fn get_intersection_points(&self, line: &CoordinatedLine) -> Vec<CoordinatedPoint> {
         let global_circle = self.circle.to_global_circle();
         let global_line = line.to_global_line();
@@ -172,7 +173,8 @@ impl CoordinatedPartialCircle {
             .collect::<Vec<_>>()
     }
 
-    pub fn get_max_distance_to_point(&self, point: CoordinatedPoint) -> f64 {
+    #[must_use]
+    pub fn get_max_distance_to_point(&self, point: &CoordinatedPoint) -> f64 {
         let global_circle = self.circle.to_global_circle();
         let global_point = point.to_global_point().get_local_point();
         let global_coordinate_system =

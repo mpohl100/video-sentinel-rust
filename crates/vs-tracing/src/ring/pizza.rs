@@ -15,6 +15,7 @@ pub struct Pizza {
 }
 
 impl Pizza {
+    #[must_use]
     pub fn new(ring_sectors: Vec<RingSector>) -> Self {
         Self { ring_sectors }
     }
@@ -23,14 +24,17 @@ impl Pizza {
         self.ring_sectors.push(ring_sector);
     }
 
+    #[must_use]
     pub fn get_ring_sectors(&self) -> &Vec<RingSector> {
         &self.ring_sectors
     }
 
+    #[must_use]
     pub fn get_area(&self) -> f64 {
-        self.ring_sectors.iter().map(|rs| rs.get_area()).sum()
+        self.ring_sectors.iter().map(super::ring_sector::RingSector::get_area).sum()
     }
 
+    #[must_use]
     pub fn get_contained_lines(
         &self,
         coordinated_regioned_angle: &CoordinatedRegionedAngle,
@@ -48,6 +52,7 @@ impl Pizza {
         contained_lines
     }
 
+    #[must_use]
     pub fn calculate_smallest_possible_surrounding_skeleton(
         &self,
         num_skeleton: usize,
@@ -78,7 +83,7 @@ impl Pizza {
             ));
         let global_weighted_center_of_mass = CoordinatedPoint::new(
             global_coordinate_system.clone(),
-            weighted_center_of_mass.clone(),
+            weighted_center_of_mass,
         );
         let skeleton_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
@@ -101,6 +106,7 @@ impl Pizza {
         )
     }
 
+    #[must_use]
     pub fn calculate_triangles(&self, target_area: f64) -> Vec<CoordinatedTriangle> {
         self.ring_sectors
             .iter()
