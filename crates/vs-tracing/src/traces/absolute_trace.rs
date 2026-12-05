@@ -54,6 +54,7 @@ impl AbsoluteTrace {
 }
 
 impl AbsoluteTrace {
+    #[must_use]
     pub fn new_from_pizza(skeleton: Skeleton, pizza: &Pizza) -> Self {
         let ratio_lines = Self::ratio_lines_from_pizza(&skeleton, pizza);
         Self {
@@ -66,22 +67,27 @@ impl AbsoluteTrace {
         }
     }
 
+    #[must_use]
     pub fn params(&self) -> &TraceParams {
         &self.params
     }
 
+    #[must_use]
     pub fn skeleton(&self) -> &Skeleton {
         &self.skeleton
     }
 
+    #[must_use]
     pub fn total_mass(&self) -> f64 {
         self.total_mass
     }
 
+    #[must_use]
     pub fn total_surrounding_circle_area(&self) -> f64 {
         self.total_surrounding_circle_area
     }
 
+    #[must_use]
     pub fn ratio_lines(&self) -> &Vec<RatioLine> {
         &self.ratio_lines
     }
@@ -196,6 +202,7 @@ impl AbsoluteTrace {
             .collect()
     }
 
+    #[must_use]
     pub fn to_pizza(&self) -> Pizza {
         let mut pizza = Pizza::new(Vec::new());
         let delta_angle_degrees = 360.0 / f64_from_usize(self.ratio_lines.len());

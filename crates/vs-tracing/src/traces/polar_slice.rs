@@ -19,6 +19,7 @@ pub struct PolarSlice {
 }
 
 impl PolarSlice {
+    #[must_use]
     pub fn new(start: PolarCoordinates, end: PolarCoordinates) -> Self {
         if start.get_radius() < end.get_radius() {
             PolarSlice { start, end }
@@ -30,14 +31,17 @@ impl PolarSlice {
         }
     }
 
+    #[must_use]
     pub fn get_start(&self) -> &PolarCoordinates {
         &self.start
     }
 
+    #[must_use]
     pub fn get_end(&self) -> &PolarCoordinates {
         &self.end
     }
 
+    #[must_use]
     pub fn get_ring_sector(&self, delta_angle: CoordinatedRegionedAngle) -> RingSector {
         let radiuses = (self.start.get_radius(), self.end.get_radius());
         let half_angle = delta_angle.get_angle_degrees() / 2.0;

@@ -81,6 +81,7 @@ impl CoordinatedRegionedAngle {
         self.regioned_angle.max_degrees
     }
 
+    #[must_use]
     pub fn add_angle(&self, angle: RegionedAngle) -> CoordinatedRegionedAngle {
         let new_regioned_angle = self.regioned_angle.add_angle(angle);
         CoordinatedRegionedAngle::new(self.coordinate_system.clone(), new_regioned_angle)

@@ -112,6 +112,7 @@ impl AnonymizedCoordinateSystem {
         }
     }
 
+    #[must_use]
     pub fn get_origin(&self) -> Vec3d {
         match self {
             AnonymizedCoordinateSystem::Direct(cs) => cs.origin(),

@@ -7,6 +7,7 @@ pub struct Ray {
 }
 
 impl Ray {
+    #[must_use]
     pub fn new(origin: Vec3d, direction: Vec3d) -> Self {
         assert!(
             direction.length() > 0.0,
@@ -16,6 +17,7 @@ impl Ray {
         Self { origin, direction }
     }
 
+    #[must_use]
     pub fn get_point_on_ray(&self, t: f64) -> Vec3d {
         self.origin + self.direction * t
     }

@@ -100,6 +100,7 @@ impl Trace {
         }
     }
 
+    #[must_use]
     pub fn new_from_absolute_trace(absolute_trace: &AbsoluteTrace) -> Self {
         let relative_ratio_lines = Self::make_relative_ratio_lines(
             absolute_trace.ratio_lines(),
@@ -107,7 +108,7 @@ impl Trace {
         );
         Trace {
             source: Some(TraceSource::AbsoluteTrace),
-            params: absolute_trace.params().clone(),
+            params: *absolute_trace.params(),
             skeleton: absolute_trace.skeleton().clone(),
             ratio_lines: relative_ratio_lines,
             ratio_lines_populated: true,
@@ -116,6 +117,7 @@ impl Trace {
         }
     }
 
+    #[must_use]
     pub fn get_skeleton(&self) -> Skeleton {
         self.skeleton.clone()
     }
@@ -263,6 +265,7 @@ impl Trace {
         (skeleton, ratio_lines)
     }
 
+    #[must_use]
     pub fn to_pizza(&self) -> Pizza {
         let mut pizza = Pizza::new(Vec::new());
         let delta_angle_degrees = 360.0 / f64_from_usize(self.ratio_lines.len());

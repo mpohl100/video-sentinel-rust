@@ -86,6 +86,7 @@ impl WrappedCoordinateSystem {
         self.rotate(angle_to_rotate);
     }
 
+    #[must_use]
     pub fn origin(&self) -> Vec3d {
         let cs = self.coordinate_system.lock().unwrap();
         cs.origin()

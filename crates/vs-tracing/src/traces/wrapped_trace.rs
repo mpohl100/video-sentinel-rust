@@ -36,11 +36,13 @@ impl WrappedTrace {
         self_trace.compare_with(target_similarity, &mut other_trace)
     }
 
+    #[must_use]
     pub fn to_pizza(&self) -> Pizza {
         let trace = self.trace.lock().unwrap();
         trace.to_pizza()
     }
 
+    #[must_use]
     pub fn get_skeleton(&self) -> Skeleton {
         let trace = self.trace.lock().unwrap();
         trace.get_skeleton()

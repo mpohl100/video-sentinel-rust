@@ -12,7 +12,6 @@ use crate::math::CoordinatedRegionedAngle;
 use crate::math::PolarCoordinates;
 use crate::math::RegionedAngle;
 use crate::math::get_circle_line_intersection_points;
-use crate::math::regioned_angle;
 use rs_math3d::{FloatVector, Vec3d};
 
 use super::Rectangle;
@@ -100,19 +99,20 @@ impl PartialCircle {
         }
     }
 
+    #[must_use]
     pub fn get_intersection_points(&self, line: &super::Line) -> Vec<Vec3d> {
-        let intersection_points_raw = get_circle_line_intersection_points(&self.circle, &line);
+        let intersection_points_raw = get_circle_line_intersection_points(&self.circle, line);
         intersection_points_raw
             .iter()
             .filter(|p| {
                 let regioned_angle = self.get_angle_of_point_on_circle(**p);
                 regioned_angle.get_angle() >= self.start_angle.get_angle()
                     && regioned_angle.get_angle() <= self.end_angle.get_angle()
-            })
-            .map(|p| *p)
+            }).copied()
             .collect()
     }
 
+    #[must_use]
     pub fn get_max_distance_to_point(&self, point: Vec3d) -> f64 {
         // calculate the point behind the circle center relative to the given point
         let direction = point - self.circle.center();

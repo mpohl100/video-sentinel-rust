@@ -62,6 +62,7 @@ impl RegionedAngle {
         self.angle_degrees.to_radians()
     }
 
+    #[must_use]
     pub fn get_angle(&self) -> f64 {
         self.angle_degrees
     }

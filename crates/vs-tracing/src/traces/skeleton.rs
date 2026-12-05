@@ -30,6 +30,7 @@ impl Default for Skeleton {
 }
 
 impl Skeleton {
+    #[must_use]
     pub fn new_from_trace_params(
         coordinate_system: AnonymizedCoordinateSystem,
         trace_params: TraceParams,
@@ -43,26 +44,32 @@ impl Skeleton {
         }
     }
 
+    #[must_use]
     pub fn num_skeleton(&self) -> usize {
         (360.0 / self.delta_angle) as usize
     }
 
+    #[must_use]
     pub fn get_area(&self) -> f64 {
         std::f64::consts::PI * self.radius.powi(2)
     }
 
+    #[must_use]
     pub fn get_coordinate_system(&self) -> AnonymizedCoordinateSystem {
         self.coordinate_system.duplicate()
     }
 
+    #[must_use]
     pub fn get_radius(&self) -> f64 {
         self.radius
     }
 
+    #[must_use]
     pub fn get_delta_angle_degrees(&self) -> f64 {
         self.delta_angle
     }
 
+    #[must_use]
     pub fn combine_with(&self, other: &Skeleton) -> Skeleton {
         let this_skeleton_midpoint = self.coordinate_system.get_origin();
         let other_skeleton_midpoint = other.coordinate_system.get_origin();
