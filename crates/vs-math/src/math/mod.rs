@@ -36,4 +36,5 @@ pub use polar_coordinates::PolarCoordinates;
 pub use ray::Ray;
 pub use rectangle::Rectangle;
 pub use regioned_angle::RegionedAngle;
+pub use triangle::Triangle;
 pub use wrapped_coordinate_system::WrappedCoordinateSystem;

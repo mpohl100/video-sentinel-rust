@@ -12,13 +12,12 @@ use crate::ring::Pizza;
 use crate::traces::PolarSlice;
 use crate::traces::Skeleton;
 use crate::traces::Tag;
-use crate::traces::trace::TraceSource;
 use std::fmt::Write as _;
 use vs_math::math::PolarCoordinates;
 
 use super::{RatioLine, TraceParams, deduce_slices_from_pizza, f64_from_usize, get_overlaps};
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 enum CombineType {
     Add,
     Subtract,
@@ -27,7 +26,6 @@ enum CombineType {
 
 #[derive(Clone)]
 pub struct AbsoluteTrace {
-    source: Option<TraceSource>,
     params: TraceParams,
     skeleton: Skeleton,
     ratio_lines: Vec<RatioLine>,
@@ -36,29 +34,10 @@ pub struct AbsoluteTrace {
 }
 
 impl AbsoluteTrace {
-    #[cfg(test)]
-    pub(super) fn new(
-        ratio_lines: Vec<RatioLine>,
-        total_mass: f64,
-        total_surrounding_circle_area: f64,
-    ) -> Self {
-        Self {
-            source: None,
-            params: TraceParams::new(ratio_lines.len()),
-            skeleton: Skeleton::default(),
-            ratio_lines,
-            total_mass,
-            total_surrounding_circle_area,
-        }
-    }
-}
-
-impl AbsoluteTrace {
     #[must_use]
-    pub fn new_from_pizza(skeleton: Skeleton, pizza: &Pizza) -> Self {
-        let ratio_lines = Self::ratio_lines_from_pizza(&skeleton, pizza);
+    pub fn new_from_pizza(skeleton: &Skeleton, pizza: &Pizza) -> Self {
+        let ratio_lines = Self::ratio_lines_from_pizza(skeleton, pizza);
         Self {
-            source: Some(TraceSource::Pizza),
             params: TraceParams::new(skeleton.num_skeleton()),
             skeleton: skeleton.clone(),
             ratio_lines,
@@ -92,7 +71,7 @@ impl AbsoluteTrace {
         &self.ratio_lines
     }
 
-    pub fn intersect_trace(&mut self, other_trace: AbsoluteTrace) {
+    pub fn intersect_trace(&mut self, other_trace: &AbsoluteTrace) {
         // the caller needs to ensure that both skeletons match if they want that
         self.ratio_lines = Self::combine_ratio_lines(
             &self.ratio_lines,
@@ -102,7 +81,7 @@ impl AbsoluteTrace {
         );
     }
 
-    pub fn add_trace(&mut self, other_trace: AbsoluteTrace) {
+    pub fn add_trace(&mut self, other_trace: &AbsoluteTrace) {
         // the caller needs to ensure that both skeletons match if they want that
         self.ratio_lines = Self::combine_ratio_lines(
             &self.ratio_lines,
@@ -112,7 +91,7 @@ impl AbsoluteTrace {
         );
     }
 
-    pub fn subtract_trace(&mut self, other_trace: AbsoluteTrace) {
+    pub fn subtract_trace(&mut self, other_trace: &AbsoluteTrace) {
         // the caller needs to ensure that both skeletons match if they want that
         self.ratio_lines = Self::combine_ratio_lines(
             &self.ratio_lines,
@@ -135,7 +114,7 @@ impl AbsoluteTrace {
             .zip(other_ratio_lines.iter())
             .enumerate()
         {
-            let angle_degrees = skeleton.get_delta_angle_degrees() * i as f64;
+            let angle_degrees = skeleton.get_delta_angle_degrees() * f64_from_usize(i);
             let regioned_angle = RegionedAngle::new(angle_degrees, 0.0, 360.0);
             let coordinated_regioned_angle =
                 CoordinatedRegionedAngle::new(coordinate_system.clone(), regioned_angle);
@@ -143,7 +122,7 @@ impl AbsoluteTrace {
                 this_ratio_line,
                 other_ratio_line,
                 &coordinated_regioned_angle,
-                combine_type.clone(),
+                combine_type,
             ));
         }
         combined_ratio_lines
@@ -218,7 +197,7 @@ impl AbsoluteTrace {
                 );
                 pizza.add_ring_sector(
                     slice
-                        .get_ring_sector(coordinated_regioned_delta_angle)
+                        .get_ring_sector(&coordinated_regioned_delta_angle)
                         .clone(),
                 );
             }
