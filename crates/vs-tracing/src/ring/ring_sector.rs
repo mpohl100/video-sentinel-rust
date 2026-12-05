@@ -7,6 +7,7 @@ use vs_math::math::CoordinatedRegionedAngle;
 use vs_math::math::CoordinatedPartialCircle;
 use vs_math::math::PolarCoordinates;
 use vs_math::math::RegionedAngle;
+use vs_math::math::CoordinatedTriangle;
 
 use rs_math3d::Vec3d;
 
@@ -151,6 +152,21 @@ impl RingSector {
             ));
         }
         None
+    }
+
+    pub fn calculate_triangles(&self) -> Vec<CoordinatedTriangle> {
+        vec![
+            CoordinatedTriangle::new(
+                self.get_top_left_cartesian(),
+                self.get_top_right_cartesian(),
+                self.get_bottom_right_cartesian(),
+            ),
+            CoordinatedTriangle::new(
+                self.get_top_left_cartesian(),
+                self.get_bottom_right_cartesian(),
+                self.get_bottom_left_cartesian(),
+            ),
+        ]
     }
 
     fn get_top_left_cartesian(&self) -> CoordinatedPoint {
