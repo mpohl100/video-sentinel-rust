@@ -399,3 +399,18 @@ pub fn combine_skeletons(skeletons: &[Skeleton]) -> Option<Skeleton> {
     }
     Some(combined)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{f64_from_usize, usize_from_f64};
+
+    #[test]
+    fn trace_numeric_conversions_cover_rounding_and_out_of_range_values() {
+        assert_eq!(f64_from_usize(42), 42.0);
+        assert_eq!(usize_from_f64(7.9), 7);
+        assert_eq!(usize_from_f64(0.0), 0);
+        assert_eq!(usize_from_f64(-0.25), 0);
+        assert_eq!(usize_from_f64(f64::NAN), 0);
+        assert_eq!(usize_from_f64(f64::INFINITY), usize::MAX);
+    }
+}
