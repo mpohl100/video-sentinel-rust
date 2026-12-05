@@ -5,6 +5,7 @@ use crate::ring::ring_sector::RingSector;
 use crate::traces::Skeleton;
 use rs_math3d::Vec3d;
 use crate::traces::TraceParams;
+use vs_math::math::CoordinatedTriangle;
 
 #[derive(Clone)]
 pub struct Pizza {
@@ -63,5 +64,9 @@ impl Pizza {
         ));
         let longest_radiuses = self.ring_sectors.iter().map(|rs| rs.get_max_distance_to_point(global_weighted_center_of_mass.clone())).collect::<Vec<_>>();
         Skeleton::new_from_trace_params(skeleton_coordinate_system, TraceParams::new(num_skeleton), *longest_radiuses.iter().max_by(|a, b| a.partial_cmp(b).unwrap()).unwrap())
+    }
+
+    pub fn calculate_triangles(&self) -> Vec<CoordinatedTriangle> {
+        self.ring_sectors.iter().flat_map(|rs| rs.calculate_triangles()).collect()
     }
 }
