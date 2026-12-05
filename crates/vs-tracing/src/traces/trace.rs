@@ -29,7 +29,6 @@ use super::{
 pub enum TraceSource {
     Single(WrappedMosaic),
     Multiple(Vec<WrappedMosaic>),
-    Pizza,
     AbsoluteTrace,
 }
 
@@ -125,7 +124,7 @@ impl Trace {
     fn make_relative_ratio_lines(ratio_lines: &[RatioLine], skeleton: &Skeleton) -> Vec<RatioLine> {
         let mut relative_ratio_lines = Vec::with_capacity(ratio_lines.len());
         for (i, ratio_line) in ratio_lines.iter().enumerate() {
-            let angle_degrees = skeleton.get_delta_angle_degrees() * i as f64;
+            let angle_degrees = skeleton.get_delta_angle_degrees() * f64_from_usize(i);
             let regioned_angle = RegionedAngle::new(angle_degrees, 0.0, 360.0);
             let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
                 skeleton.get_coordinate_system().clone(),
@@ -165,11 +164,6 @@ impl Trace {
             Some(TraceSource::Single(mosaic)) => Self::ratio_lines_from_mosaic(mosaic, self.params),
             Some(TraceSource::Multiple(mosaics)) => {
                 Self::ratio_lines_from_mosaics(mosaics, self.params)
-            }
-            Some(TraceSource::Pizza) => {
-                let skeleton = self.skeleton.clone();
-                let ratio_lines = self.ratio_lines.clone();
-                (skeleton, ratio_lines)
             }
             Some(TraceSource::AbsoluteTrace) => {
                 let skeleton = self.skeleton.clone();
@@ -281,7 +275,7 @@ impl Trace {
                 );
                 pizza.add_ring_sector(
                     slice
-                        .get_ring_sector(coordinated_regioned_delta_angle)
+                        .get_ring_sector(&coordinated_regioned_delta_angle)
                         .clone(),
                 );
             }

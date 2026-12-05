@@ -1,13 +1,12 @@
-use vs_math::math::{
-    AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint, CoordinatedRegionedAngle,
-};
-
 use crate::math::CoordinatedLine;
 use crate::ring::ring_sector::RingSector;
 use crate::traces::Skeleton;
 use crate::traces::TraceParams;
 use rs_math3d::Vec3d;
 use vs_math::math::CoordinatedTriangle;
+use vs_math::math::{
+    AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint, CoordinatedRegionedAngle,
+};
 
 #[derive(Clone)]
 pub struct Pizza {
@@ -31,7 +30,10 @@ impl Pizza {
 
     #[must_use]
     pub fn get_area(&self) -> f64 {
-        self.ring_sectors.iter().map(super::ring_sector::RingSector::get_area).sum()
+        self.ring_sectors
+            .iter()
+            .map(super::ring_sector::RingSector::get_area)
+            .sum()
     }
 
     #[must_use]
@@ -47,11 +49,14 @@ impl Pizza {
                 .duplicate();
             coordinate_system.rotate(coordinated_regioned_angle.get_regioned_angle().inverted());
             contained_lines
-                .extend(ring_sector.get_intersection_with_x_axis(coordinate_system, radius));
+                .extend(ring_sector.get_intersection_with_x_axis(&coordinate_system, radius));
         }
         contained_lines
     }
 
+    /// # Panics
+    ///
+    /// Panics if the pizza contains no ring sectors.
     #[must_use]
     pub fn calculate_smallest_possible_surrounding_skeleton(
         &self,
@@ -81,28 +86,24 @@ impl Pizza {
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
             ));
-        let global_weighted_center_of_mass = CoordinatedPoint::new(
-            global_coordinate_system.clone(),
-            weighted_center_of_mass,
-        );
+        let global_weighted_center_of_mass =
+            CoordinatedPoint::new(global_coordinate_system.clone(), weighted_center_of_mass);
         let skeleton_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
                 weighted_center_of_mass,
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
             ));
-        let longest_radiuses = self
+        let longest_radius = self
             .ring_sectors
             .iter()
-            .map(|rs| rs.get_max_distance_to_point(global_weighted_center_of_mass.clone()))
-            .collect::<Vec<_>>();
+            .map(|rs| rs.get_max_distance_to_point(&global_weighted_center_of_mass))
+            .max_by(f64::total_cmp)
+            .expect("a pizza must contain at least one ring sector");
         Skeleton::new_from_trace_params(
             skeleton_coordinate_system,
             TraceParams::new(num_skeleton),
-            *longest_radiuses
-                .iter()
-                .max_by(|a, b| a.partial_cmp(b).unwrap())
-                .unwrap(),
+            longest_radius,
         )
     }
 

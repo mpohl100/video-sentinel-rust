@@ -7,6 +7,11 @@ pub struct Ray {
 }
 
 impl Ray {
+    /// Creates a ray from an origin and a non-zero direction vector.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `direction` has zero length.
     #[must_use]
     pub fn new(origin: Vec3d, direction: Vec3d) -> Self {
         assert!(

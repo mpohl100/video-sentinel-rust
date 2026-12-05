@@ -42,7 +42,7 @@ impl PolarSlice {
     }
 
     #[must_use]
-    pub fn get_ring_sector(&self, delta_angle: CoordinatedRegionedAngle) -> RingSector {
+    pub fn get_ring_sector(&self, delta_angle: &CoordinatedRegionedAngle) -> RingSector {
         let radiuses = (self.start.get_radius(), self.end.get_radius());
         let half_angle = delta_angle.get_angle_degrees() / 2.0;
         let negative_half_angle = RegionedAngle::new(-half_angle, -180.0, 180.0);
@@ -51,6 +51,6 @@ impl PolarSlice {
         let coordinated_end_angle = self.start.get_angle().add_angle(positive_half_angle);
         let angles = (coordinated_start_angle, coordinated_end_angle);
 
-        RingSector::new_from_radiuses_and_angles(radiuses, angles)
+        RingSector::new_from_radiuses_and_angles(radiuses, &angles)
     }
 }

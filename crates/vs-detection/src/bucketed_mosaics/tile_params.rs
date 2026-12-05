@@ -5,6 +5,11 @@ pub struct TileParams {
 }
 
 impl TileParams {
+    /// Creates tile dimensions as fractions of the unit image.
+    ///
+    /// # Panics
+    ///
+    /// Panics if either dimension is not in the interval `(0.0, 1.0]`.
     #[must_use]
     pub fn new(relative_tile_x: f64, relative_tile_y: f64) -> Self {
         assert!(relative_tile_x > 0.0, "relative_tile_x must be positive");

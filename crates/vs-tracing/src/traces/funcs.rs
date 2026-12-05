@@ -25,17 +25,20 @@ use super::{PolarSlice, Ratio, RatioLine, Tag, TaggedRatio};
 
 pub(super) static TRACE_DEBUG: AtomicBool = AtomicBool::new(false);
 
-pub(super) fn f64_from_usize(value: usize) -> f64 {
+pub(crate) fn f64_from_usize(value: usize) -> f64 {
     value
         .to_f64()
         .expect("usize value should convert to f64 for trace calculations")
 }
 
-#[cfg(test)]
-pub(super) fn usize_from_f64(value: f64) -> usize {
-    value
-        .to_usize()
-        .expect("trace coordinate should fit within usize")
+pub(crate) fn usize_from_f64(value: f64) -> usize {
+    value.to_usize().unwrap_or_else(|| {
+        if value.is_nan() || value.is_sign_negative() {
+            0
+        } else {
+            usize::MAX
+        }
+    })
 }
 
 pub fn set_trace_debug(enabled: bool) {
@@ -305,12 +308,8 @@ pub fn deduce_slices_from_pizza(
         .map(Some)
         .collect::<Vec<Option<PolarSlice>>>();
     polar_slices.sort_by(|l, r| {
-        let l_start = l
-            .as_ref()
-            .map_or(0.0, |s| s.get_start().get_radius());
-        let r_start = r
-            .as_ref()
-            .map_or(0.0, |s| s.get_start().get_radius());
+        let l_start = l.as_ref().map_or(0.0, |s| s.get_start().get_radius());
+        let r_start = r.as_ref().map_or(0.0, |s| s.get_start().get_radius());
         l_start.partial_cmp(&r_start).unwrap()
     });
 

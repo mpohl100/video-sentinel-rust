@@ -13,6 +13,7 @@ pub struct Skeleton {
     coordinate_system: AnonymizedCoordinateSystem,
     delta_angle: f64,
     radius: f64,
+    num_directions: usize,
 }
 
 impl Default for Skeleton {
@@ -25,6 +26,7 @@ impl Default for Skeleton {
             )),
             delta_angle: 0.0,
             radius: 0.0,
+            num_directions: 0,
         }
     }
 }
@@ -41,12 +43,13 @@ impl Skeleton {
             coordinate_system,
             delta_angle,
             radius,
+            num_directions: trace_params.num_skeleton(),
         }
     }
 
     #[must_use]
     pub fn num_skeleton(&self) -> usize {
-        (360.0 / self.delta_angle) as usize
+        self.num_directions
     }
 
     #[must_use]
@@ -90,6 +93,7 @@ impl Skeleton {
             coordinate_system: combined_coordinate_system,
             delta_angle: self.delta_angle,
             radius: combined_radius,
+            num_directions: self.num_directions,
         }
     }
 }
