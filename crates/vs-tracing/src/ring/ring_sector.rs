@@ -40,6 +40,10 @@ impl RingSector {
         }
     }
 
+    pub fn new_from_polar_coordinates(top_left: PolarCoordinates, bottom_right: PolarCoordinates) -> Self {
+        Self { top_left, bottom_right }
+    }
+
     pub fn get_area(&self) -> f64 {
         let top_left_radius = self.top_left.get_radius();
         let bottom_right_radius = self.bottom_right.get_radius();
@@ -154,7 +158,38 @@ impl RingSector {
         None
     }
 
-    pub fn calculate_triangles(&self) -> Vec<CoordinatedTriangle> {
+    pub fn calculate_triangles_with_adjusted_area(&self, target_area: f64) -> Vec<CoordinatedTriangle> {
+        let subdivided_ring_sectors = self.subdivide_to_target_area(target_area);
+        subdivided_ring_sectors.iter().flat_map(|rs| rs.calculate_two_contained_triangles()).collect()
+    }
+
+    fn subdivide_to_target_area(&self, target_area: f64) -> Vec<RingSector> {
+        let factor = self.get_area() / target_area;
+        let sqrt_of_factor = factor.sqrt();
+        let (num_steps_angle, num_steps_radius) = (sqrt_of_factor.ceil() as usize, sqrt_of_factor.ceil() as usize);
+        let mut subdivided_ring_sectors = Vec::new();
+        for i in 0..num_steps_angle {
+            for j in 0..num_steps_radius {
+                let tl_radius = self.bottom_right.get_radius() + (self.top_left.get_radius() - self.bottom_right.get_radius()) * ((j + 1) as f64 / num_steps_radius as f64);
+                let br_radius = self.bottom_right.get_radius() + (self.top_left.get_radius() - self.bottom_right.get_radius()) * (j as f64 / num_steps_radius as f64);
+                let tl_angle = self.bottom_right.get_angle().get_angle_degrees() + (self.top_left.get_angle().get_angle_degrees() - self.bottom_right.get_angle().get_angle_degrees()) * ((i + 1) as f64 / num_steps_angle as f64);
+                let br_angle = self.bottom_right.get_angle().get_angle_degrees() + (self.top_left.get_angle().get_angle_degrees() - self.bottom_right.get_angle().get_angle_degrees()) * (i as f64 / num_steps_angle as f64);
+
+                let tl_regioned_angle = RegionedAngle::new(tl_angle, 0.0, 360.0);
+                let br_regioned_angle = RegionedAngle::new(br_angle, 0.0, 360.0);
+
+                let tl_coordinated_regioned_angle = CoordinatedRegionedAngle::new(self.top_left.get_angle().get_coordinate_system(), tl_regioned_angle);
+                let br_coordinated_regioned_angle = CoordinatedRegionedAngle::new(self.bottom_right.get_angle().get_coordinate_system(), br_regioned_angle);
+
+                let tl = PolarCoordinates::new(tl_radius, tl_coordinated_regioned_angle);
+                let br = PolarCoordinates::new(br_radius, br_coordinated_regioned_angle);
+                subdivided_ring_sectors.push(RingSector::new_from_polar_coordinates(tl, br));
+            }
+        }
+        subdivided_ring_sectors
+    }
+
+    fn calculate_two_contained_triangles(&self) -> Vec<CoordinatedTriangle> {
         vec![
             CoordinatedTriangle::new(
                 self.get_top_left_cartesian(),

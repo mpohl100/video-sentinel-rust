@@ -66,7 +66,7 @@ impl Pizza {
         Skeleton::new_from_trace_params(skeleton_coordinate_system, TraceParams::new(num_skeleton), *longest_radiuses.iter().max_by(|a, b| a.partial_cmp(b).unwrap()).unwrap())
     }
 
-    pub fn calculate_triangles(&self) -> Vec<CoordinatedTriangle> {
-        self.ring_sectors.iter().flat_map(|rs| rs.calculate_triangles()).collect()
+    pub fn calculate_triangles(&self, target_area: f64) -> Vec<CoordinatedTriangle> {
+        self.ring_sectors.iter().flat_map(|rs| rs.calculate_triangles_with_adjusted_area(target_area)).collect()
     }
 }
