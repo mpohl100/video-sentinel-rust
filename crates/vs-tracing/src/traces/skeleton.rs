@@ -1,15 +1,12 @@
-
-
 use vs_math::math::CoordinateSystem;
 
-use crate::traces::trace_params::TraceParams;
-use crate::traces::funcs::f64_from_usize;
 use crate::math::AnonymizedCoordinateSystem;
-use vs_math::math::Ray;
+use crate::traces::funcs::f64_from_usize;
+use crate::traces::trace_params::TraceParams;
 use rs_math3d::FloatVector;
+use vs_math::math::Ray;
 
 use rs_math3d::Vec3d;
-
 
 #[derive(Clone)]
 pub struct Skeleton {
@@ -33,7 +30,11 @@ impl Default for Skeleton {
 }
 
 impl Skeleton {
-    pub fn new_from_trace_params(coordinate_system: AnonymizedCoordinateSystem, trace_params: TraceParams, radius: f64) -> Self {
+    pub fn new_from_trace_params(
+        coordinate_system: AnonymizedCoordinateSystem,
+        trace_params: TraceParams,
+        radius: f64,
+    ) -> Self {
         let delta_angle = 360.0 / f64_from_usize(trace_params.num_skeleton());
         Self {
             coordinate_system,
@@ -72,7 +73,7 @@ impl Skeleton {
 
         let midpoint = (first_point + second_point) * 0.5;
         let combined_radius = (second_point - midpoint).length();
-        
+
         let combined_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
             midpoint,
             Vec3d::new(1.0, 0.0, 0.0),

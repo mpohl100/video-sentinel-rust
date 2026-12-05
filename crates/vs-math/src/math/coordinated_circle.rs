@@ -153,8 +153,14 @@ impl CoordinatedPartialCircle {
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
             ));
-        let start_angle = self.start_angle.convert_to(global_coordinate_system.clone()).get_regioned_angle();
-        let end_angle = self.end_angle.convert_to(global_coordinate_system.clone()).get_regioned_angle();
+        let start_angle = self
+            .start_angle
+            .convert_to(global_coordinate_system.clone())
+            .get_regioned_angle();
+        let end_angle = self
+            .end_angle
+            .convert_to(global_coordinate_system.clone())
+            .get_regioned_angle();
         let partial_circle = PartialCircle::new(global_circle, start_angle, end_angle);
         let intersection_points_raw = partial_circle.get_intersection_points(&global_line);
         intersection_points_raw
@@ -175,8 +181,14 @@ impl CoordinatedPartialCircle {
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
             ));
-        let start_angle = self.start_angle.convert_to(global_coordinate_system.clone()).get_regioned_angle();
-        let end_angle = self.end_angle.convert_to(global_coordinate_system.clone()).get_regioned_angle();
+        let start_angle = self
+            .start_angle
+            .convert_to(global_coordinate_system.clone())
+            .get_regioned_angle();
+        let end_angle = self
+            .end_angle
+            .convert_to(global_coordinate_system.clone())
+            .get_regioned_angle();
         let partial_circle = PartialCircle::new(global_circle, start_angle, end_angle);
         partial_circle.get_max_distance_to_point(global_point)
     }

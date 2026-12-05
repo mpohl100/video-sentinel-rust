@@ -108,7 +108,8 @@ impl PartialCircle {
                 let regioned_angle = self.get_angle_of_point_on_circle(**p);
                 regioned_angle.get_angle() >= self.start_angle.get_angle()
                     && regioned_angle.get_angle() <= self.end_angle.get_angle()
-            }).map(|p| *p)
+            })
+            .map(|p| *p)
             .collect()
     }
 
@@ -127,11 +128,16 @@ impl PartialCircle {
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
             ));
-            let start_angle = CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.start_angle);
+            let start_angle =
+                CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.start_angle);
             let start_point = PolarCoordinates::new(self.circle.radius(), start_angle);
-            let start_point_cartesian = start_point.to_cartesian().to_global_point().get_local_point();
+            let start_point_cartesian = start_point
+                .to_cartesian()
+                .to_global_point()
+                .get_local_point();
             let start_distance = (start_point_cartesian - point).length();
-            let end_angle = CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.end_angle);
+            let end_angle =
+                CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.end_angle);
             let end_point = PolarCoordinates::new(self.circle.radius(), end_angle);
             let end_point_cartesian = end_point.to_cartesian().to_global_point().get_local_point();
             let end_distance = (end_point_cartesian - point).length();
@@ -156,7 +162,8 @@ impl PartialCircle {
 
     fn get_angle_of_point_on_circle(&self, point: Vec3d) -> RegionedAngle {
         let vec = point - self.circle.center();
-        let arcsin_angle_degrees = (vec.y / self.circle.radius()).asin() * 180.0 / std::f64::consts::PI;
+        let arcsin_angle_degrees =
+            (vec.y / self.circle.radius()).asin() * 180.0 / std::f64::consts::PI;
         let angle = if vec.x >= 0.0 {
             arcsin_angle_degrees
         } else {
