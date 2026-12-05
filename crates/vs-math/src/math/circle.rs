@@ -108,7 +108,8 @@ impl PartialCircle {
                 let regioned_angle = self.get_angle_of_point_on_circle(**p);
                 regioned_angle.get_angle() >= self.start_angle.get_angle()
                     && regioned_angle.get_angle() <= self.end_angle.get_angle()
-            }).copied()
+            })
+            .copied()
             .collect()
     }
 

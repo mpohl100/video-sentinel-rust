@@ -13,16 +13,8 @@ pub struct CoordinatedTriangle {
 
 impl CoordinatedTriangle {
     #[must_use]
-    pub fn new(
-        a: CoordinatedPoint,
-        b: CoordinatedPoint,
-        c: CoordinatedPoint,
-    ) -> Self {
-        Self {
-            a,
-            b,
-            c,
-        }
+    pub fn new(a: CoordinatedPoint, b: CoordinatedPoint, c: CoordinatedPoint) -> Self {
+        Self { a, b, c }
     }
 
     #[must_use]
