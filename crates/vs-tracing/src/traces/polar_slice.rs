@@ -8,8 +8,8 @@
 
 use vs_math::math::RegionedAngle;
 
-use crate::math::PolarCoordinates;
 use crate::math::CoordinatedRegionedAngle;
+use crate::math::PolarCoordinates;
 use crate::ring::RingSector;
 
 #[derive(Clone)]

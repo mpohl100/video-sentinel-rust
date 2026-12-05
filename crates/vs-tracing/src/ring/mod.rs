@@ -1,5 +1,5 @@
-pub mod ring_sector;
 pub mod pizza;
+pub mod ring_sector;
 
-pub use ring_sector::RingSector;
 pub use pizza::Pizza;
+pub use ring_sector::RingSector;

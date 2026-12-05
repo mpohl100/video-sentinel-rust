@@ -16,9 +16,7 @@ use crate::traces::trace::TraceSource;
 use std::fmt::Write as _;
 use vs_math::math::PolarCoordinates;
 
-use super::{
-    RatioLine, TraceParams, deduce_slices_from_pizza, f64_from_usize, get_overlaps,
-};
+use super::{RatioLine, TraceParams, deduce_slices_from_pizza, f64_from_usize, get_overlaps};
 
 #[derive(Clone)]
 enum CombineType {
@@ -75,7 +73,7 @@ impl AbsoluteTrace {
     pub fn skeleton(&self) -> &Skeleton {
         &self.skeleton
     }
-    
+
     pub fn total_mass(&self) -> f64 {
         self.total_mass
     }
@@ -90,20 +88,40 @@ impl AbsoluteTrace {
 
     pub fn intersect_trace(&mut self, other_trace: AbsoluteTrace) {
         // the caller needs to ensure that both skeletons match if they want that
-        self.ratio_lines = Self::combine_ratio_lines(&self.ratio_lines, &other_trace.ratio_lines, &self.skeleton, CombineType::Intersect);
+        self.ratio_lines = Self::combine_ratio_lines(
+            &self.ratio_lines,
+            &other_trace.ratio_lines,
+            &self.skeleton,
+            CombineType::Intersect,
+        );
     }
 
     pub fn add_trace(&mut self, other_trace: AbsoluteTrace) {
         // the caller needs to ensure that both skeletons match if they want that
-        self.ratio_lines = Self::combine_ratio_lines(&self.ratio_lines, &other_trace.ratio_lines, &self.skeleton, CombineType::Add);
+        self.ratio_lines = Self::combine_ratio_lines(
+            &self.ratio_lines,
+            &other_trace.ratio_lines,
+            &self.skeleton,
+            CombineType::Add,
+        );
     }
 
     pub fn subtract_trace(&mut self, other_trace: AbsoluteTrace) {
         // the caller needs to ensure that both skeletons match if they want that
-        self.ratio_lines = Self::combine_ratio_lines(&self.ratio_lines, &other_trace.ratio_lines, &self.skeleton, CombineType::Subtract);
+        self.ratio_lines = Self::combine_ratio_lines(
+            &self.ratio_lines,
+            &other_trace.ratio_lines,
+            &self.skeleton,
+            CombineType::Subtract,
+        );
     }
 
-    fn combine_ratio_lines(this_ratio_lines: &[RatioLine], other_ratio_lines: &[RatioLine], skeleton: &Skeleton, combine_type: CombineType) -> Vec<RatioLine> {
+    fn combine_ratio_lines(
+        this_ratio_lines: &[RatioLine],
+        other_ratio_lines: &[RatioLine],
+        skeleton: &Skeleton,
+        combine_type: CombineType,
+    ) -> Vec<RatioLine> {
         let mut combined_ratio_lines = Vec::with_capacity(this_ratio_lines.len());
         let coordinate_system = skeleton.get_coordinate_system();
         for (i, (this_ratio_line, other_ratio_line)) in this_ratio_lines
@@ -132,17 +150,15 @@ impl AbsoluteTrace {
         combine_type: CombineType,
     ) -> RatioLine {
         let overlaps = get_overlaps(ratio_line1, ratio_line2);
-        let filled_overlaps = overlaps.iter().filter(|overlap| {
-            match combine_type {
-                CombineType::Add => {
-                    overlap.left_tag() == Tag::Filled || overlap.right_tag() == Tag::Filled
-                }
-                CombineType::Subtract => {
-                    overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Empty
-                }
-                CombineType::Intersect => {
-                    overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
-                }
+        let filled_overlaps = overlaps.iter().filter(|overlap| match combine_type {
+            CombineType::Add => {
+                overlap.left_tag() == Tag::Filled || overlap.right_tag() == Tag::Filled
+            }
+            CombineType::Subtract => {
+                overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Empty
+            }
+            CombineType::Intersect => {
+                overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
             }
         });
         let polar_slices: Vec<_> = filled_overlaps

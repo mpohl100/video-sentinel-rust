@@ -28,7 +28,7 @@ impl BucketedMosaicsPerSection {
         self.bucket.values().flat_map(|v| v.clone()).collect()
     }
 
-    pub fn get_overlapping_mosaics(&self, rectangle: &Rectangle) -> Vec<TracedRelativeMosaic> { 
+    pub fn get_overlapping_mosaics(&self, rectangle: &Rectangle) -> Vec<TracedRelativeMosaic> {
         let mut overlapping_mosaics = Vec::new();
         for mosaics in self.bucket.values() {
             for mosaic in mosaics {

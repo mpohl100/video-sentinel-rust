@@ -9,8 +9,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::Trace;
-use crate::traces::Skeleton;
 use crate::ring::Pizza;
+use crate::traces::Skeleton;
 
 #[derive(Clone)]
 pub struct WrappedTrace {

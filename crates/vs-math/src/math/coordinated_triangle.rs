@@ -1,7 +1,7 @@
+use crate::math::anonymized_coordinate_system::AnonymizedCoordinateSystem;
+use crate::math::coordinate_system::CoordinateSystem;
 use crate::math::coordinated_point::CoordinatedPoint;
 use crate::math::triangle::Triangle;
-use crate::math::coordinate_system::CoordinateSystem;
-use crate::math::anonymized_coordinate_system::AnonymizedCoordinateSystem;
 use rs_math3d::Vec3d;
 
 #[derive(Clone)]
@@ -12,7 +12,11 @@ pub struct CoordinatedTriangle {
 }
 
 impl CoordinatedTriangle {
-    pub fn new(first_point: CoordinatedPoint, second_point: CoordinatedPoint, third_point: CoordinatedPoint) -> Self {
+    pub fn new(
+        first_point: CoordinatedPoint,
+        second_point: CoordinatedPoint,
+        third_point: CoordinatedPoint,
+    ) -> Self {
         Self {
             first_point,
             second_point,
@@ -29,11 +33,13 @@ impl CoordinatedTriangle {
     }
 
     pub fn to_global(&self) -> Self {
-        self.convert_to(AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
-        )))
+        self.convert_to(AnonymizedCoordinateSystem::new_direct(
+            CoordinateSystem::new(
+                Vec3d::new(0.0, 0.0, 0.0),
+                Vec3d::new(1.0, 0.0, 0.0),
+                Vec3d::new(0.0, 1.0, 0.0),
+            ),
+        ))
     }
 
     pub fn get_local_triangle(&self) -> Triangle {
