@@ -4,8 +4,6 @@ use crate::math::AnonymizedCoordinateSystem;
 use crate::traces::funcs::f64_from_usize;
 use crate::traces::trace_params::TraceParams;
 use rs_math3d::FloatVector;
-use vs_math::math::Ray;
-
 use rs_math3d::Vec3d;
 
 #[derive(Clone)]
@@ -77,12 +75,21 @@ impl Skeleton {
         let this_skeleton_midpoint = self.coordinate_system.get_origin();
         let other_skeleton_midpoint = other.coordinate_system.get_origin();
         let direction_vec = other_skeleton_midpoint - this_skeleton_midpoint;
-        let ray = Ray::new(this_skeleton_midpoint, direction_vec);
-        let first_point = ray.get_point_on_ray(-self.get_radius());
-        let second_point = ray.get_point_on_ray(direction_vec.length() + other.get_radius());
-
-        let midpoint = (first_point + second_point) * 0.5;
-        let combined_radius = (second_point - midpoint).length();
+        let distance = direction_vec.length();
+        let this_radius = self.get_radius();
+        let other_radius = other.get_radius();
+        let (midpoint, combined_radius) = if distance + this_radius <= other_radius {
+            (other_skeleton_midpoint, other_radius)
+        } else if distance + other_radius <= this_radius {
+            (this_skeleton_midpoint, this_radius)
+        } else if distance == 0.0 {
+            (this_skeleton_midpoint, this_radius.max(other_radius))
+        } else {
+            let combined_radius = (distance + this_radius + other_radius) * 0.5;
+            let midpoint =
+                this_skeleton_midpoint + direction_vec / distance * (combined_radius - this_radius);
+            (midpoint, combined_radius)
+        };
 
         let combined_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
             midpoint,

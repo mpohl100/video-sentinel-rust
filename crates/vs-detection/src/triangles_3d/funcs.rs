@@ -57,14 +57,7 @@ fn cut_colored_by_depth(
                         AbsoluteTrace::new_from_pizza(&skeleton, &depth_region_pizza);
                     colored_region_absolute_trace.intersect_trace(&depth_region_absolute_trace);
                     let intersected_pizza = colored_region_absolute_trace.to_pizza();
-
-                    // TODO find the smallest possible skeleton for the intersected pizza and generate a different pizza from it
-                    let direct_skeleton = intersected_pizza
-                        .calculate_smallest_possible_surrounding_skeleton(skeleton.num_skeleton());
-                    let final_pizza =
-                        AbsoluteTrace::new_from_pizza(&direct_skeleton, &intersected_pizza)
-                            .to_pizza();
-                    Some(final_pizza)
+                    Some(intersected_pizza)
                 }
                 None => None,
             }

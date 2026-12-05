@@ -38,9 +38,19 @@ impl BucketedMosaics {
 
     #[must_use]
     pub fn get_all_mosaics(&self) -> Vec<TracedRelativeMosaic> {
-        let mut all_mosaics = Vec::new();
+        let mut all_mosaics: Vec<TracedRelativeMosaic> = Vec::new();
         for section in &self.sections {
-            all_mosaics.extend(section.get_all_mosaics());
+            for mosaic in section.get_all_mosaics() {
+                let relative_mosaic = mosaic.get_relative_mosaic();
+                let already_collected = all_mosaics.iter().any(|collected| {
+                    collected
+                        .get_relative_mosaic()
+                        .shares_identity_with(&relative_mosaic)
+                });
+                if !already_collected {
+                    all_mosaics.push(mosaic);
+                }
+            }
         }
         all_mosaics
     }
