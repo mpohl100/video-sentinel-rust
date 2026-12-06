@@ -1,0 +1,10 @@
+[package]
+name = "vs-math3d"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+nalgebra = "0.33"
+
+[lints]
+workspace = true
