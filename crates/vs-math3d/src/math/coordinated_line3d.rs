@@ -77,3 +77,52 @@ impl CoordinatedLine3D {
         self.end.clone()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn coordinated_line_methods_cover_length_conversion_and_intersection() {
+        let translated = translated_coordinate_system();
+        let line = CoordinatedLine3D::new(
+            CoordinatedPoint3D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0)),
+            CoordinatedPoint3D::new(translated.clone(), Vec3d::new(5.0, 7.0, 0.0)),
+        );
+        let converted = line.convert_to(global_coordinate_system());
+        let diagonal = CoordinatedLine3D::new(
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(4.0, 4.0, 0.0)),
+        );
+        let cross_system = CoordinatedLine3D::new(
+            CoordinatedPoint3D::new(translated.clone(), Vec3d::new(-10.0, 9.0, 0.0)),
+            CoordinatedPoint3D::new(translated.clone(), Vec3d::new(-6.0, 5.0, 0.0)),
+        );
+        let separate = CoordinatedLine3D::new(
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(5.0, 0.0, 0.0)),
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(6.0, 0.0, 0.0)),
+        );
+
+        assert_float_eq(line.length(), 5.0);
+        assert_vec_eq(
+            converted.get_start().get_local_point(),
+            Vec3d::new(12.0, -2.0, 0.0),
+        );
+        assert_vec_eq(
+            converted.get_end().get_local_point(),
+            Vec3d::new(15.0, 2.0, 0.0),
+        );
+        assert_vec_eq(line.to_global_line().start, Vec3d::new(12.0, -2.0, 0.0));
+        assert_vec_eq(line.to_global_line().end, Vec3d::new(15.0, 2.0, 0.0));
+        assert!(diagonal.intersects(cross_system.clone()));
+        assert!(!diagonal.intersects(separate));
+
+        let intersection = diagonal.get_intersection_point(cross_system);
+
+        assert!(intersection.is_some());
+        assert_global_point_eq(intersection.unwrap(), Vec3d::new(2.0, 2.0, 0.0));
+        assert_global_point_eq(line.get_start(), Vec3d::new(12.0, -2.0, 0.0));
+        assert_global_point_eq(line.get_end(), Vec3d::new(15.0, 2.0, 0.0));
+    }
+}

@@ -49,3 +49,29 @@ impl Circle3D {
         self.radius
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn circle_methods_cover_geometry_and_intersections() {
+        let circle = Circle3D::new(Vec3d::new(2.0, -1.0, 0.0), 2.0);
+        let almost_equal = Circle3D::new(Vec3d::new(2.0, -1.0, 0.0), 2.0000005);
+        let overlapping = Circle3D::new(Vec3d::new(5.0, -1.0, 0.0), 2.0);
+        let tangent = Circle3D::new(Vec3d::new(6.0, -1.0, 0.0), 2.0);
+        let separate = Circle3D::new(Vec3d::new(7.0, -1.0, 0.0), 2.0);
+        let bounding_box = circle.get_bounding_box();
+
+        assert_vec_eq(circle.get_center(), Vec3d::new(2.0, -1.0, 0.0));
+        assert_float_eq(circle.get_radius(), 2.0);
+        assert!(circle == almost_equal);
+        assert!(circle.intersects(&overlapping));
+        assert!(!circle.intersects(&tangent));
+        assert!(!circle.intersects(&separate));
+        assert_vec_eq(bounding_box.get_top_left(), Vec3d::new(0.0, -3.0, 0.0));
+        assert_vec_eq(bounding_box.get_bottom_right(), Vec3d::new(4.0, 1.0, 0.0));
+        assert_float_eq(circle.get_area(), 12.566370614359172);
+    }
+}

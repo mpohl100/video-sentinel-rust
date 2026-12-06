@@ -154,3 +154,78 @@ impl WrappedCoordinateSystem3D {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn wrapped_coordinate_system_rotate_z_axis_to_updates_axes() {
+        let coordinate_system = global_coordinate_system();
+
+        coordinate_system.rotate_z_axis_to(Vec3d::new(3.0, 0.0, 0.0));
+
+        assert_vec_eq(coordinate_system.get_x_axis(), Vec3d::new(0.0, 0.0, -1.0));
+        assert_vec_eq(coordinate_system.get_y_axis(), Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(coordinate_system.get_z_axis(), Vec3d::new(1.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn wrapped_coordinate_system_methods_cover_round_trips_angles_and_alignment() {
+        let translated = translated_coordinate_system();
+        let point = CoordinatedPoint3D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0));
+        let global = global_coordinate_system();
+        let rotated = WrappedCoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(-1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let duplicate = global.duplicate();
+        let alignable = global_coordinate_system();
+
+        assert_vec_eq(
+            translated.to_global(point.clone()),
+            Vec3d::new(12.0, -2.0, 0.0),
+        );
+        assert_vec_eq(
+            translated
+                .from_global(Vec3d::new(12.0, -2.0, 0.0))
+                .get_local_point(),
+            Vec3d::new(2.0, 3.0, 0.0),
+        );
+        assert_vec_eq(
+            translated
+                .to_local(CoordinatedPoint3D::new(
+                    global.clone(),
+                    Vec3d::new(12.0, -2.0, 0.0),
+                ))
+                .get_local_point(),
+            Vec3d::new(2.0, 3.0, 0.0),
+        );
+        assert_float_eq(global.get_angle_between(&rotated).angle_degrees, 90.0);
+        assert_float_eq(rotated.get_angle_between(&global).angle_degrees, -90.0);
+
+        global.rotate(RegionedAngle3D::new(90.0, -180.0, 180.0));
+
+        assert_vec_eq(
+            global.to_global(CoordinatedPoint3D::new(
+                global.clone(),
+                Vec3d::new(1.0, 0.0, 0.0),
+            )),
+            Vec3d::new(0.0, 1.0, 0.0),
+        );
+        assert_vec_eq(
+            duplicate.to_global(CoordinatedPoint3D::new(
+                duplicate.clone(),
+                Vec3d::new(1.0, 0.0, 0.0),
+            )),
+            Vec3d::new(1.0, 0.0, 0.0),
+        );
+
+        alignable.align_x_axis_with(&rotated);
+
+        assert_float_eq(alignable.get_angle_between(&rotated).angle_degrees, 180.0);
+    }
+}

@@ -83,3 +83,41 @@ impl Line3D {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn line_methods_cover_equality_intersections_and_angles() {
+        let line = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0, 0.0));
+        let almost_equal = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0000005, 0.0));
+        let different = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.01, 0.0));
+        let crossing = Line3D::new(Vec3d::new(0.0, 2.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
+        let parallel = Line3D::new(Vec3d::new(0.0, 1.0, 0.0), Vec3d::new(2.0, 1.0, 0.0));
+        let horizontal = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
+        let vertical = Line3D::new(Vec3d::new(1.0, -1.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+        let disjoint = Line3D::new(Vec3d::new(3.0, 0.0, 0.0), Vec3d::new(4.0, 0.0, 0.0));
+        let zero_length = Line3D::new(Vec3d::new(1.0, 1.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+
+        assert_vec_eq(line.start, Vec3d::new(0.0, 0.0, 0.0));
+        assert_vec_eq(line.end, Vec3d::new(2.0, 2.0, 0.0));
+        assert!(line == almost_equal);
+        assert!(line != different);
+        assert!(line.intersects(&crossing));
+        assert!(horizontal.intersects(&vertical));
+        assert!(!horizontal.intersects(&parallel));
+        assert!(!horizontal.intersects(&disjoint));
+        assert_vec_eq(
+            line.get_intersection_point(&crossing),
+            Vec3d::new(1.0, 1.0, 0.0),
+        );
+        assert_vec_eq(
+            horizontal.get_intersection_point(&parallel),
+            Vec3d::new(1.0, 0.0, 0.0),
+        );
+        assert_float_eq(horizontal.angle_between(&vertical).angle_degrees, 90.0);
+        assert_float_eq(zero_length.angle_between(&horizontal).angle_degrees, 0.0);
+    }
+}

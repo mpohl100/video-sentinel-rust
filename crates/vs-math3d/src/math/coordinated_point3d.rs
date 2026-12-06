@@ -118,3 +118,49 @@ impl CoordinatedPoint3D {
         self.wrapped_coordinate_system.clone()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn coordinated_point_methods_cover_conversion_rotation_and_distance() {
+        let translated = translated_coordinate_system();
+        let rotated = rotated_coordinate_system();
+        let point = CoordinatedPoint3D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0));
+        let same_global =
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 0.0));
+        let plus_result = point.plus(Vec3d::new(1.0, -2.0, 0.0));
+        let rotated_point =
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(2.0, 0.0, 0.0)).rotate(
+                CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
+                RegionedAngle3D::new(90.0, -180.0, 180.0),
+            );
+
+        assert!(point == same_global);
+        assert_vec_eq(
+            point
+                .convert_to(global_coordinate_system())
+                .get_local_point(),
+            Vec3d::new(12.0, -2.0, 0.0),
+        );
+        assert_vec_eq(
+            point.convert_to(rotated).get_local_point(),
+            Vec3d::new(-4.0, -11.0, 0.0),
+        );
+        assert_vec_eq(plus_result.get_local_point(), Vec3d::new(3.0, 1.0, 0.0));
+        assert_global_point_eq(rotated_point, Vec3d::new(0.0, 2.0, 0.0));
+        assert_float_eq(
+            point.distance_to(CoordinatedPoint3D::new(
+                global_coordinate_system(),
+                Vec3d::new(15.0, 2.0, 0.0),
+            )),
+            5.0,
+        );
+        assert_float_eq(point.get_x(), 2.0);
+        assert_float_eq(point.get_y(), 3.0);
+        assert_float_eq(point.get_z(), 0.0);
+        assert_vec_eq(point.get_local_point(), Vec3d::new(2.0, 3.0, 0.0));
+    }
+}
