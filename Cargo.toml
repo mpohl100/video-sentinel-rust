@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/vs-math2d",
+    "crates/vs-math3d",
     "crates/vs-imaging",
     "crates/vs-tracing",
     "crates/vs-detection",
@@ -21,6 +22,7 @@ edition = "2024"
 
 [workspace.dependencies]
 vs-math2d = { path = "crates/vs-math2d" }
+vs-math3d = { path = "crates/vs-math3d" }
 vs-imaging = { path = "crates/vs-imaging" }
 vs-tracing = { path = "crates/vs-tracing" }
 vs-detection = { path = "crates/vs-detection" }
