@@ -37,7 +37,7 @@ pub(crate) fn rotated_coordinate_system() -> WrappedCoordinateSystem3D {
     )
 }
 
-pub(crate) fn assert_global_point_eq(point: CoordinatedPoint3D, expected: Vec3d) {
-    let global_point = point.convert_to(global_coordinate_system());
+pub(crate) fn assert_global_point_eq(point: &CoordinatedPoint3D, expected: Vec3d) {
+    let global_point = point.convert_to(&global_coordinate_system());
     assert_vec_eq(global_point.get_local_point(), expected);
 }

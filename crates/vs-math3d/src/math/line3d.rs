@@ -1,4 +1,4 @@
-use super::*;
+use super::{RegionedAngle3D, Vec3d, Vec3dExt, cross, dot};
 
 #[derive(Clone, Debug)]
 pub struct Line3D {
@@ -15,52 +15,57 @@ impl PartialEq for Line3D {
 }
 
 impl Line3D {
+    #[must_use]
     pub fn new(start: Vec3d, end: Vec3d) -> Self {
         Self { start, end }
     }
 
+    #[must_use]
     pub fn direction(&self) -> Vec3d {
         self.end - self.start
     }
 
+    #[must_use]
     pub fn intersects(&self, other: &Line3D) -> bool {
-        let p = self.start;
-        let r = self.end - self.start;
-        let q = other.start;
-        let s = other.end - other.start;
+        let self_start = self.start;
+        let self_direction = self.end - self.start;
+        let other_start = other.start;
+        let other_direction = other.end - other.start;
 
-        let r_cross_s = cross(&r, &s);
-        let q_minus_p = q - p;
+        let direction_cross = cross(&self_direction, &other_direction);
+        let start_offset = other_start - self_start;
 
-        if r_cross_s.length() < 1e-6 {
+        if direction_cross.length() < 1e-6 {
             // Lines are parallel
             return false;
         }
 
-        let t = cross(&q_minus_p, &s).z / r_cross_s.z;
-        let u = cross(&q_minus_p, &r).z / r_cross_s.z;
+        let self_parameter = cross(&start_offset, &other_direction).z / direction_cross.z;
+        let other_parameter = cross(&start_offset, &self_direction).z / direction_cross.z;
 
-        (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)
+        (0.0..=1.0).contains(&self_parameter) && (0.0..=1.0).contains(&other_parameter)
     }
 
+    #[must_use]
     pub fn get_intersection_point(&self, other: &Line3D) -> Vec3d {
-        let p = self.start;
-        let r = self.end - self.start;
-        let q = other.start;
-        let s = other.end - other.start;
+        let self_start = self.start;
+        let self_direction = self.end - self.start;
+        let other_start = other.start;
+        let other_direction = other.end - other.start;
 
-        let r_cross_s = cross(&r, &s);
-        let q_minus_p = q - p;
+        let direction_cross = cross(&self_direction, &other_direction);
+        let start_offset = other_start - self_start;
 
-        if r_cross_s.length() < 1e-6 {
+        if direction_cross.length() < 1e-6 {
             // Lines are parallel, return the midpoint of the overlapping segment as the intersection point
             return (self.start + self.end) / 2.0;
         }
 
-        let t = cross(&q_minus_p, &s).z / r_cross_s.z;
-        p + r * t
+        let self_parameter = cross(&start_offset, &other_direction).z / direction_cross.z;
+        self_start + self_direction * self_parameter
     }
 
+    #[must_use]
     pub fn angle_between(&self, other: &Line3D) -> RegionedAngle3D {
         let v1 = self.end - self.start;
         let v2 = other.end - other.start;
@@ -92,7 +97,8 @@ mod tests {
     #[test]
     fn line_methods_cover_equality_intersections_and_angles() {
         let line = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0, 0.0));
-        let almost_equal = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0000005, 0.0));
+        let almost_equal =
+            Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.000_000_5, 0.0));
         let different = Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.01, 0.0));
         let crossing = Line3D::new(Vec3d::new(0.0, 2.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
         let parallel = Line3D::new(Vec3d::new(0.0, 1.0, 0.0), Vec3d::new(2.0, 1.0, 0.0));
@@ -103,8 +109,8 @@ mod tests {
 
         assert_vec_eq(line.start, Vec3d::new(0.0, 0.0, 0.0));
         assert_vec_eq(line.end, Vec3d::new(2.0, 2.0, 0.0));
-        assert!(line == almost_equal);
-        assert!(line != different);
+        assert_eq!(line, almost_equal);
+        assert_ne!(line, different);
         assert!(line.intersects(&crossing));
         assert!(horizontal.intersects(&vertical));
         assert!(!horizontal.intersects(&parallel));
