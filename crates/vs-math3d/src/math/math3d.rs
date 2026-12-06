@@ -1,3 +1,4 @@
+mod anonymized_coordinate_system3d;
 mod circle3d;
 mod coordinate_system3d;
 mod coordinated_circle3d;
@@ -12,8 +13,9 @@ mod rectangle3d;
 mod regioned_angle3d;
 mod wrapped_coordinate_system3d;
 
+pub use anonymized_coordinate_system3d::AnonymizedCoordinateSystem3D;
 pub use circle3d::Circle3D;
-use coordinate_system3d::CoordinateSystem3D;
+pub use coordinate_system3d::CoordinateSystem3D;
 pub use coordinated_circle3d::CoordinatedCircle3D;
 pub use coordinated_line3d::CoordinatedLine3D;
 pub use coordinated_point3d::CoordinatedPoint3D;
@@ -726,5 +728,84 @@ mod tests {
             converted_cartesian,
             Vec3d::new(1.414213562373095, 1.4142135623730951, 0.0),
         );
+    }
+
+    #[test]
+    fn anonymized_coordinate_system3d_converts_points_and_vectors_in_both_modes() {
+        let coordinate_system = CoordinateSystem3D::new(
+            Vec3d::new(10.0, -5.0, 2.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let direct = AnonymizedCoordinateSystem3D::new_direct(coordinate_system.clone());
+        let indirect = AnonymizedCoordinateSystem3D::new_indirect(coordinate_system);
+        let global_point =
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 5.0));
+
+        for coordinate_system in [&direct, &indirect] {
+            assert_vec_eq(coordinate_system.get_origin(), Vec3d::new(10.0, -5.0, 2.0));
+            let local_point = coordinate_system.convert_from_global(&global_point);
+            assert_vec_eq(local_point.get_local_point(), Vec3d::new(2.0, 3.0, 3.0));
+            assert_global_point_eq(
+                coordinate_system.to_global(&local_point),
+                Vec3d::new(12.0, -2.0, 5.0),
+            );
+
+            let local_vector = coordinate_system.from_global_vector(Vec3d::new(2.0, 3.0, 4.0));
+            assert_vec_eq(local_vector.get_local_vector(), Vec3d::new(2.0, 3.0, 4.0));
+            assert_vec_eq(
+                coordinate_system.to_global_vector(local_vector.get_local_vector()),
+                Vec3d::new(2.0, 3.0, 4.0),
+            );
+        }
+    }
+
+    #[test]
+    fn anonymized_coordinate_system3d_forwards_axis_and_rotation_operations() {
+        let coordinate_system = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let mut direct = AnonymizedCoordinateSystem3D::new_direct(coordinate_system.clone());
+        let mut indirect = AnonymizedCoordinateSystem3D::new_indirect(coordinate_system);
+        let angle = RegionedAngle3D::new(30.0, -180.0, 180.0);
+
+        assert_float_eq(direct.get_angle_between(&indirect).get_angle(), 0.0);
+        let (direct_axis, direct_angle) =
+            direct.get_axis_and_angle(Vec3d::new(1.0, 0.0, 0.0), Vec3d::new(0.0, 1.0, 0.0));
+        let (indirect_axis, indirect_angle) =
+            indirect.get_axis_and_angle(Vec3d::new(1.0, 0.0, 0.0), Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(direct_axis, indirect_axis);
+        assert_float_eq(direct_angle, indirect_angle);
+        assert_eq!(
+            direct.get_rotation_matrix(Vec3d::new(0.0, 0.0, 1.0), 0.5),
+            indirect.get_rotation_matrix(Vec3d::new(0.0, 0.0, 1.0), 0.5)
+        );
+
+        direct.rotate(angle.clone());
+        indirect.rotate(angle.clone());
+        direct.rotate_around_x_axis(angle.clone());
+        indirect.rotate_around_x_axis(angle.clone());
+        direct.rotate_around_y_axis(angle.clone());
+        indirect.rotate_around_y_axis(angle.clone());
+        direct.rotate_around_z_axis(angle.clone());
+        indirect.rotate_around_z_axis(angle);
+        let rotation_matrix = direct.get_rotation_matrix(Vec3d::new(0.0, 0.0, 1.0), 0.25);
+        direct.apply_rotation_matrix(rotation_matrix);
+        indirect.apply_rotation_matrix(rotation_matrix);
+        direct.rotate_z_axis_to(Vec3d::new(0.0, 0.0, 1.0));
+        indirect.rotate_z_axis_to(Vec3d::new(0.0, 0.0, 1.0));
+        direct.align_x_axis_with(&direct.duplicate());
+        indirect.align_x_axis_with(&indirect.duplicate());
+
+        assert_vec_eq(direct.get_origin(), indirect.get_origin());
+        assert_vec_eq(direct.get_x_axis(), indirect.get_x_axis());
+        assert_vec_eq(direct.get_y_axis(), indirect.get_y_axis());
+        assert_vec_eq(direct.get_z_axis(), indirect.get_z_axis());
+        assert_vec_eq(direct.duplicate().get_x_axis(), direct.get_x_axis());
+        assert_vec_eq(indirect.duplicate().get_x_axis(), indirect.get_x_axis());
     }
 }
