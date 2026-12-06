@@ -82,3 +82,31 @@ impl Rectangle3D {
             || self_top_left.y > other_bottom_right.y)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn rectangle_and_expansion_methods_cover_dimensions_and_intersections() {
+        let rectangle = Rectangle3D::new(Vec3d::new(1.0, 2.0, 0.0), Vec3d::new(5.0, 8.0, 0.0));
+        let from_lines = Rectangle3D::new_from_lines(rectangle.lines.clone());
+        let overlapping = Rectangle3D::new(Vec3d::new(4.0, 4.0, 0.0), Vec3d::new(7.0, 10.0, 0.0));
+        let disjoint = Rectangle3D::new(Vec3d::new(6.0, 9.0, 0.0), Vec3d::new(8.0, 12.0, 0.0));
+        let expanded = expand_rectangle(&rectangle, 1.5);
+
+        assert_eq!(rectangle.lines.len(), 4);
+        assert!(from_lines == rectangle);
+        assert_float_eq(rectangle.get_area(), 24.0);
+        assert_vec_eq(rectangle.get_center(), Vec3d::new(3.0, 5.0, 0.0));
+        assert_vec_eq(rectangle.get_top_left(), Vec3d::new(1.0, 2.0, 0.0));
+        assert_vec_eq(rectangle.get_bottom_right(), Vec3d::new(5.0, 8.0, 0.0));
+        assert_float_eq(rectangle.get_width(), 4.0);
+        assert_float_eq(rectangle.get_height(), 6.0);
+        assert!(rectangle.intersects(&overlapping));
+        assert!(!rectangle.intersects(&disjoint));
+        assert_vec_eq(expanded.get_top_left(), Vec3d::new(-0.5, 0.5, 0.0));
+        assert_vec_eq(expanded.get_bottom_right(), Vec3d::new(6.5, 9.5, 0.0));
+    }
+}

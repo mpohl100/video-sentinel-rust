@@ -256,3 +256,132 @@ impl CoordinateSystem3D {
         Vec3d::new(x, y, z)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn coordinate_system_rotate_z_axis_to_rotates_to_perpendicular_targets() {
+        let mut target_y = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let mut target_x = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+
+        target_y.rotate_z_axis_to(Vec3d::new(0.0, 2.0, 0.0));
+        target_x.rotate_z_axis_to(Vec3d::new(3.0, 0.0, 0.0));
+
+        assert_vec_eq(target_y.x_axis, Vec3d::new(1.0, 0.0, 0.0));
+        assert_vec_eq(target_y.y_axis, Vec3d::new(0.0, 0.0, -1.0));
+        assert_vec_eq(target_y.z_axis, Vec3d::new(0.0, 1.0, 0.0));
+
+        assert_vec_eq(target_x.x_axis, Vec3d::new(0.0, 0.0, -1.0));
+        assert_vec_eq(target_x.y_axis, Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(target_x.z_axis, Vec3d::new(1.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn coordinate_system_methods_cover_rotation_and_coordinate_conversion() {
+        let translated = CoordinateSystem3D::new(
+            Vec3d::new(10.0, -5.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let rotated = CoordinateSystem3D::new(
+            Vec3d::new(1.0, 2.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(-1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let local_point = translated.convert_from_global(Vec3d::new(12.0, -2.0, 0.0));
+        let point_in_global =
+            CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 0.0));
+        let mut standard = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+
+        assert_vec_eq(translated.origin, Vec3d::new(10.0, -5.0, 0.0));
+        assert_vec_eq(translated.x_axis, Vec3d::new(1.0, 0.0, 0.0));
+        assert_vec_eq(translated.y_axis, Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(local_point.get_local_point(), Vec3d::new(2.0, 3.0, 0.0));
+        assert_vec_eq(
+            translated.to_global(CoordinatedPoint3D::new(
+                translated_coordinate_system(),
+                Vec3d::new(2.0, 3.0, 0.0),
+            )),
+            Vec3d::new(12.0, -2.0, 0.0),
+        );
+        assert_vec_eq(
+            rotated.to_local_coordinates(Vec3d::new(4.0, 5.0, 0.0)),
+            Vec3d::new(3.0, -3.0, 0.0),
+        );
+        assert_vec_eq(
+            translated.to_local(point_in_global).get_local_point(),
+            Vec3d::new(2.0, 3.0, 0.0),
+        );
+
+        standard.rotate(RegionedAngle3D::new(90.0, -180.0, 180.0));
+
+        assert_vec_eq(standard.x_axis, Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(standard.y_axis, Vec3d::new(-1.0, 0.0, 0.0));
+        assert_vec_eq(standard.z_axis, Vec3d::new(0.0, 0.0, 1.0));
+        assert_vec_eq(
+            standard.to_global(CoordinatedPoint3D::new(
+                global_coordinate_system(),
+                Vec3d::new(1.0, 0.0, 0.0),
+            )),
+            Vec3d::new(0.0, 1.0, 0.0),
+        );
+    }
+
+    #[test]
+    fn coordinate_system_axis_specific_rotations_keep_expected_axes() {
+        let mut around_z = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let mut around_y = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+        let mut around_x = CoordinateSystem3D::new(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(1.0, 0.0, 0.0),
+            Vec3d::new(0.0, 1.0, 0.0),
+            Vec3d::new(0.0, 0.0, 1.0),
+        );
+
+        around_z.rotate_around_z_axis(RegionedAngle3D::new(90.0, -180.0, 180.0));
+        around_y.rotate_around_y_axis(RegionedAngle3D::new(90.0, -180.0, 180.0));
+        around_x.rotate_around_x_axis(RegionedAngle3D::new(90.0, -180.0, 180.0));
+
+        assert_vec_eq(around_z.x_axis, Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(around_z.y_axis, Vec3d::new(-1.0, 0.0, 0.0));
+        assert_vec_eq(around_z.z_axis, Vec3d::new(0.0, 0.0, 1.0));
+
+        assert_vec_eq(around_y.x_axis, Vec3d::new(0.0, 0.0, -1.0));
+        assert_vec_eq(around_y.y_axis, Vec3d::new(0.0, 1.0, 0.0));
+        assert_vec_eq(around_y.z_axis, Vec3d::new(1.0, 0.0, 0.0));
+
+        assert_vec_eq(around_x.x_axis, Vec3d::new(1.0, 0.0, 0.0));
+        assert_vec_eq(around_x.y_axis, Vec3d::new(0.0, 0.0, 1.0));
+        assert_vec_eq(around_x.z_axis, Vec3d::new(0.0, -1.0, 0.0));
+    }
+}

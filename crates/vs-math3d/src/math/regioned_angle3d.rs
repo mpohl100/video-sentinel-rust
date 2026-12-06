@@ -85,3 +85,40 @@ impl RegionedAngle3D {
         Self::new(-self.angle_degrees, self.min_degrees, self.max_degrees)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::test_utils::*;
+
+    #[test]
+    fn regioned_angle_methods_cover_adjustment_and_construction() {
+        let adjusted_positive = RegionedAngle3D::new(450.0, -180.0, 180.0);
+        let adjusted_negative = RegionedAngle3D::new(-270.0, -180.0, 180.0);
+        let from_points = RegionedAngle3D::new_from_points(
+            Vec3d::new(0.0, 0.0, 0.0),
+            Vec3d::new(0.0, 2.0, 0.0),
+            Vec3d::new(2.0, 0.0, 0.0),
+            -180.0,
+            180.0,
+        );
+        let from_lines = RegionedAngle3D::new_from_lines(
+            Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 0.0, 0.0)),
+            Line3D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.0, 2.0, 0.0)),
+            -180.0,
+            180.0,
+        );
+        let pi_angle = RegionedAngle3D::new(180.0, -180.0, 180.0);
+        let sum = RegionedAngle3D::new(150.0, -180.0, 180.0)
+            .add_angle(RegionedAngle3D::new(60.0, -180.0, 180.0));
+
+        assert_float_eq(adjusted_positive.angle_degrees, 90.0);
+        assert_float_eq(adjusted_negative.angle_degrees, 90.0);
+        assert_float_eq(from_points.angle_degrees, 90.0);
+        assert_float_eq(from_lines.angle_degrees, 90.0);
+        assert_float_eq(pi_angle.radians(), 3.141592653589793);
+        assert_float_eq(pi_angle.get_min_degrees(), -180.0);
+        assert_float_eq(pi_angle.get_max_degrees(), 180.0);
+        assert_float_eq(sum.angle_degrees, -150.0);
+    }
+}
