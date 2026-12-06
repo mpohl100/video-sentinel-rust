@@ -9,7 +9,7 @@
 use crate::slices::Rectangle;
 use crate::slices::RelativeRectangle;
 use crate::traced_mosaics::TracedRelativeMosaic;
-use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 use super::combine_boxes;
 
@@ -68,7 +68,7 @@ impl ReferenceObject {
             max_x = max_x.max(bounding_box.get_bottom_right().x);
             max_y = max_y.max(bounding_box.get_bottom_right().y);
         }
-        Rectangle::new(Vec3d::new(min_x, min_y, 0.0), Vec3d::new(max_x, max_y, 0.0))
+        Rectangle::new(Vec2D::new(min_x, min_y), Vec2D::new(max_x, max_y))
     }
 
     pub(super) fn get_relative_rectangle_to_smallest(&self) -> RelativeRectangle {
@@ -121,21 +121,20 @@ mod tests {
     use crate::traced_mosaics::TracedRelativeMosaic;
 
     use crate::traces::TraceParams;
-    use rs_math3d::Vec3d;
 
     const EPSILON: f64 = 1e-8;
 
     #[derive(Clone)]
     struct ColoredTestRectangle {
-        top_left: Vec3d,
-        bottom_right: Vec3d,
+        top_left: Vec2D,
+        bottom_right: Vec2D,
         color: &'static str,
         rotation_angle_degrees: f64,
     }
 
     #[derive(Clone)]
     struct ColoredTestCircle {
-        center: Vec3d,
+        center: Vec2D,
         radius: f64,
         color: &'static str,
     }
@@ -153,10 +152,9 @@ mod tests {
         );
     }
 
-    fn assert_vec_eq(actual: Vec3d, expected: Vec3d) {
+    fn assert_vec_eq(actual: Vec2D, expected: Vec2D) {
         assert_float_eq(actual.x, expected.x);
         assert_float_eq(actual.y, expected.y);
-        assert_float_eq(actual.z, expected.z);
     }
 
     fn rgb_from_name(color: &str) -> [u8; 3] {
@@ -227,7 +225,7 @@ mod tests {
     fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
         let width = f64::from(image.width());
         let height = f64::from(image.height());
-        Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(width, height, 0.0))
+        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(width, height))
     }
 
     fn deduce_all_mosaics(image: &WrappedRgbImage) -> Vec<TracedRelativeMosaic> {
@@ -245,12 +243,12 @@ mod tests {
 
     fn deduce_mosaic_at_position(
         image: &WrappedRgbImage,
-        position: Vec3d,
+        position: Vec2D,
     ) -> Option<TracedRelativeMosaic> {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         deduce_all_mosaics(image).into_iter().find(|mosaic| {
             mosaic.get_relative_mosaic().get_mosaic().contains_point(
@@ -261,7 +259,7 @@ mod tests {
 
     fn single_reference_object_from_image(
         image: &WrappedRgbImage,
-        position: Vec3d,
+        position: Vec2D,
         id: &str,
     ) -> ReferenceObject {
         ReferenceObject::new(
@@ -275,8 +273,8 @@ mod tests {
         let large_image = create_test_image_with_shapes(
             &ShapesData {
                 rectangles: vec![ColoredTestRectangle {
-                    top_left: Vec3d::new(5.0, 5.0, 0.0),
-                    bottom_right: Vec3d::new(25.0, 25.0, 0.0),
+                    top_left: Vec2D::new(5.0, 5.0),
+                    bottom_right: Vec2D::new(25.0, 25.0),
                     color: "white",
                     rotation_angle_degrees: 0.0,
                 }],
@@ -285,12 +283,12 @@ mod tests {
             50,
             50,
         );
-        let large = deduce_mosaic_at_position(&large_image, Vec3d::new(15.0, 15.0, 0.0)).unwrap();
+        let large = deduce_mosaic_at_position(&large_image, Vec2D::new(15.0, 15.0)).unwrap();
         let medium_image = create_test_image_with_shapes(
             &ShapesData {
                 rectangles: vec![ColoredTestRectangle {
-                    top_left: Vec3d::new(5.0, 5.0, 0.0),
-                    bottom_right: Vec3d::new(20.0, 20.0, 0.0),
+                    top_left: Vec2D::new(5.0, 5.0),
+                    bottom_right: Vec2D::new(20.0, 20.0),
                     color: "white",
                     rotation_angle_degrees: 0.0,
                 }],
@@ -299,12 +297,12 @@ mod tests {
             40,
             40,
         );
-        let medium = deduce_mosaic_at_position(&medium_image, Vec3d::new(12.0, 12.0, 0.0)).unwrap();
+        let medium = deduce_mosaic_at_position(&medium_image, Vec2D::new(12.0, 12.0)).unwrap();
         let small_image = create_test_image_with_shapes(
             &ShapesData {
                 rectangles: vec![ColoredTestRectangle {
-                    top_left: Vec3d::new(5.0, 5.0, 0.0),
-                    bottom_right: Vec3d::new(15.0, 15.0, 0.0),
+                    top_left: Vec2D::new(5.0, 5.0),
+                    bottom_right: Vec2D::new(15.0, 15.0),
                     color: "white",
                     rotation_angle_degrees: 0.0,
                 }],
@@ -313,7 +311,7 @@ mod tests {
             30,
             30,
         );
-        let small = deduce_mosaic_at_position(&small_image, Vec3d::new(10.0, 10.0, 0.0)).unwrap();
+        let small = deduce_mosaic_at_position(&small_image, Vec2D::new(10.0, 10.0)).unwrap();
 
         let reference = ReferenceObject::new(
             "ordered".to_string(),
@@ -342,14 +340,14 @@ mod tests {
             &ShapesData {
                 rectangles: vec![
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(5.0, 5.0, 0.0),
-                        bottom_right: Vec3d::new(25.0, 25.0, 0.0),
+                        top_left: Vec2D::new(5.0, 5.0),
+                        bottom_right: Vec2D::new(25.0, 25.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     },
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(35.0, 10.0, 0.0),
-                        bottom_right: Vec3d::new(45.0, 20.0, 0.0),
+                        top_left: Vec2D::new(35.0, 10.0),
+                        bottom_right: Vec2D::new(45.0, 20.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     },
@@ -359,8 +357,8 @@ mod tests {
             60,
             40,
         );
-        let large = deduce_mosaic_at_position(&image, Vec3d::new(15.0, 15.0, 0.0)).unwrap();
-        let small = deduce_mosaic_at_position(&image, Vec3d::new(40.0, 15.0, 0.0)).unwrap();
+        let large = deduce_mosaic_at_position(&image, Vec2D::new(15.0, 15.0)).unwrap();
+        let small = deduce_mosaic_at_position(&image, Vec2D::new(40.0, 15.0)).unwrap();
         let reference = ReferenceObject::new("ref-id".to_string(), vec![small, large.clone()]);
 
         let surrounding = reference.get_surrounding_bounding_box();
@@ -375,10 +373,10 @@ mod tests {
             ));
 
         assert_eq!(reference.get_id(), "ref-id".to_string());
-        assert_vec_eq(surrounding.get_top_left(), Vec3d::new(7.0, 7.0, 0.0));
-        assert_vec_eq(surrounding.get_bottom_right(), Vec3d::new(43.0, 23.0, 0.0));
-        assert_vec_eq(relative.get_top_left(), Vec3d::new(37.0, 12.0, 0.0));
-        assert_vec_eq(relative.get_bottom_right(), Vec3d::new(44.0, 19.0, 0.0));
+        assert_vec_eq(surrounding.get_top_left(), Vec2D::new(7.0, 7.0));
+        assert_vec_eq(surrounding.get_bottom_right(), Vec2D::new(43.0, 23.0));
+        assert_vec_eq(relative.get_top_left(), Vec2D::new(37.0, 12.0));
+        assert_vec_eq(relative.get_bottom_right(), Vec2D::new(44.0, 19.0));
     }
 
     #[test]
@@ -390,8 +388,8 @@ mod tests {
             &create_test_image_with_shapes(
                 &ShapesData {
                     rectangles: vec![ColoredTestRectangle {
-                        top_left: Vec3d::new(5.0, 5.0, 0.0),
-                        bottom_right: Vec3d::new(25.0, 25.0, 0.0),
+                        top_left: Vec2D::new(5.0, 5.0),
+                        bottom_right: Vec2D::new(25.0, 25.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     }],
@@ -400,7 +398,7 @@ mod tests {
                 50,
                 50,
             ),
-            Vec3d::new(15.0, 15.0, 0.0),
+            Vec2D::new(15.0, 15.0),
             "single",
         );
 
@@ -426,12 +424,12 @@ mod tests {
     #[test]
     fn combine_boxes_returns_smallest_box_covering_all_inputs() {
         let combined = combine_boxes(vec![
-            Rectangle::new(Vec3d::new(10.0, 20.0, 0.0), Vec3d::new(15.0, 25.0, 0.0)),
-            Rectangle::new(Vec3d::new(5.0, 30.0, 0.0), Vec3d::new(8.0, 35.0, 0.0)),
-            Rectangle::new(Vec3d::new(12.0, 18.0, 0.0), Vec3d::new(20.0, 40.0, 0.0)),
+            Rectangle::new(Vec2D::new(10.0, 20.0), Vec2D::new(15.0, 25.0)),
+            Rectangle::new(Vec2D::new(5.0, 30.0), Vec2D::new(8.0, 35.0)),
+            Rectangle::new(Vec2D::new(12.0, 18.0), Vec2D::new(20.0, 40.0)),
         ]);
 
-        assert_vec_eq(combined.get_top_left(), Vec3d::new(5.0, 18.0, 0.0));
-        assert_vec_eq(combined.get_bottom_right(), Vec3d::new(20.0, 40.0, 0.0));
+        assert_vec_eq(combined.get_top_left(), Vec2D::new(5.0, 18.0));
+        assert_vec_eq(combined.get_bottom_right(), Vec2D::new(20.0, 40.0));
     }
 }

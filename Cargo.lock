@@ -3526,7 +3526,6 @@ name = "trace-probe"
 version = "0.1.0"
 dependencies = [
  "num-traits",
- "rs-math3d",
  "vs-core",
 ]
 
@@ -3686,7 +3685,6 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "num-traits",
- "rs-math3d",
  "tokio",
  "video-rs",
  "vs-core",
@@ -3728,7 +3726,6 @@ name = "vs-core"
 version = "0.1.0"
 dependencies = [
  "num-traits",
- "rs-math3d",
  "tokio",
  "video-rs",
  "vs-detection",
@@ -3742,7 +3739,6 @@ name = "vs-detection"
 version = "0.1.0"
 dependencies = [
  "num-traits",
- "rs-math3d",
  "tokio",
  "vs-imaging",
  "vs-math2d",
@@ -3782,7 +3778,7 @@ dependencies = [
 name = "vs-math2d"
 version = "0.1.0"
 dependencies = [
- "rs-math3d",
+ "nalgebra",
 ]
 
 [[package]]

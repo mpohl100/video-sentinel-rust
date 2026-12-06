@@ -10,8 +10,8 @@ use crate::bucketed_mosaics::TileParams;
 use crate::slices::RelativeRectangle;
 use crate::slices::{Rectangle, WrappedRelativeRectangle};
 use crate::traced_mosaics::TracedRelativeMosaic;
-use rs_math3d::Vector3;
 use std::collections::HashMap;
+use vs_math2d::math::Vec2D;
 
 use super::{BucketedMosaicsPerSection, f64_from_usize, i64_from_f64, usize_from_f64};
 
@@ -154,8 +154,8 @@ impl BucketedMosaics {
                 let width = (1.0 - top_left_x).min(tile_params.relative_tile_x());
                 let height = (1.0 - top_left_y).min(tile_params.relative_tile_y());
                 let region = WrappedRelativeRectangle::new(RelativeRectangle::new(
-                    Vector3::new(top_left_x, top_left_y, 0.0),
-                    Vector3::new(width, height, 0.0),
+                    Vec2D::new(top_left_x, top_left_y),
+                    Vec2D::new(width, height),
                 ));
                 regions.push(region);
             }

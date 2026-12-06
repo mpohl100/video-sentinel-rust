@@ -1,8 +1,8 @@
+use super::Vec2D;
 use crate::math::anonymized_coordinate_system::AnonymizedCoordinateSystem;
 use crate::math::coordinate_system2d::CoordinateSystem2D;
 use crate::math::coordinated_point2d::CoordinatedPoint2D;
 use crate::math::triangle2d::Triangle2D;
-use rs_math3d::Vec3d;
 
 #[derive(Clone)]
 pub struct CoordinatedTriangle2D {
@@ -30,9 +30,9 @@ impl CoordinatedTriangle2D {
     pub fn to_global(&self) -> Self {
         self.convert_to(AnonymizedCoordinateSystem::new_direct(
             CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ),
         ))
     }

@@ -26,6 +26,7 @@ use num_traits::ToPrimitive;
 use rs_math3d::Vec3d;
 use std::sync::Arc;
 use tokio::task::JoinSet;
+use vs_core::math::Vec2D;
 
 use super::{
     Circle, ColorFilter, ColoredAnonymizedMosaic, EnrichedMosaic, EyeSession, ObjectSession,
@@ -78,8 +79,8 @@ pub(super) fn calculate_ordinary_mosaics(
     let width = usize_from_u32(image.width());
     let height = usize_from_u32(image.height());
     let rectangle = Rectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(f64_from_usize(width), f64_from_usize(height), 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(f64_from_usize(width), f64_from_usize(height)),
     );
     let slices = calculate_slices(image, rectangle, basic_params);
     let connected_slices = find_connected_slices(&mut slices.clone());
@@ -107,9 +108,9 @@ pub(super) fn deduce_enriched_mosaic(
     let mosaic = anonymized_mosaic.get_mosaic();
     let slice_matrix = mosaic.get_slice_matrix();
     let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(1.0, 0.0, 0.0),
-        Vec3d::new(0.0, 1.0, 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
     ));
     let slice_matrix_output = slice_matrix
         .get_slice_lines()
@@ -192,10 +193,8 @@ pub(super) async fn calculate_eye(
 ) -> Result<(Vec<ColoredAnonymizedMosaic>, BucketedMosaics), String> {
     let image_width = f64::from(image.width());
     let image_height = f64::from(image.height());
-    let surrounding_rectangle = Rectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(image_width, image_height, 0.0),
-    );
+    let surrounding_rectangle =
+        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(image_width, image_height));
     let basic_params = eye_session.basic_params;
     let results = eye_session.results;
     let current_mosaics = tokio::task::spawn_blocking(move || {
@@ -248,10 +247,8 @@ pub(super) async fn calculate_object(
 ) -> Result<Vec<ColoredAnonymizedMosaic>, String> {
     let image_width = f64::from(image.width());
     let image_height = f64::from(image.height());
-    let surrounding_rectangle = Rectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(image_width, image_height, 0.0),
-    );
+    let surrounding_rectangle =
+        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(image_width, image_height));
     let basic_params = object_session.basic_params;
     let results = object_session.results;
     let color_filters = object_session.color_filters.clone();

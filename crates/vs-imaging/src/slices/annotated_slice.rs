@@ -7,7 +7,7 @@
 )]
 
 use crate::math::CoordinatedPoint2D;
-use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 use super::{Slice, i32_from_usize};
 
@@ -62,11 +62,10 @@ impl AnnotatedSlice {
     }
 
     #[must_use]
-    pub fn get_midpoint(&self) -> Vec3d {
-        Vec3d::new(
+    pub fn get_midpoint(&self) -> Vec2D {
+        Vec2D::new(
             f64::midpoint(self.slice.get_start().get_x(), self.slice.get_end().get_x()),
             self.slice.get_start().get_y(),
-            0.0,
         )
     }
 

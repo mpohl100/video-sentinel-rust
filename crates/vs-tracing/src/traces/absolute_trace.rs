@@ -231,17 +231,15 @@ impl AbsoluteTrace {
 
                 let _ = writeln!(
                     output,
-                    "    slice[{slice_index}] {{ start_radius: {:.8}, start_angle_degrees: {:.8}, end_radius: {:.8}, end_angle_degrees: {:.8}, start_cartesian: ({:.8}, {:.8}, {:.8}), end_cartesian: ({:.8}, {:.8}, {:.8}) }}",
+                    "    slice[{slice_index}] {{ start_radius: {:.8}, start_angle_degrees: {:.8}, end_radius: {:.8}, end_angle_degrees: {:.8}, start_cartesian: ({:.8}, {:.8}), end_cartesian: ({:.8}, {:.8}) }}",
                     start.get_radius(),
                     start.get_angle().get_angle_degrees(),
                     end.get_radius(),
                     end.get_angle().get_angle_degrees(),
                     start_cartesian.get_x(),
                     start_cartesian.get_y(),
-                    start_cartesian.get_z(),
                     end_cartesian.get_x(),
                     end_cartesian.get_y(),
-                    end_cartesian.get_z(),
                 );
             }
         }

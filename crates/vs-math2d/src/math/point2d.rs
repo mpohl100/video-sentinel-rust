@@ -6,11 +6,11 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
+use super::Vec2D;
 
 #[derive(Clone, Copy)]
 pub struct Point2D {
-    pub point: Vec3d,
+    pub point: Vec2D,
 }
 
 impl PartialEq for Point2D {
@@ -18,13 +18,12 @@ impl PartialEq for Point2D {
         let epsilon = 1e-6;
         (self.point.x - other.point.x).abs() < epsilon
             && (self.point.y - other.point.y).abs() < epsilon
-            && (self.point.z - other.point.z).abs() < epsilon
     }
 }
 
 impl Point2D {
     #[must_use]
-    pub fn new(point: Vec3d) -> Self {
+    pub fn new(point: Vec2D) -> Self {
         Self { point }
     }
 

@@ -16,11 +16,11 @@ use crate::ring::Pizza;
 use crate::traces::PolarSlice;
 use crate::traces::Skeleton;
 use crate::traces::absolute_trace::AbsoluteTrace;
-use rs_math3d::Vec3d;
 use std::fmt::Write as _;
 use std::sync::Mutex;
 #[cfg(test)]
 use std::sync::MutexGuard;
+use vs_math2d::math::Vec2D;
 
 use super::{
     RatioLine, TraceParams, calculate_center_of_mass, calculate_total_mass,
@@ -200,9 +200,9 @@ impl Trace {
         params: TraceParams,
     ) -> (Skeleton, Vec<RatioLine>) {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
 
         let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
@@ -210,8 +210,8 @@ impl Trace {
                 .get_center_of_mass()
                 .convert_to(global_coordinate_system.clone())
                 .get_local_point(),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         let skeleton = Skeleton::new_from_trace_params(
             coordinate_system.duplicate(),
@@ -243,16 +243,16 @@ impl Trace {
         params: TraceParams,
     ) -> (Skeleton, Vec<RatioLine>) {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         let center_of_mass =
             calculate_center_of_mass(mosaics).convert_to(global_coordinate_system.clone());
         let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             center_of_mass.clone().get_local_point(),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         let longest_radius = deduce_longest_radius(mosaics, &center_of_mass);
         let skeleton =
@@ -362,17 +362,15 @@ impl Trace {
 
                 let _ = writeln!(
                     output,
-                    "    slice[{slice_index}] {{ start_radius: {:.8}, start_angle_degrees: {:.8}, end_radius: {:.8}, end_angle_degrees: {:.8}, start_cartesian: ({:.8}, {:.8}, {:.8}), end_cartesian: ({:.8}, {:.8}, {:.8}) }}",
+                    "    slice[{slice_index}] {{ start_radius: {:.8}, start_angle_degrees: {:.8}, end_radius: {:.8}, end_angle_degrees: {:.8}, start_cartesian: ({:.8}, {:.8}), end_cartesian: ({:.8}, {:.8}) }}",
                     start.get_radius(),
                     start.get_angle().get_angle_degrees(),
                     end.get_radius(),
                     end.get_angle().get_angle_degrees(),
                     start_cartesian.get_x(),
                     start_cartesian.get_y(),
-                    start_cartesian.get_z(),
                     end_cartesian.get_x(),
                     end_cartesian.get_y(),
-                    end_cartesian.get_z(),
                 );
             }
         }

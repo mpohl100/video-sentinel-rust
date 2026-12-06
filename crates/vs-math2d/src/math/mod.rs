@@ -17,6 +17,8 @@ mod regioned_angle2d;
 mod triangle2d;
 mod wrapped_coordinate_system2d;
 
+pub type Vec2D = nalgebra::Vector2<f64>;
+
 pub use anonymized_coordinate_system::AnonymizedCoordinateSystem;
 pub use circle2d::Circle2D;
 pub use circle2d::PartialCircle2D;

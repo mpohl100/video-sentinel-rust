@@ -1,4 +1,5 @@
 use rs_math3d::Vec3d;
+use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
 use vs_core::slices::{Rectangle, WrappedRgbImage};
 use vs_service::service::{
@@ -48,7 +49,7 @@ fn shapes() -> WrappedRgbImage {
 }
 
 fn full_rectangle() -> Rectangle {
-    Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(100.0, 50.0, 0.0))
+    Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(100.0, 50.0))
 }
 
 fn reference_colors(service: &Service) -> Vec<Vec3d> {
@@ -150,7 +151,7 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
             "object",
             "pair",
             &reference,
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(80.0, 50.0, 0.0))
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(80.0, 50.0))
         ),
         AddObjectToBeDetectedResult::Success
     ));

@@ -1,10 +1,9 @@
 use vs_math2d::math::CoordinateSystem2D;
+use vs_math2d::math::Vec2D;
 
 use crate::math::AnonymizedCoordinateSystem;
 use crate::traces::funcs::f64_from_usize;
 use crate::traces::trace_params::TraceParams;
-use rs_math3d::FloatVector;
-use rs_math3d::Vec3d;
 
 #[derive(Clone)]
 pub struct Skeleton {
@@ -18,9 +17,9 @@ impl Default for Skeleton {
     fn default() -> Self {
         Self {
             coordinate_system: AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             )),
             delta_angle: 0.0,
             radius: 0.0,
@@ -75,7 +74,7 @@ impl Skeleton {
         let this_skeleton_midpoint = self.coordinate_system.get_origin();
         let other_skeleton_midpoint = other.coordinate_system.get_origin();
         let direction_vec = other_skeleton_midpoint - this_skeleton_midpoint;
-        let distance = direction_vec.length();
+        let distance = direction_vec.norm();
         let this_radius = self.get_radius();
         let other_radius = other.get_radius();
         let (midpoint, combined_radius) = if distance + this_radius <= other_radius {
@@ -91,12 +90,9 @@ impl Skeleton {
             (midpoint, combined_radius)
         };
 
-        let combined_coordinate_system =
-            AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-                midpoint,
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
-            ));
+        let combined_coordinate_system = AnonymizedCoordinateSystem::Direct(
+            CoordinateSystem2D::new(midpoint, Vec2D::new(1.0, 0.0), Vec2D::new(0.0, 1.0)),
+        );
         Skeleton {
             coordinate_system: combined_coordinate_system,
             delta_angle: self.delta_angle,

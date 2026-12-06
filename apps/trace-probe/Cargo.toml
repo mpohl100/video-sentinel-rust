@@ -5,7 +5,6 @@ edition.workspace = true
 
 [dependencies]
 vs-core.workspace = true
-rs-math3d.workspace = true
 num-traits.workspace = true
 
 [[bin]]

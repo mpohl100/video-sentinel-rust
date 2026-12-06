@@ -8,7 +8,7 @@
 
 use crate::slices::Rectangle;
 use async_graphql::InputObject;
-use rs_math3d::Vec3d;
+use vs_core::math::Vec2D;
 
 use super::Vec3InputGql;
 
@@ -21,16 +21,8 @@ pub struct RectangleInputGql {
 impl From<RectangleInputGql> for Rectangle {
     fn from(value: RectangleInputGql) -> Self {
         Self::new(
-            Vec3d::new(
-                value.top_left.x(),
-                value.top_left.y(),
-                value.top_left.z().unwrap_or(0.0),
-            ),
-            Vec3d::new(
-                value.bottom_right.x(),
-                value.bottom_right.y(),
-                value.bottom_right.z().unwrap_or(0.0),
-            ),
+            Vec2D::new(value.top_left.x(), value.top_left.y()),
+            Vec2D::new(value.bottom_right.x(), value.bottom_right.y()),
         )
     }
 }

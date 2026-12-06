@@ -2,6 +2,7 @@ use std::hint::black_box;
 use std::path::PathBuf;
 use std::sync::{Arc, Once, OnceLock};
 use std::time::{Duration, Instant};
+use vs_core::math::Vec2D;
 
 use criterion::measurement::WallTime;
 use criterion::{BenchmarkGroup, Criterion};
@@ -10,7 +11,6 @@ use opencv::core::{Mat, Vector as CvVector};
 use opencv::imgcodecs;
 use opencv::imgproc;
 use opencv::prelude::*;
-use rs_math3d::Vec3d;
 use tokio::runtime::{Builder, Runtime};
 use video_rs::{Decoder, Frame};
 use vs_core::eye::{EyeParams, TileParams, deduce_bucketed_mosaics, deduce_rectangles};
@@ -90,15 +90,15 @@ pub struct DetectionFixture {
 
 #[derive(Clone)]
 pub struct ColoredTestRectangle {
-    pub top_left: Vec3d,
-    pub bottom_right: Vec3d,
+    pub top_left: Vec2D,
+    pub bottom_right: Vec2D,
     pub color: &'static str,
     pub rotation_angle_degrees: f64,
 }
 
 #[derive(Clone)]
 pub struct ColoredTestCircle {
-    pub center: Vec3d,
+    pub center: Vec2D,
     pub radius: f64,
     pub color: &'static str,
 }
@@ -324,8 +324,8 @@ pub fn object_detection_params_input() -> ObjectDetectionParamsInput {
 #[must_use]
 pub fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
     Rectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(f64::from(image.width()), f64::from(image.height()), 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(f64::from(image.width()), f64::from(image.height())),
     )
 }
 
@@ -380,13 +380,13 @@ pub fn trace_fixture() -> &'static TraceFixture {
         let reference_image = create_test_image_with_shapes(
             &ShapesData {
                 rectangles: vec![ColoredTestRectangle {
-                    top_left: Vec3d::new(20.0, 20.0, 0.0),
-                    bottom_right: Vec3d::new(60.0, 60.0, 0.0),
+                    top_left: Vec2D::new(20.0, 20.0),
+                    bottom_right: Vec2D::new(60.0, 60.0),
                     color: "white",
                     rotation_angle_degrees: 0.0,
                 }],
                 circles: vec![ColoredTestCircle {
-                    center: Vec3d::new(90.0, 90.0, 0.0),
+                    center: Vec2D::new(90.0, 90.0),
                     radius: 10.0,
                     color: "blue",
                 }],
@@ -397,13 +397,13 @@ pub fn trace_fixture() -> &'static TraceFixture {
         let comparison_image = create_test_image_with_shapes(
             &ShapesData {
                 rectangles: vec![ColoredTestRectangle {
-                    top_left: Vec3d::new(24.0, 18.0, 0.0),
-                    bottom_right: Vec3d::new(62.0, 58.0, 0.0),
+                    top_left: Vec2D::new(24.0, 18.0),
+                    bottom_right: Vec2D::new(62.0, 58.0),
                     color: "white",
                     rotation_angle_degrees: 8.0,
                 }],
                 circles: vec![ColoredTestCircle {
-                    center: Vec3d::new(110.0, 35.0, 0.0),
+                    center: Vec2D::new(110.0, 35.0),
                     radius: 12.0,
                     color: "green",
                 }],
@@ -411,16 +411,14 @@ pub fn trace_fixture() -> &'static TraceFixture {
             160,
             160,
         );
-        let primary_mosaic =
-            deduce_mosaic_at_position(&reference_image, Vec3d::new(40.0, 40.0, 0.0))
-                .expect("trace fixture primary mosaic should exist")
-                .get_relative_mosaic()
-                .get_mosaic();
-        let secondary_mosaic =
-            deduce_mosaic_at_position(&comparison_image, Vec3d::new(42.0, 38.0, 0.0))
-                .expect("trace fixture secondary mosaic should exist")
-                .get_relative_mosaic()
-                .get_mosaic();
+        let primary_mosaic = deduce_mosaic_at_position(&reference_image, Vec2D::new(40.0, 40.0))
+            .expect("trace fixture primary mosaic should exist")
+            .get_relative_mosaic()
+            .get_mosaic();
+        let secondary_mosaic = deduce_mosaic_at_position(&comparison_image, Vec2D::new(42.0, 38.0))
+            .expect("trace fixture secondary mosaic should exist")
+            .get_relative_mosaic()
+            .get_mosaic();
         let params = trace_params();
         let mut primary_trace = Trace::new_from_mosaic(&primary_mosaic, params);
         let mut secondary_trace = Trace::new_from_mosaic(&secondary_mosaic, params);
@@ -441,14 +439,14 @@ pub fn detection_fixture() -> &'static DetectionFixture {
             &ShapesData {
                 rectangles: vec![
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(10.0, 10.0, 0.0),
-                        bottom_right: Vec3d::new(32.0, 34.0, 0.0),
+                        top_left: Vec2D::new(10.0, 10.0),
+                        bottom_right: Vec2D::new(32.0, 34.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     },
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(42.0, 14.0, 0.0),
-                        bottom_right: Vec3d::new(52.0, 24.0, 0.0),
+                        top_left: Vec2D::new(42.0, 14.0),
+                        bottom_right: Vec2D::new(52.0, 24.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     },
@@ -462,26 +460,26 @@ pub fn detection_fixture() -> &'static DetectionFixture {
             &ShapesData {
                 rectangles: vec![
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(100.0, 90.0, 0.0),
-                        bottom_right: Vec3d::new(122.0, 114.0, 0.0),
+                        top_left: Vec2D::new(100.0, 90.0),
+                        bottom_right: Vec2D::new(122.0, 114.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     },
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(132.0, 94.0, 0.0),
-                        bottom_right: Vec3d::new(142.0, 104.0, 0.0),
+                        top_left: Vec2D::new(132.0, 94.0),
+                        bottom_right: Vec2D::new(142.0, 104.0),
                         color: "white",
                         rotation_angle_degrees: 0.0,
                     },
                     ColoredTestRectangle {
-                        top_left: Vec3d::new(170.0, 30.0, 0.0),
-                        bottom_right: Vec3d::new(190.0, 54.0, 0.0),
+                        top_left: Vec2D::new(170.0, 30.0),
+                        bottom_right: Vec2D::new(190.0, 54.0),
                         color: "white",
                         rotation_angle_degrees: 22.0,
                     },
                 ],
                 circles: vec![ColoredTestCircle {
-                    center: Vec3d::new(45.0, 145.0, 0.0),
+                    center: Vec2D::new(45.0, 145.0),
                     radius: 12.0,
                     color: "green",
                 }],
@@ -491,7 +489,7 @@ pub fn detection_fixture() -> &'static DetectionFixture {
         );
         let reference_object = reference_object_from_positions(
             &reference_image,
-            &[Vec3d::new(20.0, 20.0, 0.0), Vec3d::new(46.0, 18.0, 0.0)],
+            &[Vec2D::new(20.0, 20.0), Vec2D::new(46.0, 18.0)],
             "double-rect",
         );
         let scene_mosaics = deduce_all_mosaics(&scene_image);
@@ -652,12 +650,12 @@ fn deduce_all_mosaics(image: &WrappedRgbImage) -> Vec<TracedRelativeMosaic> {
 
 fn deduce_mosaic_at_position(
     image: &WrappedRgbImage,
-    position: Vec3d,
+    position: Vec2D,
 ) -> Option<TracedRelativeMosaic> {
     let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(1.0, 0.0, 0.0),
-        Vec3d::new(0.0, 1.0, 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
     ));
     deduce_all_mosaics(image).into_iter().find(|mosaic| {
         mosaic.get_relative_mosaic().get_mosaic().contains_point(
@@ -668,7 +666,7 @@ fn deduce_mosaic_at_position(
 
 fn reference_object_from_positions(
     image: &WrappedRgbImage,
-    positions: &[Vec3d],
+    positions: &[Vec2D],
     id: &str,
 ) -> ReferenceObject {
     let mosaics = positions

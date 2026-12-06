@@ -7,7 +7,6 @@ edition.workspace = true
 vs-math2d.workspace = true
 vs-imaging.workspace = true
 vs-tracing.workspace = true
-rs-math3d.workspace = true
 num-traits.workspace = true
 tokio.workspace = true
 

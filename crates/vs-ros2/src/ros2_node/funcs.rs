@@ -1139,7 +1139,12 @@ pub(super) fn detection_from_enriched_mosaic(
         results: rectangle
             .label
             .iter()
-            .map(|label| object_hypothesis_with_pose(label.clone(), rectangle.center_of_mass))
+            .map(|label| {
+                object_hypothesis_with_pose(
+                    label.clone(),
+                    Vec3d::new(rectangle.center_of_mass.x, rectangle.center_of_mass.y, 0.0),
+                )
+            })
             .collect(),
         bbox: bounding_box_from_rectangle(&rectangle.bounding_box),
         id: format!("detection-{index}"),

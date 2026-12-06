@@ -25,7 +25,7 @@ mod tests {
     use crate::slices::Rectangle;
     use crate::slices::WrappedRgbImage;
 
-    use rs_math3d::Vec3d;
+    use vs_core::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;
 
@@ -92,7 +92,7 @@ mod tests {
     }
 
     fn tiny_surrounding_rectangle() -> Rectangle {
-        Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0, 0.0))
+        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(2.0, 2.0))
     }
 
     fn object_image() -> WrappedRgbImage {

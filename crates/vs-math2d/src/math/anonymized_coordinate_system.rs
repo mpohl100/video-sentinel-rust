@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
+use super::Vec2D;
 
 use super::{CoordinateSystem2D, CoordinatedPoint2D, RegionedAngle2D, WrappedCoordinateSystem2D};
 
@@ -59,9 +59,9 @@ impl AnonymizedCoordinateSystem {
                 let point = cs.to_global(point);
                 let global_coordinate_system =
                     AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                        Vec3d::new(0.0, 0.0, 0.0),
-                        Vec3d::new(1.0, 0.0, 0.0),
-                        Vec3d::new(0.0, 1.0, 0.0),
+                        Vec2D::new(0.0, 0.0),
+                        Vec2D::new(1.0, 0.0),
+                        Vec2D::new(0.0, 1.0),
                     ));
                 CoordinatedPoint2D::new(global_coordinate_system, point)
             }
@@ -69,9 +69,9 @@ impl AnonymizedCoordinateSystem {
                 let point = wrapped_cs.to_global(point);
                 let global_coordinate_system =
                     AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                        Vec3d::new(0.0, 0.0, 0.0),
-                        Vec3d::new(1.0, 0.0, 0.0),
-                        Vec3d::new(0.0, 1.0, 0.0),
+                        Vec2D::new(0.0, 0.0),
+                        Vec2D::new(1.0, 0.0),
+                        Vec2D::new(0.0, 1.0),
                     ));
                 CoordinatedPoint2D::new(global_coordinate_system, point)
             }
@@ -113,7 +113,7 @@ impl AnonymizedCoordinateSystem {
     }
 
     #[must_use]
-    pub fn get_origin(&self) -> Vec3d {
+    pub fn get_origin(&self) -> Vec2D {
         match self {
             AnonymizedCoordinateSystem::Direct(cs) => cs.origin(),
             AnonymizedCoordinateSystem::Indirect(wrapped_cs) => wrapped_cs.origin(),

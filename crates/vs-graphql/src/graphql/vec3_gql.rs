@@ -7,6 +7,7 @@
 )]
 
 use rs_math3d::Vec3d;
+use vs_core::math::Vec2D;
 
 #[derive(async_graphql::SimpleObject, Clone)]
 pub struct Vec3Gql {
@@ -21,6 +22,16 @@ impl From<Vec3d> for Vec3Gql {
             x: value.x,
             y: value.y,
             z: value.z,
+        }
+    }
+}
+
+impl From<Vec2D> for Vec3Gql {
+    fn from(value: Vec2D) -> Self {
+        Self {
+            x: value.x,
+            y: value.y,
+            z: 0.0,
         }
     }
 }

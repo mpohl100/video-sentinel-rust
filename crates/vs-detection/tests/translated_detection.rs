@@ -1,4 +1,3 @@
-use rs_math3d::Vec3d;
 use vs_detection::bucketed_mosaics::{BucketedMosaics, BucketedMosaicsPerSection, TileParams};
 use vs_detection::triangles_3d::funcs::deduce_bucketized_mosaics_cut_by_depth;
 use vs_imaging::mosaics::{WrappedMosaic, WrappedRelativeMosaic};
@@ -6,39 +5,39 @@ use vs_imaging::slices::{
     AnnotatedSlice, Rectangle, RelativeRectangle, Slice, SliceLine, SliceMatrix,
     WrappedRelativeRectangle, WrappedRgbImage,
 };
+use vs_math2d::math::Vec2D;
 use vs_math2d::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
 use vs_tracing::traced_mosaics::TracedRelativeMosaic;
 use vs_tracing::traces::TraceParams;
 
 fn global_cs() -> AnonymizedCoordinateSystem {
     AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(1.0, 0.0, 0.0),
-        Vec3d::new(0.0, 1.0, 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
     ))
 }
 
 fn traced_mosaic_at(x: f64, y: f64) -> TracedRelativeMosaic {
     let mut matrix = SliceMatrix::new(WrappedRgbImage::new_with_color(16, 16, [40, 80, 120]));
     for (line_number, offset) in [(1_usize, 0.0), (2, 1.0)] {
-        let start = CoordinatedPoint2D::new(global_cs(), Vec3d::new(x + offset, y + offset, 0.0));
-        let end =
-            CoordinatedPoint2D::new(global_cs(), Vec3d::new(x + offset + 2.0, y + offset, 0.0));
+        let start = CoordinatedPoint2D::new(global_cs(), Vec2D::new(x + offset, y + offset));
+        let end = CoordinatedPoint2D::new(global_cs(), Vec2D::new(x + offset + 2.0, y + offset));
         let slice = AnnotatedSlice::new(Slice::new(&start, &end), line_number);
         matrix.add(SliceLine::new(line_number, vec![slice]));
     }
     let mosaic = WrappedMosaic::new(matrix);
     let relative = WrappedRelativeMosaic::new(
         mosaic,
-        vs_math2d::math::Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(15.0, 15.0, 0.0)),
+        vs_math2d::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(15.0, 15.0)),
     );
     TracedRelativeMosaic::new(relative, TraceParams::new(4))
 }
 
 fn unit_region() -> WrappedRelativeRectangle {
     WrappedRelativeRectangle::new(RelativeRectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(1.0, 1.0, 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 1.0),
     ))
 }
 
@@ -77,16 +76,16 @@ fn section_exposes_region_and_returns_all_and_only_overlapping_mosaics() {
     section.add_mosaic(in_region.clone());
     section.add_mosaic(outside);
 
-    assert!(section.region().to_rectangle().overlaps(&Rectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(0.5, 0.5, 0.0),
-    )));
+    assert!(
+        section
+            .region()
+            .to_rectangle()
+            .overlaps(&Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(0.5, 0.5),))
+    );
     assert_eq!(section.get_all_mosaics().len(), 2);
 
-    let overlapping = section.get_overlapping_mosaics(&Rectangle::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(0.3, 0.3, 0.0),
-    ));
+    let overlapping = section
+        .get_overlapping_mosaics(&Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(0.3, 0.3)));
     assert_eq!(overlapping.len(), 1);
     assert!(
         overlapping[0]
@@ -94,10 +93,8 @@ fn section_exposes_region_and_returns_all_and_only_overlapping_mosaics() {
             .shares_identity_with(&in_region.get_relative_mosaic())
     );
 
-    let no_matches = section.get_overlapping_mosaics(&Rectangle::new(
-        Vec3d::new(0.8, 0.8, 0.0),
-        Vec3d::new(0.9, 0.9, 0.0),
-    ));
+    let no_matches = section
+        .get_overlapping_mosaics(&Rectangle::new(Vec2D::new(0.8, 0.8), Vec2D::new(0.9, 0.9)));
     assert!(no_matches.is_empty());
 }
 
@@ -111,19 +108,13 @@ fn bucketed_mosaics_exposes_sections_and_collects_overlaps_without_duplicates() 
     assert_eq!(buckets.get_all_mosaics().len(), 1);
     assert_eq!(
         buckets
-            .get_overlapping_sections(Rectangle::new(
-                Vec3d::new(0.1, 0.1, 0.0),
-                Vec3d::new(0.2, 0.2, 0.0),
-            ))
+            .get_overlapping_sections(Rectangle::new(Vec2D::new(0.1, 0.1), Vec2D::new(0.2, 0.2),))
             .len(),
         1
     );
     assert!(
         buckets
-            .get_overlapping_sections(Rectangle::new(
-                Vec3d::new(2.0, 2.0, 0.0),
-                Vec3d::new(3.0, 3.0, 0.0),
-            ))
+            .get_overlapping_sections(Rectangle::new(Vec2D::new(2.0, 2.0), Vec2D::new(3.0, 3.0),))
             .is_empty()
     );
 }

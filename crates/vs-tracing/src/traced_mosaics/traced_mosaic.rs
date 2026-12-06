@@ -45,7 +45,7 @@ mod tests {
     use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
 
     use crate::traces::{Trace, TraceParams, WrappedTrace};
-    use rs_math3d::Vec3d;
+    use vs_math2d::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;
 
@@ -58,14 +58,14 @@ mod tests {
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ))
     }
 
     fn point(x: f64, y: f64) -> CoordinatedPoint2D {
-        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec2D::new(x, y))
     }
 
     fn sample_mosaic() -> WrappedMosaic {

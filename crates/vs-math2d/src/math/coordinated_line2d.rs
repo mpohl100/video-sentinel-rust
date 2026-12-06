@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
+use super::Vec2D;
 
 use super::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D, Line2D};
 
@@ -59,9 +59,9 @@ impl CoordinatedLine2D {
         let global_line2 = other.to_global_line();
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         if global_line1.intersects(&global_line2) {
             // For simplicity, we will return the midpoint of the intersection as the intersection point

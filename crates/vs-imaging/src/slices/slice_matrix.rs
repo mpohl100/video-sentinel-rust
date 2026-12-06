@@ -14,7 +14,8 @@ use crate::math::CoordinatedRectangle2D;
 use crate::math::Point2D;
 use crate::math::Rectangle2D as MathRectangle;
 use num_traits::ToPrimitive;
-use rs_math3d::{FloatVector, Vec3d};
+use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 use super::{
     AnnotatedSlice, CachedData, Rectangle, RgbPixelReader, Slice, SliceLine, WrappedRgbImage,
@@ -215,13 +216,13 @@ impl SliceMatrix {
             }
         }
 
-        Rectangle::new(Vec3d::new(min_x, min_y, 0.0), Vec3d::new(max_x, max_y, 0.0))
+        Rectangle::new(Vec2D::new(min_x, min_y), Vec2D::new(max_x, max_y))
     }
 
     pub fn calculate_cached_data(&self) -> CachedData {
         let mut masses = Vec::new();
-        let mut tl = Vec3d::new(f64::INFINITY, f64::INFINITY, 0.0);
-        let mut br = Vec3d::new(f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0);
+        let mut tl = Vec2D::new(f64::INFINITY, f64::INFINITY);
+        let mut br = Vec2D::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
         let mut colors = Vec::new();
         let rgb_reader =
             RgbPixelReader::from_guard(self.image.get_mat()).expect("failed to access RGB image");
@@ -256,27 +257,26 @@ impl SliceMatrix {
             }
         }
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         let tl_coordinated = CoordinatedPoint2D::new(global_coordinate_system.clone(), tl);
         let br_coordinated = CoordinatedPoint2D::new(global_coordinate_system.clone(), br);
         let bounding_box =
             CoordinatedRectangle2D::new(tl_coordinated.clone(), br_coordinated.clone());
-        let center_of_mass =
-            masses
-                .iter()
-                .fold(Vec3d::new(0.0, 0.0, 0.0), |acc, (mass, midpoint)| {
-                    let deref_mass = *mass;
-                    acc + *midpoint * deref_mass
-                })
-                / masses.iter().map(|(mass, _)| *mass).sum::<f64>();
+        let center_of_mass = masses
+            .iter()
+            .fold(Vec2D::new(0.0, 0.0), |acc, (mass, midpoint)| {
+                let deref_mass = *mass;
+                acc + *midpoint * deref_mass
+            })
+            / masses.iter().map(|(mass, _)| *mass).sum::<f64>();
         let coordinated_center_of_mass =
             CoordinatedPoint2D::new(global_coordinate_system.clone(), center_of_mass);
         let max_radius_from_center = masses
             .iter()
-            .map(|(_, midpoint)| (*midpoint - center_of_mass).length())
+            .map(|(_, midpoint)| (*midpoint - center_of_mass).norm())
             .fold(0.0, f64::max);
         let bounding_circle =
             CoordinatedCircle2D::new(coordinated_center_of_mass.clone(), max_radius_from_center);
@@ -301,9 +301,9 @@ impl SliceMatrix {
     #[must_use]
     pub fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         let global_point = point.convert_to(global_coordinate_system.clone());
         let y_coordinate = global_point.get_y().floor();
@@ -316,15 +316,13 @@ impl SliceMatrix {
             return false;
         }
         let line = &self.lines[usize_from_f64(y_coordinate - first_line_number)];
-        let point_rectangle_tl = Point2D::new(Vec3d::new(
+        let point_rectangle_tl = Point2D::new(Vec2D::new(
             global_point.get_x().floor(),
             global_point.get_y().floor(),
-            0.0,
         ));
-        let point_rectangle_br = Point2D::new(Vec3d::new(
+        let point_rectangle_br = Point2D::new(Vec2D::new(
             (global_point.get_x() + 1.0).floor(),
             (global_point.get_y() + 1.0).floor(),
-            0.0,
         ));
         let point_rectangle =
             MathRectangle::new(point_rectangle_tl.point, point_rectangle_br.point);
@@ -363,8 +361,8 @@ impl SliceMatrix {
                 for slice in &mut upper {
                     let delta = f64_from_usize(line_number) - f64_from_usize(slice.line_number());
                     slice.set_line_number(line_number);
-                    let new_start = slice.slice().get_start().plus(Vec3d::new(0.0, delta, 0.0));
-                    let new_end = slice.slice().get_end().plus(Vec3d::new(0.0, delta, 0.0));
+                    let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, delta));
+                    let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, delta));
                     slice.set_slice(Slice::new(&new_start, &new_end));
                 }
                 borrowed_neighbors[index].push(upper);
@@ -374,8 +372,8 @@ impl SliceMatrix {
                 for slice in &mut lower {
                     let delta = f64_from_usize(line_number) - f64_from_usize(slice.line_number());
                     slice.set_line_number(line_number);
-                    let new_start = slice.slice().get_start().plus(Vec3d::new(0.0, delta, 0.0));
-                    let new_end = slice.slice().get_end().plus(Vec3d::new(0.0, delta, 0.0));
+                    let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, delta));
+                    let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, delta));
                     slice.set_slice(Slice::new(&new_start, &new_end));
                 }
                 borrowed_neighbors[index].push(lower);
@@ -389,8 +387,8 @@ impl SliceMatrix {
             let mut new_top_slices = first_line.slices().clone();
             for slice in &mut new_top_slices {
                 slice.set_line_number(slice.line_number() - 1);
-                let new_start = slice.slice().get_start().plus(Vec3d::new(0.0, -1.0, 0.0));
-                let new_end = slice.slice().get_end().plus(Vec3d::new(0.0, -1.0, 0.0));
+                let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, -1.0));
+                let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, -1.0));
                 slice.set_slice(Slice::new(&new_start, &new_end));
             }
             let mut new_top_line = SliceLine::new(first_line.line_number() - 1, new_top_slices);
@@ -403,8 +401,8 @@ impl SliceMatrix {
             let mut new_bottom_slices = last_line.slices().clone();
             for slice in &mut new_bottom_slices {
                 slice.set_line_number(slice.line_number() + 1);
-                let new_start = slice.slice().get_start().plus(Vec3d::new(0.0, 1.0, 0.0));
-                let new_end = slice.slice().get_end().plus(Vec3d::new(0.0, 1.0, 0.0));
+                let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, 1.0));
+                let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, 1.0));
                 slice.set_slice(Slice::new(&new_start, &new_end));
             }
             let mut new_bottom_line =
