@@ -15,9 +15,9 @@ mod tests {
     use crate::eye::funcs::deduce_color;
 
     use crate::eye::*;
-    use crate::math::CoordinateSystem;
-    use crate::math::Rectangle as MathRectangle;
-    use crate::math::{AnonymizedCoordinateSystem, CoordinatedPoint};
+    use crate::math::CoordinateSystem2D;
+    use crate::math::Rectangle2D as MathRectangle;
+    use crate::math::{AnonymizedCoordinateSystem, CoordinatedPoint2D};
     use crate::mosaics::AnonymizedMosaic;
     use crate::mosaics::WrappedRelativeMosaic;
     use crate::mosaics::{Results, WrappedMosaic};
@@ -38,15 +38,15 @@ mod tests {
     }
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ))
     }
 
-    fn point(x: f64, y: f64) -> CoordinatedPoint {
-        CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+    fn point(x: f64, y: f64) -> CoordinatedPoint2D {
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
     }
 
     fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {

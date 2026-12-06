@@ -6,12 +6,12 @@ use vs_imaging::slices::{
     AnnotatedSlice, Rectangle, RelativeRectangle, Slice, SliceLine, SliceMatrix,
     WrappedRelativeRectangle, WrappedRgbImage,
 };
-use vs_math::math::{AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint};
+use vs_math2d::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
 use vs_tracing::traced_mosaics::TracedRelativeMosaic;
 use vs_tracing::traces::TraceParams;
 
 fn global_cs() -> AnonymizedCoordinateSystem {
-    AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+    AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
@@ -21,15 +21,16 @@ fn global_cs() -> AnonymizedCoordinateSystem {
 fn traced_mosaic_at(x: f64, y: f64) -> TracedRelativeMosaic {
     let mut matrix = SliceMatrix::new(WrappedRgbImage::new_with_color(16, 16, [40, 80, 120]));
     for (line_number, offset) in [(1_usize, 0.0), (2, 1.0)] {
-        let start = CoordinatedPoint::new(global_cs(), Vec3d::new(x + offset, y + offset, 0.0));
-        let end = CoordinatedPoint::new(global_cs(), Vec3d::new(x + offset + 2.0, y + offset, 0.0));
+        let start = CoordinatedPoint2D::new(global_cs(), Vec3d::new(x + offset, y + offset, 0.0));
+        let end =
+            CoordinatedPoint2D::new(global_cs(), Vec3d::new(x + offset + 2.0, y + offset, 0.0));
         let slice = AnnotatedSlice::new(Slice::new(&start, &end), line_number);
         matrix.add(SliceLine::new(line_number, vec![slice]));
     }
     let mosaic = WrappedMosaic::new(matrix);
     let relative = WrappedRelativeMosaic::new(
         mosaic,
-        vs_math::math::Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(15.0, 15.0, 0.0)),
+        vs_math2d::math::Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(15.0, 15.0, 0.0)),
     );
     TracedRelativeMosaic::new(relative, TraceParams::new(4))
 }

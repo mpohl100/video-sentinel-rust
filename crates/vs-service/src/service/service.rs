@@ -442,7 +442,7 @@ impl Service {
         if let Some(session) = self.sessions.get_mut(session_id) {
             match session {
                 Session::Object(object_session) => {
-                    let math_rectangle = crate::math::Rectangle::new(
+                    let math_rectangle = crate::math::Rectangle2D::new(
                         surrounding_rectangle.get_top_left(),
                         surrounding_rectangle.get_bottom_right(),
                     );

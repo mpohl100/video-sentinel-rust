@@ -8,25 +8,25 @@
 
 use rs_math3d::Vec3d;
 
-use super::{Line, Point};
+use super::{Line2D, Point2D};
 
 #[derive(Clone, PartialEq)]
-pub struct Rectangle {
-    points: Vec<Point>,
+pub struct Rectangle2D {
+    points: Vec<Point2D>,
 }
 
-impl Rectangle {
-    pub(super) fn points(&self) -> &Vec<Point> {
+impl Rectangle2D {
+    pub(super) fn points(&self) -> &Vec<Point2D> {
         &self.points
     }
 }
 
-impl Rectangle {
+impl Rectangle2D {
     #[must_use]
     pub fn new(top_left: Vec3d, bottom_right: Vec3d) -> Self {
         let points = vec![
-            Point { point: top_left },
-            Point {
+            Point2D { point: top_left },
+            Point2D {
                 point: bottom_right,
             },
         ];
@@ -34,7 +34,7 @@ impl Rectangle {
     }
 
     #[must_use]
-    pub fn get_intersection_line(&self, line: Line) -> Option<Line> {
+    pub fn get_intersection_line(&self, line: Line2D) -> Option<Line2D> {
         let mut intersection_points = Vec::new();
         for rect_line in &self.get_lines() {
             if rect_line.intersects(&line) {
@@ -53,7 +53,7 @@ impl Rectangle {
         });
         assert!(intersection_points.len() <= 2);
         if intersection_points.len() == 2 {
-            Some(Line::new(
+            Some(Line2D::new(
                 intersection_points[0].point,
                 intersection_points[1].point,
             ))
@@ -63,9 +63,9 @@ impl Rectangle {
             let input_line_end = line.end();
             let intersection_point = intersection_points[0];
             if self.contains_point(input_line_begin) {
-                Some(Line::new(input_line_begin, intersection_point.point))
+                Some(Line2D::new(input_line_begin, intersection_point.point))
             } else if self.contains_point(input_line_end) {
-                Some(Line::new(input_line_end, intersection_point.point))
+                Some(Line2D::new(input_line_end, intersection_point.point))
             } else {
                 None
             }
@@ -119,21 +119,21 @@ impl Rectangle {
     }
 
     #[must_use]
-    pub fn get_lines(&self) -> Vec<Line> {
+    pub fn get_lines(&self) -> Vec<Line2D> {
         let top_left = self.get_top_left();
         let bottom_right = self.get_bottom_right();
         let top_right = Vec3d::new(bottom_right.x, top_left.y, 0.0);
         let bottom_left = Vec3d::new(top_left.x, bottom_right.y, 0.0);
 
-        let line1 = Line::new(top_left, top_right);
-        let line2 = Line::new(top_right, bottom_right);
-        let line3 = Line::new(bottom_right, bottom_left);
-        let line4 = Line::new(bottom_left, top_left);
+        let line1 = Line2D::new(top_left, top_right);
+        let line2 = Line2D::new(top_right, bottom_right);
+        let line3 = Line2D::new(bottom_right, bottom_left);
+        let line4 = Line2D::new(bottom_left, top_left);
         vec![line1, line2, line3, line4]
     }
 
     #[must_use]
-    pub fn intersects(&self, other: &Rectangle) -> bool {
+    pub fn intersects(&self, other: &Rectangle2D) -> bool {
         for line1 in &self.get_lines() {
             for line2 in &other.get_lines() {
                 if line1.intersects(line2) {
@@ -145,7 +145,7 @@ impl Rectangle {
     }
 
     #[must_use]
-    pub fn overlaps(&self, other: &Rectangle) -> bool {
+    pub fn overlaps(&self, other: &Rectangle2D) -> bool {
         let self_top_left = self.get_top_left();
         let self_bottom_right = self.get_bottom_right();
         let other_top_left = other.get_top_left();

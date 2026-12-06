@@ -7,12 +7,12 @@
 )]
 
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
-use crate::math::CoordinatedLine;
-use crate::math::CoordinatedPoint;
-use crate::math::CoordinatedRegionedAngle;
-use crate::math::PolarCoordinates;
-use crate::math::Rectangle;
+use crate::math::CoordinateSystem2D;
+use crate::math::CoordinatedLine2D;
+use crate::math::CoordinatedPoint2D;
+use crate::math::CoordinatedRegionedAngle2D;
+use crate::math::PolarCoordinates2D;
+use crate::math::Rectangle2D;
 use crate::mosaics::WrappedMosaic;
 use crate::ring::Pizza;
 use crate::traces::Skeleton;
@@ -211,20 +211,20 @@ pub(super) fn get_overlaps(line1: &RatioLine, line2: &RatioLine) -> SmallVec<[Ta
 
 pub(super) fn deduce_slices_from_mosaic(
     mosaics: &[WrappedMosaic],
-    coordinated_regioned_angle: &CoordinatedRegionedAngle,
+    coordinated_regioned_angle: &CoordinatedRegionedAngle2D,
     radius: f64,
 ) -> Vec<PolarSlice> {
     let mut slices = Vec::with_capacity(20);
     let step = 0.5;
     let mut x = -0.1 * radius;
     while x <= 1.15 * radius {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
         let current_polar_coordinates =
-            PolarCoordinates::new(x, coordinated_regioned_angle.clone());
+            PolarCoordinates2D::new(x, coordinated_regioned_angle.clone());
         let point = current_polar_coordinates.to_cartesian();
         let contains_point = mosaics.iter().any(|mosaic| mosaic.contains_point(&point));
         if contains_point {
@@ -239,28 +239,28 @@ pub(super) fn deduce_slices_from_mosaic(
                 (global_point.get_y() + 1.0).floor(),
                 0.0,
             );
-            let rectangle = Rectangle::new(tl, br);
+            let rectangle = Rectangle2D::new(tl, br);
             let mut line_coordinate_system = coordinated_regioned_angle
                 .get_coordinate_system()
                 .duplicate();
             line_coordinate_system
                 .rotate(coordinated_regioned_angle.get_regioned_angle().inverted());
             let x_line_start =
-                CoordinatedPoint::new(line_coordinate_system.clone(), Vec3d::new(0.0, 0.0, 0.0));
-            let x_line_end = CoordinatedPoint::new(
+                CoordinatedPoint2D::new(line_coordinate_system.clone(), Vec3d::new(0.0, 0.0, 0.0));
+            let x_line_end = CoordinatedPoint2D::new(
                 line_coordinate_system.clone(),
                 Vec3d::new(1.1 * radius, 0.0, 0.0),
             );
-            let x_axis_line = CoordinatedLine::new(x_line_start, x_line_end);
+            let x_axis_line = CoordinatedLine2D::new(x_line_start, x_line_end);
             let x_axis_global_line = x_axis_line.to_global_line();
             let clipped_line = rectangle.get_intersection_line(x_axis_global_line);
             if let Some(clipped_line) = clipped_line {
-                let global_clipped_line = CoordinatedLine::new(
-                    CoordinatedPoint::new(
+                let global_clipped_line = CoordinatedLine2D::new(
+                    CoordinatedPoint2D::new(
                         global_coordinate_system.clone(),
                         clipped_line.get_start().point,
                     ),
-                    CoordinatedPoint::new(
+                    CoordinatedPoint2D::new(
                         global_coordinate_system.clone(),
                         clipped_line.get_end().point,
                     ),
@@ -268,11 +268,11 @@ pub(super) fn deduce_slices_from_mosaic(
                 let converted_clipped_line =
                     global_clipped_line.convert_to(line_coordinate_system.clone());
 
-                let polar_start = PolarCoordinates::new(
+                let polar_start = PolarCoordinates2D::new(
                     converted_clipped_line.get_start().get_x() / radius,
                     coordinated_regioned_angle.clone(),
                 );
-                let polar_end = PolarCoordinates::new(
+                let polar_end = PolarCoordinates2D::new(
                     converted_clipped_line.get_end().get_x() / radius,
                     coordinated_regioned_angle.clone(),
                 );
@@ -292,17 +292,19 @@ pub(super) fn deduce_slices_from_mosaic(
 
 pub fn deduce_slices_from_pizza(
     pizza: &Pizza,
-    coordinated_regioned_angle: &CoordinatedRegionedAngle,
+    coordinated_regioned_angle: &CoordinatedRegionedAngle2D,
     radius: f64,
 ) -> Vec<PolarSlice> {
     let contained_lines = pizza.get_contained_lines(coordinated_regioned_angle, radius);
     let mut polar_slices = contained_lines
         .iter()
         .map(|line| {
-            let polar_start =
-                PolarCoordinates::new(line.get_start().get_x(), coordinated_regioned_angle.clone());
+            let polar_start = PolarCoordinates2D::new(
+                line.get_start().get_x(),
+                coordinated_regioned_angle.clone(),
+            );
             let polar_end =
-                PolarCoordinates::new(line.get_end().get_x(), coordinated_regioned_angle.clone());
+                PolarCoordinates2D::new(line.get_end().get_x(), coordinated_regioned_angle.clone());
             PolarSlice::new(polar_start, polar_end)
         })
         .map(Some)
@@ -345,10 +347,10 @@ pub(super) fn combine_close_slices(slices: &[Option<PolarSlice>]) -> Vec<PolarSl
     combined_slices
 }
 
-pub(super) fn calculate_center_of_mass(mosaics: &[WrappedMosaic]) -> CoordinatedPoint {
+pub(super) fn calculate_center_of_mass(mosaics: &[WrappedMosaic]) -> CoordinatedPoint2D {
     let mut total_mass = 0.0;
     let mut center_of_mass = Vec3d::new(0.0, 0.0, 0.0);
-    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
@@ -368,12 +370,12 @@ pub(super) fn calculate_center_of_mass(mosaics: &[WrappedMosaic]) -> Coordinated
         center_of_mass.y /= total_mass;
         center_of_mass.z /= total_mass;
     }
-    CoordinatedPoint::new(global_coordinate_system, center_of_mass)
+    CoordinatedPoint2D::new(global_coordinate_system, center_of_mass)
 }
 
 pub(super) fn deduce_longest_radius(
     mosaics: &[WrappedMosaic],
-    center_of_mass: &CoordinatedPoint,
+    center_of_mass: &CoordinatedPoint2D,
 ) -> f64 {
     let mut longest_radius = 0.0;
     for mosaic in mosaics {

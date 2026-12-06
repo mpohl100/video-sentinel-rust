@@ -8,15 +8,15 @@
 
 use rs_math3d::{FloatVector, Vec3d};
 
-use super::{AnonymizedCoordinateSystem, CoordinateSystem, RegionedAngle};
+use super::{AnonymizedCoordinateSystem, CoordinateSystem2D, RegionedAngle2D};
 
 #[derive(Clone)]
-pub struct CoordinatedPoint {
+pub struct CoordinatedPoint2D {
     coordinate_system: AnonymizedCoordinateSystem,
     local_coordinates: Vec3d,
 }
 
-impl CoordinatedPoint {
+impl CoordinatedPoint2D {
     pub(super) fn coordinate_system(&self) -> &AnonymizedCoordinateSystem {
         &self.coordinate_system
     }
@@ -26,7 +26,7 @@ impl CoordinatedPoint {
     }
 }
 
-impl PartialEq for CoordinatedPoint {
+impl PartialEq for CoordinatedPoint2D {
     fn eq(&self, other: &Self) -> bool {
         let global_self = self.coordinate_system.to_global(self);
         let global_other = other.coordinate_system.to_global(other);
@@ -35,7 +35,7 @@ impl PartialEq for CoordinatedPoint {
     }
 }
 
-impl CoordinatedPoint {
+impl CoordinatedPoint2D {
     #[must_use]
     pub fn new(coordinate_system: AnonymizedCoordinateSystem, local_coordinates: Vec3d) -> Self {
         Self {
@@ -50,9 +50,9 @@ impl CoordinatedPoint {
     }
 
     #[must_use]
-    pub fn to_global_point(&self) -> CoordinatedPoint {
+    pub fn to_global_point(&self) -> CoordinatedPoint2D {
         let global_coordinate_system =
-            AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+            AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
                 Vec3d::new(0.0, 0.0, 0.0),
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
@@ -78,11 +78,11 @@ impl CoordinatedPoint {
     }
 
     #[must_use]
-    pub fn convert_to(&self, coordinate_system: AnonymizedCoordinateSystem) -> CoordinatedPoint {
+    pub fn convert_to(&self, coordinate_system: AnonymizedCoordinateSystem) -> CoordinatedPoint2D {
         let global_point = self.coordinate_system.to_global(self).get_local_point();
         let local_coordinates = coordinate_system
-            .convert_from_global(&CoordinatedPoint::new(
-                AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+            .convert_from_global(&CoordinatedPoint2D::new(
+                AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
                     Vec3d::new(0.0, 0.0, 0.0),
                     Vec3d::new(1.0, 0.0, 0.0),
                     Vec3d::new(0.0, 1.0, 0.0),
@@ -90,17 +90,21 @@ impl CoordinatedPoint {
                 global_point,
             ))
             .get_local_point();
-        CoordinatedPoint::new(coordinate_system, local_coordinates)
+        CoordinatedPoint2D::new(coordinate_system, local_coordinates)
     }
 
     #[must_use]
-    pub fn plus(&self, other: Vec3d) -> CoordinatedPoint {
+    pub fn plus(&self, other: Vec3d) -> CoordinatedPoint2D {
         let new_local = self.local_coordinates + other;
-        CoordinatedPoint::new(self.coordinate_system.clone(), new_local)
+        CoordinatedPoint2D::new(self.coordinate_system.clone(), new_local)
     }
 
     #[must_use]
-    pub fn rotate(&self, around: &CoordinatedPoint, angle: RegionedAngle) -> CoordinatedPoint {
+    pub fn rotate(
+        &self,
+        around: &CoordinatedPoint2D,
+        angle: RegionedAngle2D,
+    ) -> CoordinatedPoint2D {
         let around_local = around.convert_to(self.coordinate_system.clone());
         let translated_x = self.local_coordinates.x - around_local.local_coordinates.x;
         let translated_y = self.local_coordinates.y - around_local.local_coordinates.y;
@@ -113,11 +117,11 @@ impl CoordinatedPoint {
             rotated_y + around_local.local_coordinates.y,
             0.0,
         );
-        CoordinatedPoint::new(self.coordinate_system.clone(), new_local)
+        CoordinatedPoint2D::new(self.coordinate_system.clone(), new_local)
     }
 
     #[must_use]
-    pub fn distance_to(&self, other: &CoordinatedPoint) -> f64 {
+    pub fn distance_to(&self, other: &CoordinatedPoint2D) -> f64 {
         let global_self = self.coordinate_system.to_global(self);
         let global_other = other.coordinate_system.to_global(other);
         (global_self.get_local_point() - global_other.get_local_point()).length()

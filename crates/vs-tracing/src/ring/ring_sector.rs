@@ -1,27 +1,27 @@
 use crate::traces::{f64_from_usize, usize_from_f64};
 use rs_math3d::FloatVector;
 use rs_math3d::Vec3d;
-use vs_math::math::AnonymizedCoordinateSystem;
-use vs_math::math::CoordinatedCircle;
-use vs_math::math::CoordinatedLine;
-use vs_math::math::CoordinatedPartialCircle;
-use vs_math::math::CoordinatedPoint;
-use vs_math::math::CoordinatedRegionedAngle;
-use vs_math::math::CoordinatedTriangle;
-use vs_math::math::PolarCoordinates;
-use vs_math::math::RegionedAngle;
+use vs_math2d::math::AnonymizedCoordinateSystem;
+use vs_math2d::math::CoordinatedCircle2D;
+use vs_math2d::math::CoordinatedLine2D;
+use vs_math2d::math::CoordinatedPartialCircle2D;
+use vs_math2d::math::CoordinatedPoint2D;
+use vs_math2d::math::CoordinatedRegionedAngle2D;
+use vs_math2d::math::CoordinatedTriangle2D;
+use vs_math2d::math::PolarCoordinates2D;
+use vs_math2d::math::RegionedAngle2D;
 
 #[derive(Clone)]
 pub struct RingSector {
-    top_left: PolarCoordinates,
-    bottom_right: PolarCoordinates,
+    top_left: PolarCoordinates2D,
+    bottom_right: PolarCoordinates2D,
 }
 
 impl RingSector {
     #[must_use]
     pub fn new_from_radiuses_and_angles(
         radiuses: (f64, f64),
-        angles: &(CoordinatedRegionedAngle, CoordinatedRegionedAngle),
+        angles: &(CoordinatedRegionedAngle2D, CoordinatedRegionedAngle2D),
     ) -> Self {
         let bigger_radius = radiuses.0.max(radiuses.1);
         let smaller_radius = radiuses.0.min(radiuses.1);
@@ -31,15 +31,15 @@ impl RingSector {
         );
         let (start_angle, end_angle) = Self::order_angles(&converted_angles.0, &converted_angles.1);
         Self {
-            top_left: PolarCoordinates::new(bigger_radius, start_angle),
-            bottom_right: PolarCoordinates::new(smaller_radius, end_angle),
+            top_left: PolarCoordinates2D::new(bigger_radius, start_angle),
+            bottom_right: PolarCoordinates2D::new(smaller_radius, end_angle),
         }
     }
 
     #[must_use]
     pub fn new_from_polar_coordinates(
-        top_left: PolarCoordinates,
-        bottom_right: PolarCoordinates,
+        top_left: PolarCoordinates2D,
+        bottom_right: PolarCoordinates2D,
     ) -> Self {
         Self {
             top_left,
@@ -56,46 +56,46 @@ impl RingSector {
     }
 
     #[must_use]
-    pub fn get_center_of_mass(&self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&self) -> CoordinatedPoint2D {
         let radius = f64::midpoint(self.top_left.get_radius(), self.bottom_right.get_radius());
         let (start_angle, _) = self.ordered_arc_angles();
         let angle_degrees = start_angle.get_angle_degrees() + self.angle_span_degrees() / 2.0;
         let start_regioned_angle = start_angle.get_regioned_angle();
-        let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+        let coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
             start_angle.get_coordinate_system(),
-            RegionedAngle::new(
+            RegionedAngle2D::new(
                 angle_degrees,
                 start_regioned_angle.get_min_degrees(),
                 start_regioned_angle.get_max_degrees(),
             ),
         );
-        let polar_coordinares = PolarCoordinates::new(radius, coordinated_regioned_angle);
+        let polar_coordinares = PolarCoordinates2D::new(radius, coordinated_regioned_angle);
         polar_coordinares.to_cartesian()
     }
 
     #[must_use]
-    pub fn get_max_distance_to_point(&self, point: &CoordinatedPoint) -> f64 {
+    pub fn get_max_distance_to_point(&self, point: &CoordinatedPoint2D) -> f64 {
         let (coordinated_start_angle, coordinated_end_angle) = self.ordered_arc_angles();
-        let top_circle = CoordinatedCircle::new(
-            CoordinatedPoint::new(
+        let top_circle = CoordinatedCircle2D::new(
+            CoordinatedPoint2D::new(
                 self.top_left.get_coordinate_system(),
                 Vec3d::new(0.0, 0.0, 0.0),
             ),
             self.top_left.get_radius(),
         );
-        let top_partial_circle = CoordinatedPartialCircle::new(
+        let top_partial_circle = CoordinatedPartialCircle2D::new(
             top_circle.clone(),
             coordinated_start_angle.clone(),
             coordinated_end_angle.clone(),
         );
-        let bottom_circle = CoordinatedCircle::new(
-            CoordinatedPoint::new(
+        let bottom_circle = CoordinatedCircle2D::new(
+            CoordinatedPoint2D::new(
                 self.bottom_right.get_coordinate_system(),
                 Vec3d::new(0.0, 0.0, 0.0),
             ),
             self.bottom_right.get_radius(),
         );
-        let bottom_partial_circle = CoordinatedPartialCircle::new(
+        let bottom_partial_circle = CoordinatedPartialCircle2D::new(
             bottom_circle.clone(),
             coordinated_start_angle,
             coordinated_end_angle,
@@ -111,7 +111,7 @@ impl RingSector {
         &self,
         coordinate_system: &AnonymizedCoordinateSystem,
         radius: f64,
-    ) -> Option<CoordinatedLine> {
+    ) -> Option<CoordinatedLine2D> {
         let top_left = self
             .get_top_left_cartesian()
             .convert_to(coordinate_system.duplicate());
@@ -127,18 +127,18 @@ impl RingSector {
 
         let (coordinated_start_angle, coordinated_end_angle) = self.ordered_arc_angles();
         // calculate the intersection of the top partial circle with the x-axis as an Option<f64>
-        let top_circle = CoordinatedCircle::new(
-            CoordinatedPoint::new(
+        let top_circle = CoordinatedCircle2D::new(
+            CoordinatedPoint2D::new(
                 self.top_left.get_coordinate_system(),
                 Vec3d::new(0.0, 0.0, 0.0),
             ),
             self.top_left.get_radius(),
         );
-        let x_axis_line = CoordinatedLine::new(
-            CoordinatedPoint::new(coordinate_system.duplicate(), Vec3d::new(0.0, 0.0, 0.0)),
-            CoordinatedPoint::new(coordinate_system.duplicate(), Vec3d::new(radius, 0.0, 0.0)),
+        let x_axis_line = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(coordinate_system.duplicate(), Vec3d::new(0.0, 0.0, 0.0)),
+            CoordinatedPoint2D::new(coordinate_system.duplicate(), Vec3d::new(radius, 0.0, 0.0)),
         );
-        let top_partial_circle = CoordinatedPartialCircle::new(
+        let top_partial_circle = CoordinatedPartialCircle2D::new(
             top_circle.clone(),
             coordinated_start_angle.clone(),
             coordinated_end_angle.clone(),
@@ -146,14 +146,14 @@ impl RingSector {
         let intersection_points_top_partial_circle =
             top_partial_circle.get_intersection_points(&x_axis_line);
         // calculate the intersection of the bottom partial circle with the x-axis as an Option<f64>
-        let bottom_circle = CoordinatedCircle::new(
-            CoordinatedPoint::new(
+        let bottom_circle = CoordinatedCircle2D::new(
+            CoordinatedPoint2D::new(
                 self.bottom_right.get_coordinate_system(),
                 Vec3d::new(0.0, 0.0, 0.0),
             ),
             self.bottom_right.get_radius(),
         );
-        let bottom_partial_circle = CoordinatedPartialCircle::new(
+        let bottom_partial_circle = CoordinatedPartialCircle2D::new(
             bottom_circle.clone(),
             coordinated_start_angle,
             coordinated_end_angle,
@@ -162,10 +162,10 @@ impl RingSector {
             bottom_partial_circle.get_intersection_points(&x_axis_line);
 
         // calculate the intersection of the left line of the ring sector with the x-axis as an Option<f64>
-        let left_line = CoordinatedLine::new(top_left.clone(), bottom_left.clone());
+        let left_line = CoordinatedLine2D::new(top_left.clone(), bottom_left.clone());
         let intersection_point_left = left_line.get_intersection_point(&x_axis_line);
         // calculate the intersection of the right line of the ring sector with the x-axis as an Option<f64>
-        let right_line = CoordinatedLine::new(top_right.clone(), bottom_right.clone());
+        let right_line = CoordinatedLine2D::new(top_right.clone(), bottom_right.clone());
         let intersection_point_right = right_line.get_intersection_point(&x_axis_line);
 
         // two of the above calculations should contains some coordinate and return the coordinated line of those
@@ -194,7 +194,7 @@ impl RingSector {
                         .length();
                         if distance > max_distance {
                             max_distance = distance;
-                            line = Some(CoordinatedLine::new(
+                            line = Some(CoordinatedLine2D::new(
                                 all_intersection_points[i].clone(),
                                 all_intersection_points[j].clone(),
                             ));
@@ -203,7 +203,7 @@ impl RingSector {
                 }
                 line
             }
-            std::cmp::Ordering::Equal => Some(CoordinatedLine::new(
+            std::cmp::Ordering::Equal => Some(CoordinatedLine2D::new(
                 all_intersection_points[0].clone(),
                 all_intersection_points[1].clone(),
             )),
@@ -214,7 +214,7 @@ impl RingSector {
     pub fn calculate_triangles_with_adjusted_area(
         &self,
         target_area: f64,
-    ) -> Vec<CoordinatedTriangle> {
+    ) -> Vec<CoordinatedTriangle2D> {
         let subdivided_ring_sectors = self.subdivide_to_target_area(target_area);
         subdivided_ring_sectors
             .iter()
@@ -244,20 +244,20 @@ impl RingSector {
                     + self.angle_span_degrees()
                         * (f64_from_usize(i + 1) / f64_from_usize(num_steps_angle));
 
-                let tl_regioned_angle = RegionedAngle::new(tl_angle, 0.0, 360.0);
-                let br_regioned_angle = RegionedAngle::new(br_angle, 0.0, 360.0);
+                let tl_regioned_angle = RegionedAngle2D::new(tl_angle, 0.0, 360.0);
+                let br_regioned_angle = RegionedAngle2D::new(br_angle, 0.0, 360.0);
 
-                let tl_coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+                let tl_coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
                     start_angle.get_coordinate_system(),
                     tl_regioned_angle,
                 );
-                let br_coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+                let br_coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
                     start_angle.get_coordinate_system(),
                     br_regioned_angle,
                 );
 
-                let tl = PolarCoordinates::new(tl_radius, tl_coordinated_regioned_angle);
-                let br = PolarCoordinates::new(br_radius, br_coordinated_regioned_angle);
+                let tl = PolarCoordinates2D::new(tl_radius, tl_coordinated_regioned_angle);
+                let br = PolarCoordinates2D::new(br_radius, br_coordinated_regioned_angle);
                 subdivided_ring_sectors.push(RingSector::new_from_polar_coordinates(tl, br));
             }
         }
@@ -270,9 +270,9 @@ impl RingSector {
     }
 
     fn order_angles(
-        start_angle: &CoordinatedRegionedAngle,
-        end_angle: &CoordinatedRegionedAngle,
-    ) -> (CoordinatedRegionedAngle, CoordinatedRegionedAngle) {
+        start_angle: &CoordinatedRegionedAngle2D,
+        end_angle: &CoordinatedRegionedAngle2D,
+    ) -> (CoordinatedRegionedAngle2D, CoordinatedRegionedAngle2D) {
         let end_angle = end_angle.convert_to(start_angle.get_coordinate_system());
         let span =
             (end_angle.get_angle_degrees() - start_angle.get_angle_degrees()).rem_euclid(360.0);
@@ -283,18 +283,18 @@ impl RingSector {
         }
     }
 
-    fn ordered_arc_angles(&self) -> (CoordinatedRegionedAngle, CoordinatedRegionedAngle) {
+    fn ordered_arc_angles(&self) -> (CoordinatedRegionedAngle2D, CoordinatedRegionedAngle2D) {
         Self::order_angles(&self.top_left.get_angle(), &self.bottom_right.get_angle())
     }
 
-    fn calculate_two_contained_triangles(&self) -> Vec<CoordinatedTriangle> {
+    fn calculate_two_contained_triangles(&self) -> Vec<CoordinatedTriangle2D> {
         vec![
-            CoordinatedTriangle::new(
+            CoordinatedTriangle2D::new(
                 self.get_top_left_cartesian(),
                 self.get_top_right_cartesian(),
                 self.get_bottom_right_cartesian(),
             ),
-            CoordinatedTriangle::new(
+            CoordinatedTriangle2D::new(
                 self.get_top_left_cartesian(),
                 self.get_bottom_right_cartesian(),
                 self.get_bottom_left_cartesian(),
@@ -302,21 +302,21 @@ impl RingSector {
         ]
     }
 
-    fn get_top_left_cartesian(&self) -> CoordinatedPoint {
+    fn get_top_left_cartesian(&self) -> CoordinatedPoint2D {
         self.top_left.to_cartesian()
     }
 
-    fn get_top_right_cartesian(&self) -> CoordinatedPoint {
-        PolarCoordinates::new(self.top_left.get_radius(), self.bottom_right.get_angle())
+    fn get_top_right_cartesian(&self) -> CoordinatedPoint2D {
+        PolarCoordinates2D::new(self.top_left.get_radius(), self.bottom_right.get_angle())
             .to_cartesian()
     }
 
-    fn get_bottom_right_cartesian(&self) -> CoordinatedPoint {
+    fn get_bottom_right_cartesian(&self) -> CoordinatedPoint2D {
         self.bottom_right.to_cartesian()
     }
 
-    fn get_bottom_left_cartesian(&self) -> CoordinatedPoint {
-        PolarCoordinates::new(self.bottom_right.get_radius(), self.top_left.get_angle())
+    fn get_bottom_left_cartesian(&self) -> CoordinatedPoint2D {
+        PolarCoordinates2D::new(self.bottom_right.get_radius(), self.top_left.get_angle())
             .to_cartesian()
     }
 }

@@ -17,10 +17,10 @@ pub enum Color {
 mod tests {
     use super::*;
     use crate::math::AnonymizedCoordinateSystem;
-    use crate::math::CoordinateSystem;
-    use crate::math::CoordinatedCircle;
-    use crate::math::CoordinatedPoint;
-    use crate::math::CoordinatedRectangle;
+    use crate::math::CoordinateSystem2D;
+    use crate::math::CoordinatedCircle2D;
+    use crate::math::CoordinatedPoint2D;
+    use crate::math::CoordinatedRectangle2D;
     use crate::slices::funcs::compute_smoothed_gradient_channel;
     use crate::slices::funcs::compute_smoothed_gradient_squared;
     use crate::slices::funcs::emplace_current_slice;
@@ -28,7 +28,7 @@ mod tests {
     use crate::slices::funcs::go_direction;
     use crate::slices::funcs::mirror;
 
-    use crate::math::Rectangle as MathRectangle;
+    use crate::math::Rectangle2D as MathRectangle;
 
     use crate::slices::*;
 
@@ -50,7 +50,7 @@ mod tests {
     }
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -58,7 +58,7 @@ mod tests {
     }
 
     fn translated_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(10.0, -5.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -66,18 +66,18 @@ mod tests {
     }
 
     fn rotated_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(1.0, 2.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
             Vec3d::new(-1.0, 0.0, 0.0),
         ))
     }
 
-    fn point_in(cs: AnonymizedCoordinateSystem, x: f64, y: f64) -> CoordinatedPoint {
-        CoordinatedPoint::new(cs, Vec3d::new(x, y, 0.0))
+    fn point_in(cs: AnonymizedCoordinateSystem, x: f64, y: f64) -> CoordinatedPoint2D {
+        CoordinatedPoint2D::new(cs, Vec3d::new(x, y, 0.0))
     }
 
-    fn point(x: f64, y: f64) -> CoordinatedPoint {
+    fn point(x: f64, y: f64) -> CoordinatedPoint2D {
         point_in(global_coordinate_system(), x, y)
     }
 
@@ -322,8 +322,8 @@ mod tests {
 
     #[test]
     fn cached_data_and_basic_params_getters_return_original_values() {
-        let bounding_box = CoordinatedRectangle::new(point(1.0, 2.0), point(4.0, 6.0));
-        let bounding_circle = CoordinatedCircle::new(point(2.5, 4.0), 3.25);
+        let bounding_box = CoordinatedRectangle2D::new(point(1.0, 2.0), point(4.0, 6.0));
+        let bounding_circle = CoordinatedCircle2D::new(point(2.5, 4.0), 3.25);
         let center_of_mass = point(2.5, 4.0);
         let cached = CachedData::new(
             bounding_box.clone(),

@@ -39,7 +39,7 @@ impl TracedMosaic {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint};
+    use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
     use crate::mosaics::WrappedMosaic;
 
     use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
@@ -57,15 +57,15 @@ mod tests {
     }
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ))
     }
 
-    fn point(x: f64, y: f64) -> CoordinatedPoint {
-        CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+    fn point(x: f64, y: f64) -> CoordinatedPoint2D {
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
     }
 
     fn sample_mosaic() -> WrappedMosaic {

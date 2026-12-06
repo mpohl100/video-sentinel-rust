@@ -1,5 +1,5 @@
 [package]
-name = "vs-math"
+name = "vs-math2d"
 version.workspace = true
 edition.workspace = true
 

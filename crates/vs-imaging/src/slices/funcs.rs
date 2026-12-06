@@ -7,8 +7,8 @@
 )]
 
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
-use crate::math::CoordinatedPoint;
+use crate::math::CoordinateSystem2D;
+use crate::math::CoordinatedPoint2D;
 use num_traits::ToPrimitive;
 use opencv::core::{self, Vector as CvVector};
 use opencv::imgproc;
@@ -224,7 +224,7 @@ pub fn calculate_slices(
         let gray_reader =
             GrayPixelReader::new(&gray_image).expect("failed to access grayscale image");
         let mut current_slice = None;
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -244,11 +244,11 @@ pub fn calculate_slices(
                     if current_slice.is_none() {
                         current_slice = Some(PreliminaryAnnotatedSlice::new(
                             PreliminarySlice::new(
-                                CoordinatedPoint::new(
+                                CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
                                     Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
                                 ),
-                                CoordinatedPoint::new(
+                                CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
                                     Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
                                 ),
@@ -259,7 +259,7 @@ pub fn calculate_slices(
                         *slice = PreliminaryAnnotatedSlice::new(
                             PreliminarySlice::new(
                                 slice.slice().get_start(),
-                                CoordinatedPoint::new(
+                                CoordinatedPoint2D::new(
                                     slice.slice().get_end().get_coordinate_system().clone(),
                                     Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
                                 ),
@@ -296,7 +296,7 @@ pub fn calculate_slices(
                     && gradient_2 <= threshold_squared
                 {
                     let global_coordinate_system =
-                        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+                        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
                             Vec3d::new(0.0, 0.0, 0.0),
                             Vec3d::new(1.0, 0.0, 0.0),
                             Vec3d::new(0.0, 1.0, 0.0),
@@ -304,11 +304,11 @@ pub fn calculate_slices(
                     if current_slice.is_none() {
                         current_slice = Some(PreliminaryAnnotatedSlice::new(
                             PreliminarySlice::new(
-                                CoordinatedPoint::new(
+                                CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
                                     Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
                                 ),
-                                CoordinatedPoint::new(
+                                CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
                                     Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
                                 ),
@@ -319,7 +319,7 @@ pub fn calculate_slices(
                         *slice = PreliminaryAnnotatedSlice::new(
                             PreliminarySlice::new(
                                 slice.slice().get_start(),
-                                CoordinatedPoint::new(
+                                CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
                                     Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
                                 ),

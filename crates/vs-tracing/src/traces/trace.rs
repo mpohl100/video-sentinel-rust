@@ -7,10 +7,10 @@
 )]
 
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
-use crate::math::CoordinatedRegionedAngle;
-use crate::math::PolarCoordinates;
-use crate::math::RegionedAngle;
+use crate::math::CoordinateSystem2D;
+use crate::math::CoordinatedRegionedAngle2D;
+use crate::math::PolarCoordinates2D;
+use crate::math::RegionedAngle2D;
 use crate::mosaics::WrappedMosaic;
 use crate::ring::Pizza;
 use crate::traces::PolarSlice;
@@ -142,18 +142,18 @@ impl Trace {
         let mut relative_ratio_lines = Vec::with_capacity(ratio_lines.len());
         for (i, ratio_line) in ratio_lines.iter().enumerate() {
             let angle_degrees = skeleton.get_delta_angle_degrees() * f64_from_usize(i);
-            let regioned_angle = RegionedAngle::new(angle_degrees, 0.0, 360.0);
-            let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+            let regioned_angle = RegionedAngle2D::new(angle_degrees, 0.0, 360.0);
+            let coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
                 skeleton.get_coordinate_system().clone(),
                 regioned_angle,
             );
             let mut relative_polar_slices = Vec::new();
             for polar_slice in ratio_line.slices() {
-                let new_start_polar_coordinates = PolarCoordinates::new(
+                let new_start_polar_coordinates = PolarCoordinates2D::new(
                     polar_slice.get_start().get_radius() / skeleton.get_radius(),
                     coordinated_regioned_angle.clone(),
                 );
-                let new_end_polar_coordinates = PolarCoordinates::new(
+                let new_end_polar_coordinates = PolarCoordinates2D::new(
                     polar_slice.get_end().get_radius() / skeleton.get_radius(),
                     coordinated_regioned_angle.clone(),
                 );
@@ -199,13 +199,13 @@ impl Trace {
         mosaic: &WrappedMosaic,
         params: TraceParams,
     ) -> (Skeleton, Vec<RatioLine>) {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
 
-        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             mosaic
                 .get_center_of_mass()
                 .convert_to(global_coordinate_system.clone())
@@ -220,9 +220,9 @@ impl Trace {
         );
         let ratio_lines = (0..params.num_skeleton())
             .map(|i| {
-                let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+                let coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
                     coordinate_system.duplicate(),
-                    RegionedAngle::new(
+                    RegionedAngle2D::new(
                         f64_from_usize(i) * (360.0 / f64_from_usize(params.num_skeleton())),
                         0.0,
                         360.0,
@@ -242,14 +242,14 @@ impl Trace {
         mosaics: &[WrappedMosaic],
         params: TraceParams,
     ) -> (Skeleton, Vec<RatioLine>) {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
         let center_of_mass =
             calculate_center_of_mass(mosaics).convert_to(global_coordinate_system.clone());
-        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             center_of_mass.clone().get_local_point(),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -259,9 +259,9 @@ impl Trace {
             Skeleton::new_from_trace_params(coordinate_system.duplicate(), params, longest_radius);
         let ratio_lines = (0..params.num_skeleton())
             .map(|i| {
-                let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+                let coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
                     coordinate_system.duplicate(),
-                    RegionedAngle::new(
+                    RegionedAngle2D::new(
                         f64_from_usize(i) * (360.0 / f64_from_usize(params.num_skeleton())),
                         0.0,
                         360.0,
@@ -285,13 +285,13 @@ impl Trace {
         let delta_angle_degrees = 360.0 / f64_from_usize(ratio_lines.len());
         for ratio_line in ratio_lines.iter() {
             for slice in ratio_line.slices() {
-                let coordinated_regioned_delta_angle = CoordinatedRegionedAngle::new(
+                let coordinated_regioned_delta_angle = CoordinatedRegionedAngle2D::new(
                     slice
                         .get_start()
                         .get_angle()
                         .get_coordinate_system()
                         .duplicate(),
-                    RegionedAngle::new(delta_angle_degrees, -180.0, 180.0),
+                    RegionedAngle2D::new(delta_angle_degrees, -180.0, 180.0),
                 );
                 pizza.add_ring_sector(
                     slice

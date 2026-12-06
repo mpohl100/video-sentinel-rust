@@ -7,14 +7,14 @@
 )]
 
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
-use crate::math::CoordinatedPoint;
-use crate::math::CoordinatedRectangle;
+use crate::math::CoordinateSystem2D;
+use crate::math::CoordinatedPoint2D;
+use crate::math::CoordinatedRectangle2D;
 use rs_math3d::{FloatVector, Vec3d};
 
 #[derive(Clone)]
 pub struct Slice {
-    global_rectangle: CoordinatedRectangle,
+    global_rectangle: CoordinatedRectangle2D,
 }
 
 impl PartialEq for Slice {
@@ -33,15 +33,15 @@ impl PartialEq for Slice {
 
 impl Slice {
     #[must_use]
-    pub fn new(start: &CoordinatedPoint, end: &CoordinatedPoint) -> Self {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    pub fn new(start: &CoordinatedPoint2D, end: &CoordinatedPoint2D) -> Self {
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
         let global_start = start.convert_to(global_coordinate_system.clone());
         let global_end = end.convert_to(global_coordinate_system.clone());
-        let adjusted_end = CoordinatedPoint::new(
+        let adjusted_end = CoordinatedPoint2D::new(
             global_coordinate_system.clone(),
             Vec3d::new(
                 global_end.get_local_point().x,
@@ -50,34 +50,34 @@ impl Slice {
             ),
         );
         Self {
-            global_rectangle: CoordinatedRectangle::new(global_start, adjusted_end),
+            global_rectangle: CoordinatedRectangle2D::new(global_start, adjusted_end),
         }
     }
 
     #[must_use]
-    pub fn get_global_rectangle(&self) -> &CoordinatedRectangle {
+    pub fn get_global_rectangle(&self) -> &CoordinatedRectangle2D {
         &self.global_rectangle
     }
 
     #[must_use]
-    pub fn get_start(&self) -> &CoordinatedPoint {
+    pub fn get_start(&self) -> &CoordinatedPoint2D {
         self.global_rectangle.get_top_left()
     }
 
     #[must_use]
-    pub fn get_end(&self) -> &CoordinatedPoint {
+    pub fn get_end(&self) -> &CoordinatedPoint2D {
         self.global_rectangle.get_top_right()
     }
 
     #[must_use]
     pub fn convert_to_global(&self) -> Slice {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
         Slice {
-            global_rectangle: CoordinatedRectangle::new(
+            global_rectangle: CoordinatedRectangle2D::new(
                 self.global_rectangle
                     .get_top_left()
                     .convert_to(global_coordinate_system.clone()),
@@ -91,7 +91,7 @@ impl Slice {
     #[must_use]
     pub fn convert_to(&self, coordinate_system: &AnonymizedCoordinateSystem) -> Slice {
         Slice {
-            global_rectangle: CoordinatedRectangle::new(
+            global_rectangle: CoordinatedRectangle2D::new(
                 self.global_rectangle
                     .get_top_left()
                     .convert_to(coordinate_system.clone()),

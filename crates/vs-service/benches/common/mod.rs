@@ -14,7 +14,7 @@ use rs_math3d::Vec3d;
 use tokio::runtime::{Builder, Runtime};
 use video_rs::{Decoder, Frame};
 use vs_core::eye::{EyeParams, TileParams, deduce_bucketed_mosaics, deduce_rectangles};
-use vs_core::math::{AnonymizedCoordinateSystem, CoordinateSystem, Rectangle as MathRectangle};
+use vs_core::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, Rectangle2D as MathRectangle};
 use vs_core::mosaics::{AnonymizedMosaic, Results, WrappedMosaic, deduce_mosaics};
 use vs_core::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
 use vs_core::slices::{
@@ -654,14 +654,14 @@ fn deduce_mosaic_at_position(
     image: &WrappedRgbImage,
     position: Vec3d,
 ) -> Option<TracedRelativeMosaic> {
-    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
     ));
     deduce_all_mosaics(image).into_iter().find(|mosaic| {
         mosaic.get_relative_mosaic().get_mosaic().contains_point(
-            &vs_core::math::CoordinatedPoint::new(global_coordinate_system.clone(), position),
+            &vs_core::math::CoordinatedPoint2D::new(global_coordinate_system.clone(), position),
         )
     })
 }

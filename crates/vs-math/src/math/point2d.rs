@@ -9,11 +9,11 @@
 use rs_math3d::Vec3d;
 
 #[derive(Clone, Copy)]
-pub struct Point {
+pub struct Point2D {
     pub point: Vec3d,
 }
 
-impl PartialEq for Point {
+impl PartialEq for Point2D {
     fn eq(&self, other: &Self) -> bool {
         let epsilon = 1e-6;
         (self.point.x - other.point.x).abs() < epsilon
@@ -22,7 +22,7 @@ impl PartialEq for Point {
     }
 }
 
-impl Point {
+impl Point2D {
     #[must_use]
     pub fn new(point: Vec3d) -> Self {
         Self { point }

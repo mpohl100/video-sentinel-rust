@@ -3658,7 +3658,7 @@ dependencies = [
  "video-rs",
  "vs-detection",
  "vs-imaging",
- "vs-math",
+ "vs-math2d",
  "vs-tracing",
 ]
 
@@ -3670,7 +3670,7 @@ dependencies = [
  "rs-math3d",
  "tokio",
  "vs-imaging",
- "vs-math",
+ "vs-math2d",
  "vs-tracing",
 ]
 
@@ -3700,11 +3700,11 @@ dependencies = [
  "num-traits",
  "opencv",
  "rs-math3d",
- "vs-math",
+ "vs-math2d",
 ]
 
 [[package]]
-name = "vs-math"
+name = "vs-math2d"
 version = "0.1.0"
 dependencies = [
  "rs-math3d",
@@ -3750,7 +3750,7 @@ dependencies = [
  "rs-math3d",
  "smallvec",
  "vs-imaging",
- "vs-math",
+ "vs-math2d",
 ]
 
 [[package]]

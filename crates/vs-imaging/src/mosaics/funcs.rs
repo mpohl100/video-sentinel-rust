@@ -12,7 +12,7 @@ use super::{WrappedMosaic, WrappedRelativeMosaic};
 
 pub fn deduce_mosaics(
     slice_matrices: Vec<SliceMatrix>,
-    surrounding_rectangle: &crate::math::Rectangle,
+    surrounding_rectangle: &crate::math::Rectangle2D,
 ) -> Vec<WrappedRelativeMosaic> {
     slice_matrices
         .into_iter()

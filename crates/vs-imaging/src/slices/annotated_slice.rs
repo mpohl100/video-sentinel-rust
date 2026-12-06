@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinatedPoint;
+use crate::math::CoordinatedPoint2D;
 use rs_math3d::Vec3d;
 
 use super::{Slice, i32_from_usize};
@@ -76,12 +76,12 @@ impl AnnotatedSlice {
     }
 
     #[must_use]
-    pub fn get_start(&self) -> &CoordinatedPoint {
+    pub fn get_start(&self) -> &CoordinatedPoint2D {
         self.slice.get_start()
     }
 
     #[must_use]
-    pub fn get_end(&self) -> &CoordinatedPoint {
+    pub fn get_end(&self) -> &CoordinatedPoint2D {
         self.slice.get_end()
     }
 }

@@ -7,7 +7,7 @@
 )]
 
 use crate::{
-    math::{CoordinatedCircle, CoordinatedPoint, CoordinatedRectangle},
+    math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D},
     slices::{CachedData, SliceMatrix},
 };
 use rs_math3d::Vec3d;
@@ -32,17 +32,17 @@ impl Mosaic {
         }
     }
 
-    pub fn get_bounding_box(&mut self) -> CoordinatedRectangle {
+    pub fn get_bounding_box(&mut self) -> CoordinatedRectangle2D {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_bounding_box()
     }
 
-    pub fn get_bounding_circle(&mut self) -> CoordinatedCircle {
+    pub fn get_bounding_circle(&mut self) -> CoordinatedCircle2D {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_bounding_circle()
     }
 
-    pub fn get_center_of_mass(&mut self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&mut self) -> CoordinatedPoint2D {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_center_of_mass()
     }
@@ -54,8 +54,8 @@ impl Mosaic {
 
     pub fn deduce_longest_distance_point(
         &self,
-        point: &CoordinatedPoint,
-    ) -> Option<CoordinatedPoint> {
+        point: &CoordinatedPoint2D,
+    ) -> Option<CoordinatedPoint2D> {
         self.slice_matrix.deduce_longest_distance_point(point)
     }
 
@@ -66,7 +66,7 @@ impl Mosaic {
         self.cached_data = Some(self.slice_matrix.calculate_cached_data());
     }
 
-    pub(super) fn contains_point(&self, point: &CoordinatedPoint) -> bool {
+    pub(super) fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
         // convert the point to the global coordinate system and check if it is contained in the mosaic
         self.slice_matrix.contains_point(point)
     }

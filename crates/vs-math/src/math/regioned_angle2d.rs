@@ -8,16 +8,16 @@
 
 use rs_math3d::Vec3d;
 
-use super::Line;
+use super::Line2D;
 
 #[derive(Clone, Copy)]
-pub struct RegionedAngle {
+pub struct RegionedAngle2D {
     pub angle_degrees: f64,
     pub min_degrees: f64,
     pub max_degrees: f64,
 }
 
-impl RegionedAngle {
+impl RegionedAngle2D {
     #[must_use]
     pub fn new(degrees: f64, min_degrees: f64, max_degrees: f64) -> Self {
         let mut regioned_angle = Self {
@@ -37,8 +37,8 @@ impl RegionedAngle {
         min_degrees: f64,
         max_degrees: f64,
     ) -> Self {
-        let start_to_mid_line = Line::new(start, mid);
-        let start_to_end_line = Line::new(start, end);
+        let start_to_mid_line = Line2D::new(start, mid);
+        let start_to_end_line = Line2D::new(start, end);
         let angle_radians = start_to_mid_line
             .angle_between(&start_to_end_line)
             .radians();
@@ -49,7 +49,12 @@ impl RegionedAngle {
     }
 
     #[must_use]
-    pub fn new_from_lines(line1: Line, line2: Line, min_degrees: f64, max_degrees: f64) -> Self {
+    pub fn new_from_lines(
+        line1: Line2D,
+        line2: Line2D,
+        min_degrees: f64,
+        max_degrees: f64,
+    ) -> Self {
         let angle_radians = line1.angle_between(&line2).radians();
         let angle_degrees = angle_radians.to_degrees();
         let mut regioned_angle = Self::new(angle_degrees, min_degrees, max_degrees);
@@ -78,7 +83,7 @@ impl RegionedAngle {
     }
 
     #[must_use]
-    pub fn add_angle(&self, other: RegionedAngle) -> RegionedAngle {
+    pub fn add_angle(&self, other: RegionedAngle2D) -> RegionedAngle2D {
         let new_angle_degrees = self.angle_degrees + other.angle_degrees;
         let mut result = Self::new(new_angle_degrees, self.min_degrees, self.max_degrees);
         result.adjust();
@@ -123,7 +128,7 @@ mod tests {
     }
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -131,7 +136,7 @@ mod tests {
     }
 
     fn translated_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(10.0, -5.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -139,29 +144,30 @@ mod tests {
     }
 
     fn rotated_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(1.0, 2.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
             Vec3d::new(-1.0, 0.0, 0.0),
         ))
     }
 
-    fn assert_global_point_eq(point: &CoordinatedPoint, expected: Vec3d) {
+    fn assert_global_point_eq(point: &CoordinatedPoint2D, expected: Vec3d) {
         let global_point = point.convert_to(global_coordinate_system());
         assert_vec_eq(global_point.get_local_point(), expected);
     }
 
     #[test]
     fn line_methods_cover_equality_intersections_and_angles() {
-        let line = Line::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0, 0.0));
-        let almost_equal = Line::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.000_000_5, 0.0));
-        let different = Line::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.01, 0.0));
-        let crossing = Line::new(Vec3d::new(0.0, 2.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
-        let parallel = Line::new(Vec3d::new(0.0, 1.0, 0.0), Vec3d::new(2.0, 1.0, 0.0));
-        let horizontal = Line::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
-        let vertical = Line::new(Vec3d::new(1.0, -1.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
-        let disjoint = Line::new(Vec3d::new(3.0, 0.0, 0.0), Vec3d::new(4.0, 0.0, 0.0));
-        let zero_length = Line::new(Vec3d::new(1.0, 1.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+        let line = Line2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.0, 0.0));
+        let almost_equal =
+            Line2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.000_000_5, 0.0));
+        let different = Line2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 2.01, 0.0));
+        let crossing = Line2D::new(Vec3d::new(0.0, 2.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
+        let parallel = Line2D::new(Vec3d::new(0.0, 1.0, 0.0), Vec3d::new(2.0, 1.0, 0.0));
+        let horizontal = Line2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 0.0, 0.0));
+        let vertical = Line2D::new(Vec3d::new(1.0, -1.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+        let disjoint = Line2D::new(Vec3d::new(3.0, 0.0, 0.0), Vec3d::new(4.0, 0.0, 0.0));
+        let zero_length = Line2D::new(Vec3d::new(1.0, 1.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
 
         assert_vec_eq(line.start(), Vec3d::new(0.0, 0.0, 0.0));
         assert_vec_eq(line.end(), Vec3d::new(2.0, 2.0, 0.0));
@@ -185,24 +191,24 @@ mod tests {
 
     #[test]
     fn regioned_angle_methods_cover_adjustment_and_construction() {
-        let adjusted_positive = RegionedAngle::new(450.0, -180.0, 180.0);
-        let adjusted_negative = RegionedAngle::new(-270.0, -180.0, 180.0);
-        let from_points = RegionedAngle::new_from_points(
+        let adjusted_positive = RegionedAngle2D::new(450.0, -180.0, 180.0);
+        let adjusted_negative = RegionedAngle2D::new(-270.0, -180.0, 180.0);
+        let from_points = RegionedAngle2D::new_from_points(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(0.0, 2.0, 0.0),
             Vec3d::new(2.0, 0.0, 0.0),
             -180.0,
             180.0,
         );
-        let from_lines = RegionedAngle::new_from_lines(
-            Line::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 0.0, 0.0)),
-            Line::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.0, 2.0, 0.0)),
+        let from_lines = RegionedAngle2D::new_from_lines(
+            Line2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(2.0, 0.0, 0.0)),
+            Line2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.0, 2.0, 0.0)),
             -180.0,
             180.0,
         );
-        let pi_angle = RegionedAngle::new(180.0, -180.0, 180.0);
-        let sum = RegionedAngle::new(150.0, -180.0, 180.0)
-            .add_angle(RegionedAngle::new(60.0, -180.0, 180.0));
+        let pi_angle = RegionedAngle2D::new(180.0, -180.0, 180.0);
+        let sum = RegionedAngle2D::new(150.0, -180.0, 180.0)
+            .add_angle(RegionedAngle2D::new(60.0, -180.0, 180.0));
 
         assert_float_eq(adjusted_positive.angle_degrees, 90.0);
         assert_float_eq(adjusted_negative.angle_degrees, 90.0);
@@ -216,10 +222,10 @@ mod tests {
 
     #[test]
     fn rectangle_and_expansion_methods_cover_dimensions_and_intersections() {
-        let rectangle = Rectangle::new(Vec3d::new(1.0, 2.0, 0.0), Vec3d::new(5.0, 8.0, 0.0));
-        let from_lines = Rectangle::new(rectangle.points()[0].point, rectangle.points()[1].point);
-        let overlapping = Rectangle::new(Vec3d::new(4.0, 4.0, 0.0), Vec3d::new(7.0, 10.0, 0.0));
-        let disjoint = Rectangle::new(Vec3d::new(6.0, 9.0, 0.0), Vec3d::new(8.0, 12.0, 0.0));
+        let rectangle = Rectangle2D::new(Vec3d::new(1.0, 2.0, 0.0), Vec3d::new(5.0, 8.0, 0.0));
+        let from_lines = Rectangle2D::new(rectangle.points()[0].point, rectangle.points()[1].point);
+        let overlapping = Rectangle2D::new(Vec3d::new(4.0, 4.0, 0.0), Vec3d::new(7.0, 10.0, 0.0));
+        let disjoint = Rectangle2D::new(Vec3d::new(6.0, 9.0, 0.0), Vec3d::new(8.0, 12.0, 0.0));
         let expanded = expand_rectangle(&rectangle, 1.5);
 
         assert_eq!(rectangle.points().len(), 2);
@@ -238,11 +244,11 @@ mod tests {
 
     #[test]
     fn circle_methods_cover_geometry_and_intersections() {
-        let circle = Circle::new(Vec3d::new(2.0, -1.0, 0.0), 2.0);
-        let almost_equal = Circle::new(Vec3d::new(2.0, -1.0, 0.0), 2.000_000_5);
-        let overlapping = Circle::new(Vec3d::new(5.0, -1.0, 0.0), 2.0);
-        let tangent = Circle::new(Vec3d::new(6.0, -1.0, 0.0), 2.0);
-        let separate = Circle::new(Vec3d::new(7.0, -1.0, 0.0), 2.0);
+        let circle = Circle2D::new(Vec3d::new(2.0, -1.0, 0.0), 2.0);
+        let almost_equal = Circle2D::new(Vec3d::new(2.0, -1.0, 0.0), 2.000_000_5);
+        let overlapping = Circle2D::new(Vec3d::new(5.0, -1.0, 0.0), 2.0);
+        let tangent = Circle2D::new(Vec3d::new(6.0, -1.0, 0.0), 2.0);
+        let separate = Circle2D::new(Vec3d::new(7.0, -1.0, 0.0), 2.0);
         let bounding_box = circle.get_bounding_box();
 
         assert_vec_eq(circle.get_center(), Vec3d::new(2.0, -1.0, 0.0));
@@ -258,20 +264,20 @@ mod tests {
 
     #[test]
     fn coordinate_system_methods_cover_rotation_and_coordinate_conversion() {
-        let translated = CoordinateSystem::new(
+        let translated = CoordinateSystem2D::new(
             Vec3d::new(10.0, -5.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         );
-        let rotated = CoordinateSystem::new(
+        let rotated = CoordinateSystem2D::new(
             Vec3d::new(1.0, 2.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
             Vec3d::new(-1.0, 0.0, 0.0),
         );
         let local_point = translated.convert_from_global(Vec3d::new(12.0, -2.0, 0.0));
         let point_in_global =
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 0.0));
-        let mut standard = CoordinateSystem::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 0.0));
+        let mut standard = CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -282,7 +288,7 @@ mod tests {
         assert_vec_eq(translated.y_axis(), Vec3d::new(0.0, 1.0, 0.0));
         assert_vec_eq(local_point.get_local_point(), Vec3d::new(2.0, 3.0, 0.0));
         assert_vec_eq(
-            translated.to_global(&CoordinatedPoint::new(
+            translated.to_global(&CoordinatedPoint2D::new(
                 translated_coordinate_system(),
                 Vec3d::new(2.0, 3.0, 0.0),
             )),
@@ -297,12 +303,12 @@ mod tests {
             Vec3d::new(2.0, 3.0, 0.0),
         );
 
-        standard.rotate(RegionedAngle::new(90.0, -180.0, 180.0));
+        standard.rotate(RegionedAngle2D::new(90.0, -180.0, 180.0));
 
         assert_vec_eq(standard.x_axis(), Vec3d::new(0.0, -1.0, 0.0));
         assert_vec_eq(standard.y_axis(), Vec3d::new(1.0, 0.0, 0.0));
         assert_vec_eq(
-            standard.to_global(&CoordinatedPoint::new(
+            standard.to_global(&CoordinatedPoint2D::new(
                 global_coordinate_system(),
                 Vec3d::new(1.0, 0.0, 0.0),
             )),
@@ -313,9 +319,9 @@ mod tests {
     #[test]
     fn wrapped_coordinate_system_methods_cover_round_trips_angles_and_alignment() {
         let translated = translated_coordinate_system();
-        let point = CoordinatedPoint::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0));
+        let point = CoordinatedPoint2D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0));
         let mut global = global_coordinate_system();
-        let rotated = AnonymizedCoordinateSystem::Indirect(WrappedCoordinateSystem::new(
+        let rotated = AnonymizedCoordinateSystem::Indirect(WrappedCoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
             Vec3d::new(-1.0, 0.0, 0.0),
@@ -329,7 +335,7 @@ mod tests {
         );
         assert_vec_eq(
             translated
-                .convert_from_global(&CoordinatedPoint::new(
+                .convert_from_global(&CoordinatedPoint2D::new(
                     global_coordinate_system(),
                     Vec3d::new(12.0, -2.0, 0.0),
                 ))
@@ -338,7 +344,7 @@ mod tests {
         );
         assert_vec_eq(
             translated
-                .to_local(&CoordinatedPoint::new(
+                .to_local(&CoordinatedPoint2D::new(
                     global.clone(),
                     Vec3d::new(12.0, -2.0, 0.0),
                 ))
@@ -348,11 +354,11 @@ mod tests {
         assert_float_eq(global.get_angle_between(&rotated).angle_degrees, 90.0);
         assert_float_eq(rotated.get_angle_between(&global).angle_degrees, -90.0);
 
-        global.rotate(RegionedAngle::new(90.0, -180.0, 180.0));
+        global.rotate(RegionedAngle2D::new(90.0, -180.0, 180.0));
 
         assert_vec_eq(
             global
-                .to_global(&CoordinatedPoint::new(
+                .to_global(&CoordinatedPoint2D::new(
                     global.clone(),
                     Vec3d::new(1.0, 0.0, 0.0),
                 ))
@@ -361,7 +367,7 @@ mod tests {
         );
         assert_vec_eq(
             duplicate
-                .to_global(&CoordinatedPoint::new(
+                .to_global(&CoordinatedPoint2D::new(
                     duplicate.clone(),
                     Vec3d::new(1.0, 0.0, 0.0),
                 ))
@@ -378,14 +384,14 @@ mod tests {
     fn coordinated_point_methods_cover_conversion_rotation_and_distance() {
         let translated = translated_coordinate_system();
         let rotated = rotated_coordinate_system();
-        let point = CoordinatedPoint::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0));
+        let point = CoordinatedPoint2D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0));
         let same_global =
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 0.0));
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 0.0));
         let plus_result = point.plus(Vec3d::new(1.0, -2.0, 0.0));
         let rotated_point =
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(2.0, 0.0, 0.0)).rotate(
-                &CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
-                RegionedAngle::new(90.0, -180.0, 180.0),
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(2.0, 0.0, 0.0)).rotate(
+                &CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
+                RegionedAngle2D::new(90.0, -180.0, 180.0),
             );
 
         assert!(point == same_global);
@@ -402,7 +408,7 @@ mod tests {
         assert_vec_eq(plus_result.get_local_point(), Vec3d::new(3.0, 1.0, 0.0));
         assert_global_point_eq(&rotated_point, Vec3d::new(0.0, 2.0, 0.0));
         assert_float_eq(
-            point.distance_to(&CoordinatedPoint::new(
+            point.distance_to(&CoordinatedPoint2D::new(
                 global_coordinate_system(),
                 Vec3d::new(15.0, 2.0, 0.0),
             )),
@@ -417,22 +423,22 @@ mod tests {
     #[test]
     fn coordinated_line_methods_cover_length_conversion_and_intersection() {
         let translated = translated_coordinate_system();
-        let line = CoordinatedLine::new(
-            CoordinatedPoint::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0)),
-            CoordinatedPoint::new(translated.clone(), Vec3d::new(5.0, 7.0, 0.0)),
+        let line = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0)),
+            CoordinatedPoint2D::new(translated.clone(), Vec3d::new(5.0, 7.0, 0.0)),
         );
         let converted = line.convert_to(global_coordinate_system());
-        let diagonal = CoordinatedLine::new(
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(4.0, 4.0, 0.0)),
+        let diagonal = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(4.0, 4.0, 0.0)),
         );
-        let cross_system = CoordinatedLine::new(
-            CoordinatedPoint::new(translated.clone(), Vec3d::new(-10.0, 9.0, 0.0)),
-            CoordinatedPoint::new(translated.clone(), Vec3d::new(-6.0, 5.0, 0.0)),
+        let cross_system = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(translated.clone(), Vec3d::new(-10.0, 9.0, 0.0)),
+            CoordinatedPoint2D::new(translated.clone(), Vec3d::new(-6.0, 5.0, 0.0)),
         );
-        let separate = CoordinatedLine::new(
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(5.0, 0.0, 0.0)),
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(6.0, 0.0, 0.0)),
+        let separate = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(5.0, 0.0, 0.0)),
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(6.0, 0.0, 0.0)),
         );
 
         assert_float_eq(line.length(), 5.0);
@@ -459,21 +465,21 @@ mod tests {
 
     #[test]
     fn coordinated_rectangle_methods_cover_conversion_and_intersection_lines() {
-        let rectangle = CoordinatedRectangle::new(
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(4.0, 4.0, 0.0)),
+        let rectangle = CoordinatedRectangle2D::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(4.0, 4.0, 0.0)),
         );
-        let source = Rectangle::new(Vec3d::new(10.0, -5.0, 0.0), Vec3d::new(14.0, -1.0, 0.0));
+        let source = Rectangle2D::new(Vec3d::new(10.0, -5.0, 0.0), Vec3d::new(14.0, -1.0, 0.0));
         let from_rectangle =
-            CoordinatedRectangle::new_from_rectangle(&source, &translated_coordinate_system());
+            CoordinatedRectangle2D::new_from_rectangle(&source, &translated_coordinate_system());
         let converted = rectangle.convert_to(&rotated_coordinate_system());
-        let overlapping = CoordinatedRectangle::new_from_rectangle(
-            &Rectangle::new(Vec3d::new(2.0, 2.0, 0.0), Vec3d::new(6.0, 6.0, 0.0)),
+        let overlapping = CoordinatedRectangle2D::new_from_rectangle(
+            &Rectangle2D::new(Vec3d::new(2.0, 2.0, 0.0), Vec3d::new(6.0, 6.0, 0.0)),
             &translated_coordinate_system(),
         );
-        let line = CoordinatedLine::new(
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(-1.0, 2.0, 0.0)),
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(5.0, 2.0, 0.0)),
+        let line = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(-1.0, 2.0, 0.0)),
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(5.0, 2.0, 0.0)),
         );
 
         assert_vec_eq(
@@ -500,7 +506,7 @@ mod tests {
     fn coordinated_point_convert_to_same_global_system_is_no_op() {
         let global_coordinate_system = global_coordinate_system();
         let point =
-            CoordinatedPoint::new(global_coordinate_system.clone(), Vec3d::new(2.0, 3.0, 0.0));
+            CoordinatedPoint2D::new(global_coordinate_system.clone(), Vec3d::new(2.0, 3.0, 0.0));
 
         let converted = point.convert_to(global_coordinate_system);
 
@@ -510,31 +516,31 @@ mod tests {
     #[test]
     fn coordinated_circle_and_circle_line_helper_cover_global_and_local_cases() {
         let translated = translated_coordinate_system();
-        let circle = CoordinatedCircle::new(
-            CoordinatedPoint::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0)),
+        let circle = CoordinatedCircle2D::new(
+            CoordinatedPoint2D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0)),
             5.0,
         );
         let converted = circle.convert_to(&global_coordinate_system());
-        let overlapping = CoordinatedCircle::new(
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(16.0, -2.0, 0.0)),
+        let overlapping = CoordinatedCircle2D::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(16.0, -2.0, 0.0)),
             2.0,
         );
         let bbox = circle.get_bounding_box();
         let secant_points = get_circle_line_intersection_points(
-            &Circle::new(Vec3d::new(0.0, 0.0, 0.0), 2.0),
-            &Line::new(Vec3d::new(-3.0, 0.0, 0.0), Vec3d::new(3.0, 0.0, 0.0)),
+            &Circle2D::new(Vec3d::new(0.0, 0.0, 0.0), 2.0),
+            &Line2D::new(Vec3d::new(-3.0, 0.0, 0.0), Vec3d::new(3.0, 0.0, 0.0)),
         );
         let tangent_points = get_circle_line_intersection_points(
-            &Circle::new(Vec3d::new(0.0, 0.0, 0.0), 2.0),
-            &Line::new(Vec3d::new(2.0, -3.0, 0.0), Vec3d::new(2.0, 3.0, 0.0)),
+            &Circle2D::new(Vec3d::new(0.0, 0.0, 0.0), 2.0),
+            &Line2D::new(Vec3d::new(2.0, -3.0, 0.0), Vec3d::new(2.0, 3.0, 0.0)),
         );
         let no_points = get_circle_line_intersection_points(
-            &Circle::new(Vec3d::new(0.0, 0.0, 0.0), 2.0),
-            &Line::new(Vec3d::new(3.0, 3.0, 0.0), Vec3d::new(5.0, 5.0, 0.0)),
+            &Circle2D::new(Vec3d::new(0.0, 0.0, 0.0), 2.0),
+            &Line2D::new(Vec3d::new(3.0, 3.0, 0.0), Vec3d::new(5.0, 5.0, 0.0)),
         );
-        let line = CoordinatedLine::new(
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(6.0, -2.0, 0.0)),
-            CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(18.0, -2.0, 0.0)),
+        let line = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(6.0, -2.0, 0.0)),
+            CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(18.0, -2.0, 0.0)),
         );
 
         assert_global_point_eq(&circle.get_center(), Vec3d::new(12.0, -2.0, 0.0));
@@ -550,11 +556,11 @@ mod tests {
             Vec3d::new(17.0, 3.0, 0.0),
         );
         assert_float_eq(circle.get_area(), 78.539_816_339_744_83);
-        assert!(circle.contains_point(&CoordinatedPoint::new(
+        assert!(circle.contains_point(&CoordinatedPoint2D::new(
             global_coordinate_system(),
             Vec3d::new(15.0, 2.0, 0.0),
         )));
-        assert!(!circle.contains_point(&CoordinatedPoint::new(
+        assert!(!circle.contains_point(&CoordinatedPoint2D::new(
             global_coordinate_system(),
             Vec3d::new(18.0, 2.0, 0.0),
         )));
@@ -577,31 +583,36 @@ mod tests {
     #[test]
     fn coordinated_regioned_angle_and_polar_coordinates_cover_signed_conversion() {
         let global = global_coordinate_system();
-        let rotated = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let rotated = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
             Vec3d::new(-1.0, 0.0, 0.0),
         ));
-        let line1 = CoordinatedLine::new(
-            CoordinatedPoint::new(global.clone(), Vec3d::new(0.0, 0.0, 0.0)),
-            CoordinatedPoint::new(global.clone(), Vec3d::new(2.0, 0.0, 0.0)),
+        let line1 = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(global.clone(), Vec3d::new(0.0, 0.0, 0.0)),
+            CoordinatedPoint2D::new(global.clone(), Vec3d::new(2.0, 0.0, 0.0)),
         );
-        let line2 = CoordinatedLine::new(
-            CoordinatedPoint::new(global.clone(), Vec3d::new(0.0, 0.0, 0.0)),
-            CoordinatedPoint::new(global.clone(), Vec3d::new(0.0, 2.0, 0.0)),
+        let line2 = CoordinatedLine2D::new(
+            CoordinatedPoint2D::new(global.clone(), Vec3d::new(0.0, 0.0, 0.0)),
+            CoordinatedPoint2D::new(global.clone(), Vec3d::new(0.0, 2.0, 0.0)),
         );
-        let angle =
-            CoordinatedRegionedAngle::new(global.clone(), RegionedAngle::new(30.0, -180.0, 180.0));
+        let angle = CoordinatedRegionedAngle2D::new(
+            global.clone(),
+            RegionedAngle2D::new(30.0, -180.0, 180.0),
+        );
         let converted_angle = angle.convert_to(rotated.clone());
-        let polar = PolarCoordinates::new(2.0, converted_angle.clone());
-        let converted_polar = PolarCoordinates::new(
+        let polar = PolarCoordinates2D::new(2.0, converted_angle.clone());
+        let converted_polar = PolarCoordinates2D::new(
             2.0,
-            CoordinatedRegionedAngle::new(global.clone(), RegionedAngle::new(45.0, -180.0, 180.0)),
+            CoordinatedRegionedAngle2D::new(
+                global.clone(),
+                RegionedAngle2D::new(45.0, -180.0, 180.0),
+            ),
         )
         .convert_to(rotated.clone());
         let cartesian = polar.to_cartesian();
         let converted_cartesian = converted_polar.to_cartesian();
-        let from_lines = CoordinatedRegionedAngle::new_from_lines(&line1, &line2, -180.0, 180.0);
+        let from_lines = CoordinatedRegionedAngle2D::new_from_lines(&line1, &line2, -180.0, 180.0);
 
         assert_float_eq(from_lines.get_angle_degrees(), 90.0);
         assert_float_eq(converted_angle.get_angle_degrees(), -60.0);

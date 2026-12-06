@@ -11,7 +11,8 @@ use std::env;
 
 use num_traits::ToPrimitive;
 use vs_core::math::{
-    AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint, Rectangle as MathRectangle,
+    AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D,
+    Rectangle2D as MathRectangle,
 };
 use vs_core::mosaics::{WrappedMosaic, deduce_mosaics};
 use vs_core::object_detection::ReferenceObject;
@@ -281,15 +282,15 @@ fn basic_params() -> BasicParams {
 }
 
 fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-    AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
     ))
 }
 
-fn coordinated_point(x: f64, y: f64) -> CoordinatedPoint {
-    CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+fn coordinated_point(x: f64, y: f64) -> CoordinatedPoint2D {
+    CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
 }
 
 fn blank_image(width: u32, height: u32) -> WrappedRgbImage {
@@ -380,7 +381,10 @@ fn deduce_mosaic_at_position(
             traced_relative
                 .get_relative_mosaic()
                 .get_mosaic()
-                .contains_point(&CoordinatedPoint::new(global_coordinate_system(), position))
+                .contains_point(&CoordinatedPoint2D::new(
+                    global_coordinate_system(),
+                    position,
+                ))
         })
 }
 

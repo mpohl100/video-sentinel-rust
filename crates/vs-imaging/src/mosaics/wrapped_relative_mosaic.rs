@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::{CoordinatedCircle, CoordinatedPoint, CoordinatedRectangle, Rectangle};
+use crate::math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D, Rectangle2D};
 use rs_math3d::Vec3d;
 use std::sync::{Arc, Mutex};
 
@@ -19,26 +19,26 @@ pub struct WrappedRelativeMosaic {
 
 impl WrappedRelativeMosaic {
     #[must_use]
-    pub fn new(mosaic: WrappedMosaic, absolute_rectangle: Rectangle) -> Self {
+    pub fn new(mosaic: WrappedMosaic, absolute_rectangle: Rectangle2D) -> Self {
         Self {
             relative_mosaic: Arc::new(Mutex::new(RelativeMosaic::new(mosaic, absolute_rectangle))),
         }
     }
 
     #[must_use]
-    pub fn get_bounding_box(&self) -> CoordinatedRectangle {
+    pub fn get_bounding_box(&self) -> CoordinatedRectangle2D {
         let mut relative_mosaic = self.relative_mosaic.lock().unwrap();
         relative_mosaic.get_bounding_box()
     }
 
     #[must_use]
-    pub fn get_bounding_circle(&self) -> CoordinatedCircle {
+    pub fn get_bounding_circle(&self) -> CoordinatedCircle2D {
         let mut relative_mosaic = self.relative_mosaic.lock().unwrap();
         relative_mosaic.get_bounding_circle()
     }
 
     #[must_use]
-    pub fn get_center_of_mass(&self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&self) -> CoordinatedPoint2D {
         let mut relative_mosaic = self.relative_mosaic.lock().unwrap();
         relative_mosaic.get_center_of_mass()
     }
@@ -56,7 +56,7 @@ impl WrappedRelativeMosaic {
     }
 
     #[must_use]
-    pub fn get_absolute_rectangle(&self) -> Rectangle {
+    pub fn get_absolute_rectangle(&self) -> Rectangle2D {
         let relative_mosaic = self.relative_mosaic.lock().unwrap();
         relative_mosaic.get_absolute_rectangle()
     }

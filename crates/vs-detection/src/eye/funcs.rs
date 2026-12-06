@@ -7,7 +7,7 @@
 )]
 
 use crate::bucketed_mosaics::BucketedMosaics;
-use crate::math::Rectangle as MathRectangle;
+use crate::math::Rectangle2D as MathRectangle;
 use crate::mosaics::AnonymizedMosaic;
 use crate::mosaics::ColoredRectangle;
 use crate::mosaics::WrappedRelativeMosaic;

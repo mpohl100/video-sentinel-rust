@@ -1,11 +1,11 @@
-use crate::math::CoordinatedLine;
+use crate::math::CoordinatedLine2D;
 use crate::ring::ring_sector::RingSector;
 use crate::traces::Skeleton;
 use crate::traces::TraceParams;
 use rs_math3d::Vec3d;
-use vs_math::math::CoordinatedTriangle;
-use vs_math::math::{
-    AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint, CoordinatedRegionedAngle,
+use vs_math2d::math::CoordinatedTriangle2D;
+use vs_math2d::math::{
+    AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D, CoordinatedRegionedAngle2D,
 };
 
 #[derive(Clone)]
@@ -39,9 +39,9 @@ impl Pizza {
     #[must_use]
     pub fn get_contained_lines(
         &self,
-        coordinated_regioned_angle: &CoordinatedRegionedAngle,
+        coordinated_regioned_angle: &CoordinatedRegionedAngle2D,
         radius: f64,
-    ) -> Vec<CoordinatedLine> {
+    ) -> Vec<CoordinatedLine2D> {
         let mut contained_lines = Vec::new();
         for ring_sector in &self.ring_sectors {
             let mut coordinate_system = coordinated_regioned_angle
@@ -81,15 +81,15 @@ impl Pizza {
             weighted_center_of_mass.2 / total_area,
         );
         let global_coordinate_system =
-            AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+            AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
                 Vec3d::new(0.0, 0.0, 0.0),
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
             ));
         let global_weighted_center_of_mass =
-            CoordinatedPoint::new(global_coordinate_system.clone(), weighted_center_of_mass);
+            CoordinatedPoint2D::new(global_coordinate_system.clone(), weighted_center_of_mass);
         let skeleton_coordinate_system =
-            AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+            AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
                 weighted_center_of_mass,
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
@@ -108,7 +108,7 @@ impl Pizza {
     }
 
     #[must_use]
-    pub fn calculate_triangles(&self, target_area: f64) -> Vec<CoordinatedTriangle> {
+    pub fn calculate_triangles(&self, target_area: f64) -> Vec<CoordinatedTriangle2D> {
         self.ring_sectors
             .iter()
             .flat_map(|rs| rs.calculate_triangles_with_adjusted_area(target_area))
