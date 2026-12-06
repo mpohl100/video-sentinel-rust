@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::{FloatVector, Vec3d};
+use super::Vec2D;
 
 use crate::math::CoordinatedRegionedAngle2D;
 use crate::math::circle2d::PartialCircle2D;
@@ -66,18 +66,16 @@ impl CoordinatedCircle2D {
     pub fn get_bounding_box(&self) -> CoordinatedRectangle2D {
         let top_left = CoordinatedPoint2D::new(
             self.center.coordinate_system().clone(),
-            Vec3d::new(
+            Vec2D::new(
                 self.center.local_coordinates().x - self.radius,
                 self.center.local_coordinates().y - self.radius,
-                0.0,
             ),
         );
         let bottom_right = CoordinatedPoint2D::new(
             self.center.coordinate_system().clone(),
-            Vec3d::new(
+            Vec2D::new(
                 self.center.local_coordinates().x + self.radius,
                 self.center.local_coordinates().y + self.radius,
-                0.0,
             ),
         );
         CoordinatedRectangle2D::new(top_left, bottom_right)
@@ -92,7 +90,7 @@ impl CoordinatedCircle2D {
     pub fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
         let global_center = self.center.coordinate_system().to_global(&self.center);
         let global_point = point.coordinate_system().to_global(point);
-        (global_center.get_local_point() - global_point.get_local_point()).length() <= self.radius
+        (global_center.get_local_point() - global_point.get_local_point()).norm() <= self.radius
     }
 
     #[must_use]
@@ -103,9 +101,9 @@ impl CoordinatedCircle2D {
             get_circle_line_intersection_points(&global_circle, &global_line);
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         let intersection_points = intersection_points_raw
             .iter()
@@ -150,9 +148,9 @@ impl CoordinatedPartialCircle2D {
         let global_line = line.to_global_line();
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         let start_angle = self
             .start_angle
@@ -179,9 +177,9 @@ impl CoordinatedPartialCircle2D {
         let global_point = point.to_global_point().get_local_point();
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         let start_angle = self
             .start_angle

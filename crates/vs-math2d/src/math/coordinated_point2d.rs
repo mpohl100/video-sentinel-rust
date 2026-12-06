@@ -6,14 +6,14 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::{FloatVector, Vec3d};
+use super::Vec2D;
 
 use super::{AnonymizedCoordinateSystem, CoordinateSystem2D, RegionedAngle2D};
 
 #[derive(Clone)]
 pub struct CoordinatedPoint2D {
     coordinate_system: AnonymizedCoordinateSystem,
-    local_coordinates: Vec3d,
+    local_coordinates: Vec2D,
 }
 
 impl CoordinatedPoint2D {
@@ -21,7 +21,7 @@ impl CoordinatedPoint2D {
         &self.coordinate_system
     }
 
-    pub(super) fn local_coordinates(&self) -> Vec3d {
+    pub(super) fn local_coordinates(&self) -> Vec2D {
         self.local_coordinates
     }
 }
@@ -31,13 +31,13 @@ impl PartialEq for CoordinatedPoint2D {
         let global_self = self.coordinate_system.to_global(self);
         let global_other = other.coordinate_system.to_global(other);
         let diff = global_self.get_local_point() - global_other.get_local_point();
-        diff.length() < 1e-6
+        diff.norm() < 1e-6
     }
 }
 
 impl CoordinatedPoint2D {
     #[must_use]
-    pub fn new(coordinate_system: AnonymizedCoordinateSystem, local_coordinates: Vec3d) -> Self {
+    pub fn new(coordinate_system: AnonymizedCoordinateSystem, local_coordinates: Vec2D) -> Self {
         Self {
             coordinate_system,
             local_coordinates,
@@ -53,15 +53,15 @@ impl CoordinatedPoint2D {
     pub fn to_global_point(&self) -> CoordinatedPoint2D {
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         self.convert_to(global_coordinate_system)
     }
 
     #[must_use]
-    pub fn get_local_point(&self) -> Vec3d {
+    pub fn get_local_point(&self) -> Vec2D {
         self.local_coordinates
     }
 
@@ -73,19 +73,15 @@ impl CoordinatedPoint2D {
         self.local_coordinates.x = x;
     }
 
-    pub fn set_z(&mut self, z: f64) {
-        self.local_coordinates.z = z;
-    }
-
     #[must_use]
     pub fn convert_to(&self, coordinate_system: AnonymizedCoordinateSystem) -> CoordinatedPoint2D {
         let global_point = self.coordinate_system.to_global(self).get_local_point();
         let local_coordinates = coordinate_system
             .convert_from_global(&CoordinatedPoint2D::new(
                 AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                    Vec3d::new(0.0, 0.0, 0.0),
-                    Vec3d::new(1.0, 0.0, 0.0),
-                    Vec3d::new(0.0, 1.0, 0.0),
+                    Vec2D::new(0.0, 0.0),
+                    Vec2D::new(1.0, 0.0),
+                    Vec2D::new(0.0, 1.0),
                 )),
                 global_point,
             ))
@@ -94,7 +90,7 @@ impl CoordinatedPoint2D {
     }
 
     #[must_use]
-    pub fn plus(&self, other: Vec3d) -> CoordinatedPoint2D {
+    pub fn plus(&self, other: Vec2D) -> CoordinatedPoint2D {
         let new_local = self.local_coordinates + other;
         CoordinatedPoint2D::new(self.coordinate_system.clone(), new_local)
     }
@@ -112,10 +108,9 @@ impl CoordinatedPoint2D {
         let sin_angle = angle.radians().sin();
         let rotated_x = translated_x * cos_angle - translated_y * sin_angle;
         let rotated_y = translated_x * sin_angle + translated_y * cos_angle;
-        let new_local = Vec3d::new(
+        let new_local = Vec2D::new(
             rotated_x + around_local.local_coordinates.x,
             rotated_y + around_local.local_coordinates.y,
-            0.0,
         );
         CoordinatedPoint2D::new(self.coordinate_system.clone(), new_local)
     }
@@ -124,7 +119,7 @@ impl CoordinatedPoint2D {
     pub fn distance_to(&self, other: &CoordinatedPoint2D) -> f64 {
         let global_self = self.coordinate_system.to_global(self);
         let global_other = other.coordinate_system.to_global(other);
-        (global_self.get_local_point() - global_other.get_local_point()).length()
+        (global_self.get_local_point() - global_other.get_local_point()).norm()
     }
 
     #[must_use]
@@ -135,10 +130,5 @@ impl CoordinatedPoint2D {
     #[must_use]
     pub fn get_y(&self) -> f64 {
         self.local_coordinates.y
-    }
-
-    #[must_use]
-    pub fn get_z(&self) -> f64 {
-        self.local_coordinates.z
     }
 }

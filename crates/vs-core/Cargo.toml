@@ -10,7 +10,6 @@ vs-tracing.workspace = true
 vs-detection.workspace = true
 
 [dev-dependencies]
-rs-math3d.workspace = true
 num-traits.workspace = true
 video-rs.workspace = true
 tokio.workspace = true

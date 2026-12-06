@@ -33,6 +33,7 @@ mod tests {
     use crate::slices::*;
 
     use rs_math3d::Vec3d;
+    use vs_math2d::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;
 
@@ -43,7 +44,12 @@ mod tests {
         );
     }
 
-    fn assert_vec_eq(actual: Vec3d, expected: Vec3d) {
+    fn assert_vec_eq(actual: Vec2D, expected: Vec2D) {
+        assert_float_eq(actual.x, expected.x);
+        assert_float_eq(actual.y, expected.y);
+    }
+
+    fn assert_color_eq(actual: Vec3d, expected: Vec3d) {
         assert_float_eq(actual.x, expected.x);
         assert_float_eq(actual.y, expected.y);
         assert_float_eq(actual.z, expected.z);
@@ -51,30 +57,30 @@ mod tests {
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ))
     }
 
     fn translated_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(10.0, -5.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(10.0, -5.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ))
     }
 
     fn rotated_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(1.0, 2.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
-            Vec3d::new(-1.0, 0.0, 0.0),
+            Vec2D::new(1.0, 2.0),
+            Vec2D::new(0.0, 1.0),
+            Vec2D::new(-1.0, 0.0),
         ))
     }
 
     fn point_in(cs: AnonymizedCoordinateSystem, x: f64, y: f64) -> CoordinatedPoint2D {
-        CoordinatedPoint2D::new(cs, Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(cs, Vec2D::new(x, y))
     }
 
     fn point(x: f64, y: f64) -> CoordinatedPoint2D {
@@ -135,34 +141,31 @@ mod tests {
         assert!(translated_slice == global_slice);
         assert_vec_eq(
             translated_slice.get_start().get_local_point(),
-            Vec3d::new(12.0, -2.0, 0.0),
+            Vec2D::new(12.0, -2.0),
         );
         assert_vec_eq(
             translated_slice.get_end().get_local_point(),
-            Vec3d::new(15.0, -2.0, 0.0),
+            Vec2D::new(15.0, -2.0),
         );
         assert_vec_eq(
             translated_slice
                 .convert_to_global()
                 .get_start()
                 .get_local_point(),
-            Vec3d::new(12.0, -2.0, 0.0),
+            Vec2D::new(12.0, -2.0),
         );
         assert_vec_eq(
             translated_slice
                 .convert_to_global()
                 .get_end()
                 .get_local_point(),
-            Vec3d::new(15.0, -2.0, 0.0),
+            Vec2D::new(15.0, -2.0),
         );
         assert_vec_eq(
             rotated.get_start().get_local_point(),
-            Vec3d::new(-4.0, -11.0, 0.0),
+            Vec2D::new(-4.0, -11.0),
         );
-        assert_vec_eq(
-            rotated.get_end().get_local_point(),
-            Vec3d::new(-4.0, -11.0, 0.0),
-        );
+        assert_vec_eq(rotated.get_end().get_local_point(), Vec2D::new(-4.0, -11.0));
     }
 
     #[test]
@@ -176,16 +179,10 @@ mod tests {
         assert!(!current.touches(&disjoint));
         assert!(!current.touches(&same_line));
         assert_float_eq(current.get_mass(), 11.0);
-        assert_vec_eq(current.get_midpoint(), Vec3d::new(5.0, 1.0, 0.0));
+        assert_vec_eq(current.get_midpoint(), Vec2D::new(5.0, 1.0));
         assert!(current.get_slice() == slice(0.0, 1.0, 10.0));
-        assert_vec_eq(
-            current.get_start().get_local_point(),
-            Vec3d::new(0.0, 1.0, 0.0),
-        );
-        assert_vec_eq(
-            current.get_end().get_local_point(),
-            Vec3d::new(10.0, 1.0, 0.0),
-        );
+        assert_vec_eq(current.get_start().get_local_point(), Vec2D::new(0.0, 1.0));
+        assert_vec_eq(current.get_end().get_local_point(), Vec2D::new(10.0, 1.0));
     }
 
     #[test]
@@ -273,33 +270,33 @@ mod tests {
         let bounding = matrix.get_bounding_box();
         let cached = matrix.calculate_cached_data();
 
-        assert_vec_eq(longest.get_local_point(), Vec3d::new(12.0, 5.0, 0.0));
-        assert_vec_eq(bounding.get_top_left(), Vec3d::new(1.0, 1.0, 0.0));
-        assert_vec_eq(bounding.get_bottom_right(), Vec3d::new(12.0, 4.0, 0.0));
+        assert_vec_eq(longest.get_local_point(), Vec2D::new(12.0, 5.0));
+        assert_vec_eq(bounding.get_top_left(), Vec2D::new(1.0, 1.0));
+        assert_vec_eq(bounding.get_bottom_right(), Vec2D::new(12.0, 4.0));
         assert_vec_eq(
             cached
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_top_left(),
-            Vec3d::new(1.0, 1.0, 0.0),
+            Vec2D::new(1.0, 1.0),
         );
         assert_vec_eq(
             cached
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_bottom_right(),
-            Vec3d::new(12.0, 4.0, 0.0),
+            Vec2D::new(12.0, 4.0),
         );
         assert_vec_eq(
             cached.get_center_of_mass().get_local_point(),
-            Vec3d::new(5.333_333_333_333_333, 2.333_333_333_333_333_5, 0.0),
+            Vec2D::new(5.333_333_333_333_333, 2.333_333_333_333_333_5),
         );
         assert_float_eq(
             cached.get_bounding_circle().get_radius(),
             5.906_681_715_556_45,
         );
         assert_float_eq(cached.get_area(), 9.0);
-        assert_vec_eq(cached.get_average_color_vec(), Vec3d::new(10.0, 20.0, 30.0));
+        assert_color_eq(cached.get_average_color_vec(), Vec3d::new(10.0, 20.0, 30.0));
     }
 
     #[test]
@@ -339,110 +336,95 @@ mod tests {
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_top_left(),
-            Vec3d::new(1.0, 2.0, 0.0),
+            Vec2D::new(1.0, 2.0),
         );
         assert_float_eq(cached.get_bounding_circle().get_radius(), 3.25);
         assert_vec_eq(
             cached.get_center_of_mass().get_local_point(),
-            Vec3d::new(2.5, 4.0, 0.0),
+            Vec2D::new(2.5, 4.0),
         );
         assert_float_eq(cached.get_area(), 12.0);
-        assert_vec_eq(cached.get_average_color_vec(), Vec3d::new(11.0, 22.0, 33.0));
+        assert_color_eq(cached.get_average_color_vec(), Vec3d::new(11.0, 22.0, 33.0));
         assert!(basic.do_grayscale());
         assert_eq!(basic.gradient_threshold(), 17);
     }
 
     #[test]
     fn rectangle_and_relative_rectangle_methods_cover_current_inclusive_geometry() {
-        let math_rectangle =
-            MathRectangle::new(Vec3d::new(2.0, 3.0, 0.0), Vec3d::new(6.0, 8.0, 0.0));
-        let rectangle = Rectangle::new(Vec3d::new(1.0, 2.0, 0.0), Vec3d::new(4.0, 5.0, 0.0));
+        let math_rectangle = MathRectangle::new(Vec2D::new(2.0, 3.0), Vec2D::new(6.0, 8.0));
+        let rectangle = Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(4.0, 5.0));
         let from_math = Rectangle::new_from_math_rectangle(&math_rectangle);
-        let from_dims = Rectangle::new_from_dims(Vec3d::new(10.0, 20.0, 0.0), 3.0, 4.0);
+        let from_dims = Rectangle::new_from_dims(Vec2D::new(10.0, 20.0), 3.0, 4.0);
         let relative = RelativeRectangle::new_from_rectangles(
-            Rectangle::new(Vec3d::new(1.0, 2.0, 0.0), Vec3d::new(3.0, 5.0, 0.0)),
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(9.0, 9.0, 0.0)),
+            Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(3.0, 5.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(9.0, 9.0)),
         );
         let inverted = relative.invert();
         let multiplied = relative.multiply_with_rectangle(Rectangle::new(
-            Vec3d::new(10.0, 20.0, 0.0),
-            Vec3d::new(19.0, 29.0, 0.0),
+            Vec2D::new(10.0, 20.0),
+            Vec2D::new(19.0, 29.0),
         ));
 
-        assert_vec_eq(rectangle.get_top_left(), Vec3d::new(1.0, 2.0, 0.0));
-        assert_vec_eq(rectangle.get_bottom_right(), Vec3d::new(4.0, 5.0, 0.0));
+        assert_vec_eq(rectangle.get_top_left(), Vec2D::new(1.0, 2.0));
+        assert_vec_eq(rectangle.get_bottom_right(), Vec2D::new(4.0, 5.0));
         assert_float_eq(rectangle.get_area(), 16.0);
-        assert!(rectangle.overlaps(&Rectangle::new(
-            Vec3d::new(4.0, 5.0, 0.0),
-            Vec3d::new(8.0, 8.0, 0.0)
-        )));
-        assert!(!rectangle.overlaps(&Rectangle::new(
-            Vec3d::new(5.0, 6.0, 0.0),
-            Vec3d::new(8.0, 8.0, 0.0)
-        )));
+        assert!(rectangle.overlaps(&Rectangle::new(Vec2D::new(4.0, 5.0), Vec2D::new(8.0, 8.0))));
+        assert!(!rectangle.overlaps(&Rectangle::new(Vec2D::new(5.0, 6.0), Vec2D::new(8.0, 8.0))));
         assert_float_eq(rectangle.get_width(), 4.0);
         assert_float_eq(rectangle.get_height(), 4.0);
-        assert_vec_eq(from_math.get_top_left(), Vec3d::new(2.0, 3.0, 0.0));
-        assert_vec_eq(from_math.get_bottom_right(), Vec3d::new(6.0, 8.0, 0.0));
-        assert_vec_eq(from_dims.get_bottom_right(), Vec3d::new(13.0, 24.0, 0.0));
-        assert_vec_eq(relative.top_left(), Vec3d::new(0.1, 0.2, 0.0));
-        assert_vec_eq(relative.dims(), Vec3d::new(0.3, 0.4, 0.0));
-        assert_vec_eq(inverted.top_left(), Vec3d::new(0.6, 0.4, 0.0));
-        assert_vec_eq(
-            inverted.dims(),
-            Vec3d::new(0.300_000_000_000_000_04, 0.4, 0.0),
-        );
-        assert_vec_eq(multiplied.get_top_left(), Vec3d::new(11.0, 22.0, 0.0));
-        assert_vec_eq(multiplied.get_bottom_right(), Vec3d::new(14.0, 26.0, 0.0));
+        assert_vec_eq(from_math.get_top_left(), Vec2D::new(2.0, 3.0));
+        assert_vec_eq(from_math.get_bottom_right(), Vec2D::new(6.0, 8.0));
+        assert_vec_eq(from_dims.get_bottom_right(), Vec2D::new(13.0, 24.0));
+        assert_vec_eq(relative.top_left(), Vec2D::new(0.1, 0.2));
+        assert_vec_eq(relative.dims(), Vec2D::new(0.3, 0.4));
+        assert_vec_eq(inverted.top_left(), Vec2D::new(0.6, 0.4));
+        assert_vec_eq(inverted.dims(), Vec2D::new(0.300_000_000_000_000_04, 0.4));
+        assert_vec_eq(multiplied.get_top_left(), Vec2D::new(11.0, 22.0));
+        assert_vec_eq(multiplied.get_bottom_right(), Vec2D::new(14.0, 26.0));
     }
 
     #[test]
     fn wrapped_relative_rectangle_and_color_related_types_cover_accessors() {
         let wrapped = WrappedRelativeRectangle::new(RelativeRectangle::new(
-            Vec3d::new(0.25, 0.5, 0.0),
-            Vec3d::new(0.5, 0.25, 0.0),
+            Vec2D::new(0.25, 0.5),
+            Vec2D::new(0.5, 0.25),
         ));
         let from_rectangles = WrappedRelativeRectangle::new_from_rectangles(
-            Rectangle::new(Vec3d::new(2.0, 2.0, 0.0), Vec3d::new(4.0, 4.0, 0.0)),
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(9.0, 9.0, 0.0)),
+            Rectangle::new(Vec2D::new(2.0, 2.0), Vec2D::new(4.0, 4.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(9.0, 9.0)),
         );
-        let multiplied = wrapped.multiply_with_rectangle(Rectangle::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.0, 0.0, 0.0),
-        ));
+        let multiplied = wrapped
+            .multiply_with_rectangle(Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(0.0, 0.0)));
         let unit_rectangle = wrapped.to_rectangle();
 
         assert!(Color::Red < Color::Green);
         assert!(Color::Green < Color::Blue);
-        assert_vec_eq(multiplied.get_top_left(), Vec3d::new(0.25, 0.5, 0.0));
-        assert_vec_eq(multiplied.get_bottom_right(), Vec3d::new(0.75, 0.75, 0.0));
-        assert_vec_eq(unit_rectangle.get_top_left(), Vec3d::new(0.25, 0.5, 0.0));
-        assert!(wrapped.overlaps(&Rectangle::new(
-            Vec3d::new(0.5, 0.6, 0.0),
-            Vec3d::new(0.8, 0.9, 0.0)
-        )));
+        assert_vec_eq(multiplied.get_top_left(), Vec2D::new(0.25, 0.5));
+        assert_vec_eq(multiplied.get_bottom_right(), Vec2D::new(0.75, 0.75));
+        assert_vec_eq(unit_rectangle.get_top_left(), Vec2D::new(0.25, 0.5));
+        assert!(wrapped.overlaps(&Rectangle::new(Vec2D::new(0.5, 0.6), Vec2D::new(0.8, 0.9))));
         assert_vec_eq(
             from_rectangles.to_rectangle().get_top_left(),
-            Vec3d::new(0.2, 0.2, 0.0),
+            Vec2D::new(0.2, 0.2),
         );
     }
 
     #[test]
     fn mirror_and_rotate_onehundred_eighty_degrees_transform_points_as_expected() {
         let mirrored = mirror(
-            Vec3d::new(3.0, 4.0, 0.0),
-            Vec3d::new(1.0, 1.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
+            Vec2D::new(3.0, 4.0),
+            Vec2D::new(1.0, 1.0),
+            Vec2D::new(1.0, 0.0),
         );
         let rotated = rotate_onehundred_eighty_degrees(
-            Vec3d::new(3.0, 4.0, 0.0),
-            Vec3d::new(1.0, 1.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(3.0, 4.0),
+            Vec2D::new(1.0, 1.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         );
 
-        assert_vec_eq(mirrored, Vec3d::new(-1.0, 4.0, 0.0));
-        assert_vec_eq(rotated, Vec3d::new(-1.0, -2.0, 0.0));
+        assert_vec_eq(mirrored, Vec2D::new(-1.0, 4.0));
+        assert_vec_eq(rotated, Vec2D::new(-1.0, -2.0));
     }
 
     #[test]
@@ -482,7 +464,7 @@ mod tests {
     fn calculate_slices_builds_expected_runs_for_grayscale_and_color_modes() {
         let ascii = "#######\n#######\n#######\n#######\n#######\n#######\n#######";
         let image = WrappedRgbImage::new_from_ascii_art(ascii);
-        let rectangle = Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(7.0, 7.0, 0.0));
+        let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(7.0, 7.0));
         let grayscale = calculate_slices(&image, rectangle, BasicParams::new(true, 0));
         let color = calculate_slices(&image, rectangle, BasicParams::new(false, 0));
 
@@ -522,7 +504,7 @@ mod tests {
         );
         let _ = calculate_slices(
             &image,
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(8.0, 7.0, 0.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(8.0, 7.0)),
             BasicParams::new(true, 0),
         );
     }

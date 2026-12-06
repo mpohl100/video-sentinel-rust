@@ -9,7 +9,7 @@
 use crate::mosaics::Results;
 use crate::slices::Color;
 use crate::slices::Rectangle;
-use rs_math3d::Vec3d;
+use vs_core::math::Vec2D;
 
 use super::{Circle, RgbColor, SliceLine};
 
@@ -20,7 +20,7 @@ pub struct EnrichedMosaic {
     pub color: Color,
     pub label: Option<String>,
     pub area: f64,
-    pub center_of_mass: Vec3d,
+    pub center_of_mass: Vec2D,
     pub slice_matrix: Vec<SliceLine>,
     pub average_color: RgbColor,
     pub results: Results,

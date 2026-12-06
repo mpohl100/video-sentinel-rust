@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
+use super::Vec2D;
 
 use super::{Line2D, Point2D};
 
@@ -23,7 +23,7 @@ impl Rectangle2D {
 
 impl Rectangle2D {
     #[must_use]
-    pub fn new(top_left: Vec3d, bottom_right: Vec3d) -> Self {
+    pub fn new(top_left: Vec2D, bottom_right: Vec2D) -> Self {
         let points = vec![
             Point2D { point: top_left },
             Point2D {
@@ -75,7 +75,7 @@ impl Rectangle2D {
     }
 
     #[must_use]
-    pub fn contains_point(&self, point: Vec3d) -> bool {
+    pub fn contains_point(&self, point: Vec2D) -> bool {
         let top_left = self.get_top_left();
         let bottom_right = self.get_bottom_right();
         !(point.x < top_left.x
@@ -92,19 +92,19 @@ impl Rectangle2D {
     }
 
     #[must_use]
-    pub fn get_center(&self) -> Vec3d {
+    pub fn get_center(&self) -> Vec2D {
         let center_x = f64::midpoint(self.points[0].point.x, self.points[1].point.x);
         let center_y = f64::midpoint(self.points[0].point.y, self.points[1].point.y);
-        Vec3d::new(center_x, center_y, 0.0)
+        Vec2D::new(center_x, center_y)
     }
 
     #[must_use]
-    pub fn get_top_left(&self) -> Vec3d {
+    pub fn get_top_left(&self) -> Vec2D {
         self.points[0].point
     }
 
     #[must_use]
-    pub fn get_bottom_right(&self) -> Vec3d {
+    pub fn get_bottom_right(&self) -> Vec2D {
         self.points[1].point
     }
 
@@ -122,8 +122,8 @@ impl Rectangle2D {
     pub fn get_lines(&self) -> Vec<Line2D> {
         let top_left = self.get_top_left();
         let bottom_right = self.get_bottom_right();
-        let top_right = Vec3d::new(bottom_right.x, top_left.y, 0.0);
-        let bottom_left = Vec3d::new(top_left.x, bottom_right.y, 0.0);
+        let top_right = Vec2D::new(bottom_right.x, top_left.y);
+        let bottom_left = Vec2D::new(top_left.x, bottom_right.y);
 
         let line1 = Line2D::new(top_left, top_right);
         let line2 = Line2D::new(top_right, bottom_right);

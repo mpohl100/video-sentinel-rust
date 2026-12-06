@@ -15,7 +15,7 @@ use crate::slices::{Rectangle, WrappedRelativeRectangle};
 use crate::traces::Trace;
 #[cfg(test)]
 use num_traits::ToPrimitive;
-use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 use super::{ObjectDetectionParams, ReferenceObject};
 
@@ -192,5 +192,5 @@ pub(super) fn combine_boxes(boxes: Vec<Rectangle>) -> Rectangle {
         max_x = max_x.max(bounding_box.get_bottom_right().x);
         max_y = max_y.max(bounding_box.get_bottom_right().y);
     }
-    Rectangle::new(Vec3d::new(min_x, min_y, 0.0), Vec3d::new(max_x, max_y, 0.0))
+    Rectangle::new(Vec2D::new(min_x, min_y), Vec2D::new(max_x, max_y))
 }

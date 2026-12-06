@@ -11,9 +11,9 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use num_traits::ToPrimitive;
-use rs_math3d::Vec3d;
 use video_rs::{Decoder, Encoder, Frame};
 
+use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
 use vs_core::slices::{Color, Rectangle, WrappedRgbImage};
 use vs_service::service::{
@@ -326,10 +326,7 @@ fn parse_rectangle(input: &str) -> Result<Rectangle, Box<dyn Error>> {
         return Err(format!("invalid rectangle `{input}`; expected x2>=x1 and y2>=y1").into());
     }
 
-    Ok(Rectangle::new(
-        Vec3d::new(x1, y1, 0.0),
-        Vec3d::new(x2, y2, 0.0),
-    ))
+    Ok(Rectangle::new(Vec2D::new(x1, y1), Vec2D::new(x2, y2)))
 }
 
 fn draw_rectangle(image: &WrappedRgbImage, rectangle: &Rectangle, color: &Color) {

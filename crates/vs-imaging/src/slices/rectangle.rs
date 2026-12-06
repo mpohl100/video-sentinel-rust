@@ -7,27 +7,27 @@
 )]
 
 use crate::math::Rectangle2D as MathRectangle;
-use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 #[derive(Clone, Copy)]
 pub struct Rectangle {
-    top_left: Vec3d,
-    bottom_right: Vec3d,
+    top_left: Vec2D,
+    bottom_right: Vec2D,
 }
 
 impl Rectangle {
-    pub(super) fn top_left(&self) -> Vec3d {
+    pub(super) fn top_left(&self) -> Vec2D {
         self.top_left
     }
 
-    pub(super) fn bottom_right(&self) -> Vec3d {
+    pub(super) fn bottom_right(&self) -> Vec2D {
         self.bottom_right
     }
 }
 
 impl Rectangle {
     #[must_use]
-    pub fn new(top_left: Vec3d, bottom_right: Vec3d) -> Self {
+    pub fn new(top_left: Vec2D, bottom_right: Vec2D) -> Self {
         Self {
             top_left,
             bottom_right,
@@ -43,20 +43,20 @@ impl Rectangle {
     }
 
     #[must_use]
-    pub fn new_from_dims(top_left: Vec3d, width: f64, height: f64) -> Self {
+    pub fn new_from_dims(top_left: Vec2D, width: f64, height: f64) -> Self {
         Self {
             top_left,
-            bottom_right: Vec3d::new(top_left.x + width, top_left.y + height, 0.0),
+            bottom_right: Vec2D::new(top_left.x + width, top_left.y + height),
         }
     }
 
     #[must_use]
-    pub fn get_top_left(&self) -> Vec3d {
+    pub fn get_top_left(&self) -> Vec2D {
         self.top_left
     }
 
     #[must_use]
-    pub fn get_bottom_right(&self) -> Vec3d {
+    pub fn get_bottom_right(&self) -> Vec2D {
         self.bottom_right
     }
 

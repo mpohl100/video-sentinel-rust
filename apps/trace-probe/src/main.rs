@@ -6,13 +6,12 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
 use std::env;
 
 use num_traits::ToPrimitive;
 use vs_core::math::{
     AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D,
-    Rectangle2D as MathRectangle,
+    Rectangle2D as MathRectangle, Vec2D,
 };
 use vs_core::mosaics::{WrappedMosaic, deduce_mosaics};
 use vs_core::object_detection::ReferenceObject;
@@ -66,20 +65,20 @@ impl SceneShapeKind {
 #[derive(Clone, Copy)]
 struct SceneShapeMarker {
     kind: SceneShapeKind,
-    midpoint: Vec3d,
+    midpoint: Vec2D,
 }
 
 #[derive(Clone)]
 struct ColoredTestRectangle {
-    top_left: Vec3d,
-    bottom_right: Vec3d,
+    top_left: Vec2D,
+    bottom_right: Vec2D,
     color: &'static str,
     rotation_angle_degrees: f64,
 }
 
 #[derive(Clone)]
 struct ColoredTestCircle {
-    center: Vec3d,
+    center: Vec2D,
     radius: f64,
     color: &'static str,
 }
@@ -154,80 +153,79 @@ fn create_test_image_with_shapes(
 fn object_detection_scene_shapes() -> ShapesData {
     let mut shapes_data = ShapesData::default();
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(5.0, 5.0, 0.0),
-        bottom_right: Vec3d::new(25.0, 25.0, 0.0),
+        top_left: Vec2D::new(5.0, 5.0),
+        bottom_right: Vec2D::new(25.0, 25.0),
         color: "green",
         rotation_angle_degrees: 0.0,
     });
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(45.0, 5.0, 0.0),
-        bottom_right: Vec3d::new(65.0, 25.0, 0.0),
+        top_left: Vec2D::new(45.0, 5.0),
+        bottom_right: Vec2D::new(65.0, 25.0),
         color: "green",
         rotation_angle_degrees: 30.0,
     });
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(85.0, 5.0, 0.0),
-        bottom_right: Vec3d::new(105.0, 25.0, 0.0),
+        top_left: Vec2D::new(85.0, 5.0),
+        bottom_right: Vec2D::new(105.0, 25.0),
         color: "green",
         rotation_angle_degrees: 60.0,
     });
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(125.0, 5.0, 0.0),
-        bottom_right: Vec3d::new(155.0, 35.0, 0.0),
+        top_left: Vec2D::new(125.0, 5.0),
+        bottom_right: Vec2D::new(155.0, 35.0),
         color: "green",
         rotation_angle_degrees: 90.0,
     });
     shapes_data.circles.push(ColoredTestCircle {
-        center: Vec3d::new(20.0, 155.0, 0.0),
+        center: Vec2D::new(20.0, 155.0),
         radius: 15.0,
         color: "green",
     });
     shapes_data.circles.push(ColoredTestCircle {
-        center: Vec3d::new(60.0, 155.0, 0.0),
+        center: Vec2D::new(60.0, 155.0),
         radius: 15.0,
         color: "green",
     });
     shapes_data.circles.push(ColoredTestCircle {
-        center: Vec3d::new(100.0, 155.0, 0.0),
+        center: Vec2D::new(100.0, 155.0),
         radius: 15.0,
         color: "green",
     });
     shapes_data.circles.push(ColoredTestCircle {
-        center: Vec3d::new(140.0, 155.0, 0.0),
+        center: Vec2D::new(140.0, 155.0),
         radius: 20.0,
         color: "green",
     });
     shapes_data.circles.push(ColoredTestCircle {
-        center: Vec3d::new(200.0, 155.0, 0.0),
+        center: Vec2D::new(200.0, 155.0),
         radius: 25.0,
         color: "green",
     });
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(5.0, 385.0, 0.0),
-        bottom_right: Vec3d::new(15.0, 405.0, 0.0),
+        top_left: Vec2D::new(5.0, 385.0),
+        bottom_right: Vec2D::new(15.0, 405.0),
         color: "green",
         rotation_angle_degrees: 0.0,
     });
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(25.0, 385.0, 0.0),
-        bottom_right: Vec3d::new(35.0, 405.0, 0.0),
+        top_left: Vec2D::new(25.0, 385.0),
+        bottom_right: Vec2D::new(35.0, 405.0),
         color: "green",
         rotation_angle_degrees: 30.0,
     });
     shapes_data.rectangles.push(ColoredTestRectangle {
-        top_left: Vec3d::new(55.0, 385.0, 0.0),
-        bottom_right: Vec3d::new(75.0, 425.0, 0.0),
+        top_left: Vec2D::new(55.0, 385.0),
+        bottom_right: Vec2D::new(75.0, 425.0),
         color: "green",
         rotation_angle_degrees: 60.0,
     });
     shapes_data
 }
 
-fn rectangle_midpoint(rectangle: &ColoredTestRectangle) -> Vec3d {
-    Vec3d::new(
+fn rectangle_midpoint(rectangle: &ColoredTestRectangle) -> Vec2D {
+    Vec2D::new(
         f64::midpoint(rectangle.top_left.x, rectangle.bottom_right.x),
         f64::midpoint(rectangle.top_left.y, rectangle.bottom_right.y),
-        0.0,
     )
 }
 
@@ -257,11 +255,10 @@ fn scene_shape_markers(shapes_data: &ShapesData) -> Vec<SceneShapeMarker> {
     rectangle_markers.chain(circle_markers).collect()
 }
 
-fn distance_squared(left: Vec3d, right: Vec3d) -> f64 {
+fn distance_squared(left: Vec2D, right: Vec2D) -> f64 {
     let dx = left.x - right.x;
     let dy = left.y - right.y;
-    let dz = left.z - right.z;
-    dx * dx + dy * dy + dz * dz
+    dx * dx + dy * dy
 }
 
 fn classify_scene_mosaic(
@@ -269,7 +266,7 @@ fn classify_scene_mosaic(
     scene_markers: &[SceneShapeMarker],
 ) -> Option<SceneShapeMarker> {
     let center = mosaic.get_center_of_mass();
-    let center = Vec3d::new(center.get_x(), center.get_y(), center.get_z());
+    let center = Vec2D::new(center.get_x(), center.get_y());
     scene_markers.iter().copied().min_by(|left, right| {
         distance_squared(center, left.midpoint)
             .partial_cmp(&distance_squared(center, right.midpoint))
@@ -283,14 +280,14 @@ fn basic_params() -> BasicParams {
 
 fn global_coordinate_system() -> AnonymizedCoordinateSystem {
     AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(1.0, 0.0, 0.0),
-        Vec3d::new(0.0, 1.0, 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
     ))
 }
 
 fn coordinated_point(x: f64, y: f64) -> CoordinatedPoint2D {
-    CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+    CoordinatedPoint2D::new(global_coordinate_system(), Vec2D::new(x, y))
 }
 
 fn blank_image(width: u32, height: u32) -> WrappedRgbImage {
@@ -316,8 +313,8 @@ fn add_horizontal_slice(
 fn rectangle_slice_matrix(
     width: u32,
     height: u32,
-    top_left: Vec3d,
-    bottom_right: Vec3d,
+    top_left: Vec2D,
+    bottom_right: Vec2D,
 ) -> SliceMatrix {
     let mut slice_matrix = SliceMatrix::new(blank_image(width, height));
     let start_x = top_left.x;
@@ -330,7 +327,7 @@ fn rectangle_slice_matrix(
     slice_matrix
 }
 
-fn circle_slice_matrix(width: u32, height: u32, center: Vec3d, radius: f64) -> SliceMatrix {
+fn circle_slice_matrix(width: u32, height: u32, center: Vec2D, radius: f64) -> SliceMatrix {
     let mut slice_matrix = SliceMatrix::new(blank_image(width, height));
     let start_y = usize_from_f64((center.y - radius).floor().max(0.0));
     let end_y = usize_from_f64((center.y + radius).ceil().min(f64::from(height)));
@@ -352,7 +349,7 @@ fn circle_slice_matrix(width: u32, height: u32, center: Vec3d, radius: f64) -> S
 fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
     let width = f64::from(image.width());
     let height = f64::from(image.height());
-    Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(width, height, 0.0))
+    Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(width, height))
 }
 
 fn deduce_all_mosaics(image: &WrappedRgbImage) -> Vec<TracedRelativeMosaic> {
@@ -373,7 +370,7 @@ fn deduce_all_mosaics(image: &WrappedRgbImage) -> Vec<TracedRelativeMosaic> {
 
 fn deduce_mosaic_at_position(
     image: &WrappedRgbImage,
-    position: Vec3d,
+    position: Vec2D,
 ) -> Option<TracedRelativeMosaic> {
     deduce_all_mosaics(image)
         .into_iter()
@@ -405,7 +402,7 @@ fn reference_object_from_slice_matrices(
 
 fn single_reference_object_from_image(
     image: &WrappedRgbImage,
-    position: Vec3d,
+    position: Vec2D,
     id: &str,
 ) -> ReferenceObject {
     ReferenceObject::new(
@@ -420,8 +417,8 @@ fn trace_cpp_square_reference_object(mode: ReferenceBuildMode) -> ReferenceObjec
             let reference_image = create_test_image_with_shapes(
                 &ShapesData {
                     rectangles: vec![ColoredTestRectangle {
-                        top_left: Vec3d::new(15.0, 15.0, 0.0),
-                        bottom_right: Vec3d::new(35.0, 35.0, 0.0),
+                        top_left: Vec2D::new(15.0, 15.0),
+                        bottom_right: Vec2D::new(35.0, 35.0),
                         color: "red",
                         rotation_angle_degrees: 0.0,
                     }],
@@ -431,22 +428,18 @@ fn trace_cpp_square_reference_object(mode: ReferenceBuildMode) -> ReferenceObjec
                 50,
             );
 
-            single_reference_object_from_image(
-                &reference_image,
-                Vec3d::new(20.0, 20.0, 0.0),
-                "square",
-            )
+            single_reference_object_from_image(&reference_image, Vec2D::new(20.0, 20.0), "square")
         }
         ReferenceBuildMode::FromSliceMatrix => reference_object_from_slice_matrices(
             "square",
             vec![rectangle_slice_matrix(
                 50,
                 50,
-                Vec3d::new(15.0, 15.0, 0.0),
-                Vec3d::new(35.0, 35.0, 0.0),
+                Vec2D::new(15.0, 15.0),
+                Vec2D::new(35.0, 35.0),
             )],
             TraceParams::new(36),
-            &MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(50.0, 50.0, 0.0)),
+            &MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(50.0, 50.0)),
         ),
     }
 }
@@ -458,7 +451,7 @@ fn trace_cpp_circle_reference_object(mode: ReferenceBuildMode) -> ReferenceObjec
                 &ShapesData {
                     rectangles: Vec::new(),
                     circles: vec![ColoredTestCircle {
-                        center: Vec3d::new(25.0, 25.0, 0.0),
+                        center: Vec2D::new(25.0, 25.0),
                         radius: 25.0,
                         color: "red",
                     }],
@@ -467,22 +460,13 @@ fn trace_cpp_circle_reference_object(mode: ReferenceBuildMode) -> ReferenceObjec
                 50,
             );
 
-            single_reference_object_from_image(
-                &reference_image,
-                Vec3d::new(25.0, 25.0, 0.0),
-                "circle",
-            )
+            single_reference_object_from_image(&reference_image, Vec2D::new(25.0, 25.0), "circle")
         }
         ReferenceBuildMode::FromSliceMatrix => reference_object_from_slice_matrices(
             "circle",
-            vec![circle_slice_matrix(
-                50,
-                50,
-                Vec3d::new(25.0, 25.0, 0.0),
-                25.0,
-            )],
+            vec![circle_slice_matrix(50, 50, Vec2D::new(25.0, 25.0), 25.0)],
             TraceParams::new(36),
-            &MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(50.0, 50.0, 0.0)),
+            &MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(50.0, 50.0)),
         ),
     }
 }
@@ -493,8 +477,8 @@ fn trace_cpp_rectangle_reference_object(mode: ReferenceBuildMode) -> ReferenceOb
             let reference_image = create_test_image_with_shapes(
                 &ShapesData {
                     rectangles: vec![ColoredTestRectangle {
-                        top_left: Vec3d::new(15.0, 15.0, 0.0),
-                        bottom_right: Vec3d::new(25.0, 35.0, 0.0),
+                        top_left: Vec2D::new(15.0, 15.0),
+                        bottom_right: Vec2D::new(25.0, 35.0),
                         color: "red",
                         rotation_angle_degrees: 0.0,
                     }],
@@ -506,7 +490,7 @@ fn trace_cpp_rectangle_reference_object(mode: ReferenceBuildMode) -> ReferenceOb
 
             single_reference_object_from_image(
                 &reference_image,
-                Vec3d::new(20.0, 20.0, 0.0),
+                Vec2D::new(20.0, 20.0),
                 "rectangle",
             )
         }
@@ -515,11 +499,11 @@ fn trace_cpp_rectangle_reference_object(mode: ReferenceBuildMode) -> ReferenceOb
             vec![rectangle_slice_matrix(
                 50,
                 50,
-                Vec3d::new(15.0, 15.0, 0.0),
-                Vec3d::new(25.0, 35.0, 0.0),
+                Vec2D::new(15.0, 15.0),
+                Vec2D::new(25.0, 35.0),
             )],
             TraceParams::new(36),
-            &MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(50.0, 50.0, 0.0)),
+            &MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(50.0, 50.0)),
         ),
     }
 }
@@ -529,14 +513,14 @@ fn reference_object_methods_reference_object() -> ReferenceObject {
         &ShapesData {
             rectangles: vec![
                 ColoredTestRectangle {
-                    top_left: Vec3d::new(5.0, 5.0, 0.0),
-                    bottom_right: Vec3d::new(25.0, 25.0, 0.0),
+                    top_left: Vec2D::new(5.0, 5.0),
+                    bottom_right: Vec2D::new(25.0, 25.0),
                     color: "white",
                     rotation_angle_degrees: 0.0,
                 },
                 ColoredTestRectangle {
-                    top_left: Vec3d::new(35.0, 10.0, 0.0),
-                    bottom_right: Vec3d::new(45.0, 20.0, 0.0),
+                    top_left: Vec2D::new(35.0, 10.0),
+                    bottom_right: Vec2D::new(45.0, 20.0),
                     color: "white",
                     rotation_angle_degrees: 0.0,
                 },
@@ -546,8 +530,8 @@ fn reference_object_methods_reference_object() -> ReferenceObject {
         60,
         40,
     );
-    let large = deduce_mosaic_at_position(&image, Vec3d::new(15.0, 15.0, 0.0)).unwrap();
-    let small = deduce_mosaic_at_position(&image, Vec3d::new(40.0, 15.0, 0.0)).unwrap();
+    let large = deduce_mosaic_at_position(&image, Vec2D::new(15.0, 15.0)).unwrap();
+    let small = deduce_mosaic_at_position(&image, Vec2D::new(40.0, 15.0)).unwrap();
     ReferenceObject::new("ref-id".to_string(), vec![small, large])
 }
 
@@ -558,14 +542,14 @@ fn pair_reference_object(mode: ReferenceBuildMode) -> ReferenceObject {
                 &ShapesData {
                     rectangles: vec![
                         ColoredTestRectangle {
-                            top_left: Vec3d::new(10.0, 10.0, 0.0),
-                            bottom_right: Vec3d::new(30.0, 30.0, 0.0),
+                            top_left: Vec2D::new(10.0, 10.0),
+                            bottom_right: Vec2D::new(30.0, 30.0),
                             color: "green",
                             rotation_angle_degrees: 0.0,
                         },
                         ColoredTestRectangle {
-                            top_left: Vec3d::new(50.0, 10.0, 0.0),
-                            bottom_right: Vec3d::new(70.0, 30.0, 0.0),
+                            top_left: Vec2D::new(50.0, 10.0),
+                            bottom_right: Vec2D::new(70.0, 30.0),
                             color: "green",
                             rotation_angle_degrees: 0.0,
                         },
@@ -579,31 +563,19 @@ fn pair_reference_object(mode: ReferenceBuildMode) -> ReferenceObject {
             ReferenceObject::new(
                 "pair".to_string(),
                 vec![
-                    deduce_mosaic_at_position(&reference_image, Vec3d::new(20.0, 20.0, 0.0))
-                        .unwrap(),
-                    deduce_mosaic_at_position(&reference_image, Vec3d::new(60.0, 20.0, 0.0))
-                        .unwrap(),
+                    deduce_mosaic_at_position(&reference_image, Vec2D::new(20.0, 20.0)).unwrap(),
+                    deduce_mosaic_at_position(&reference_image, Vec2D::new(60.0, 20.0)).unwrap(),
                 ],
             )
         }
         ReferenceBuildMode::FromSliceMatrix => reference_object_from_slice_matrices(
             "pair",
             vec![
-                rectangle_slice_matrix(
-                    1000,
-                    1000,
-                    Vec3d::new(10.0, 10.0, 0.0),
-                    Vec3d::new(30.0, 30.0, 0.0),
-                ),
-                rectangle_slice_matrix(
-                    1000,
-                    1000,
-                    Vec3d::new(50.0, 10.0, 0.0),
-                    Vec3d::new(70.0, 30.0, 0.0),
-                ),
+                rectangle_slice_matrix(1000, 1000, Vec2D::new(10.0, 10.0), Vec2D::new(30.0, 30.0)),
+                rectangle_slice_matrix(1000, 1000, Vec2D::new(50.0, 10.0), Vec2D::new(70.0, 30.0)),
             ],
             TraceParams::new(36),
-            &MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(1000.0, 1000.0, 0.0)),
+            &MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(1000.0, 1000.0)),
         ),
     }
 }
@@ -631,7 +603,7 @@ fn print_reference_object_trace(
         let bounding_box = mosaic.get_bounding_box().to_global_rectangle();
         let center = mosaic.get_center_of_mass();
         println!(
-            "mosaic[{index}] area={:.8} bbox=(({:.8}, {:.8}), ({:.8}, {:.8})) center=({:.8}, {:.8}, {:.8})",
+            "mosaic[{index}] area={:.8} bbox=(({:.8}, {:.8}), ({:.8}, {:.8})) center=({:.8}, {:.8})",
             mosaic.get_area(),
             bounding_box.get_top_left().x,
             bounding_box.get_top_left().y,
@@ -639,7 +611,6 @@ fn print_reference_object_trace(
             bounding_box.get_bottom_right().y,
             center.get_x(),
             center.get_y(),
-            center.get_z(),
         );
     }
 
@@ -726,11 +697,10 @@ fn print_reference_object_image_similarities(build_mode: ReferenceBuildMode) {
                 classify_scene_mosaic(&mosaic.get_relative_mosaic().get_mosaic(), &scene_markers)
                     .unwrap();
             println!(
-                "  scene_mosaic[{mosaic_index}] similarity={similarity:.8} shape={} midpoint=({:.8}, {:.8}, {:.8}) area={:.8} bbox=(({:.8}, {:.8}), ({:.8}, {:.8}))",
+                "  scene_mosaic[{mosaic_index}] similarity={similarity:.8} shape={} midpoint=({:.8}, {:.8}) area={:.8} bbox=(({:.8}, {:.8}), ({:.8}, {:.8}))",
                 scene_shape.kind.as_str(),
                 center.get_x(),
                 center.get_y(),
-                center.get_z(),
                 mosaic.get_relative_mosaic().get_mosaic().get_area(),
                 bounding_box.get_top_left().x,
                 bounding_box.get_top_left().y,

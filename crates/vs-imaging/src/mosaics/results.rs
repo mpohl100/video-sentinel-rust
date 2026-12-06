@@ -28,6 +28,7 @@ mod tests {
         slices::SliceMatrix,
     };
     use rs_math3d::Vec3d;
+    use vs_math2d::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;
 
@@ -38,7 +39,12 @@ mod tests {
         );
     }
 
-    fn assert_vec_eq(actual: Vec3d, expected: Vec3d) {
+    fn assert_vec_eq(actual: Vec2D, expected: Vec2D) {
+        assert_float_eq(actual.x, expected.x);
+        assert_float_eq(actual.y, expected.y);
+    }
+
+    fn assert_color_eq(actual: Vec3d, expected: Vec3d) {
         assert_float_eq(actual.x, expected.x);
         assert_float_eq(actual.y, expected.y);
         assert_float_eq(actual.z, expected.z);
@@ -46,14 +52,14 @@ mod tests {
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ))
     }
 
     fn point(x: f64, y: f64) -> CoordinatedPoint2D {
-        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec2D::new(x, y))
     }
 
     fn slice(x1: f64, y: f64, x2: f64) -> Slice {
@@ -78,8 +84,7 @@ mod tests {
         let coordinate_system = global_coordinate_system();
         let bounding_box = CoordinatedRectangle2D::new(point(0.1, 0.2), point(0.3, 0.4));
         let bounding_circle = CoordinatedCircle2D::new(point(0.2, 0.3), 0.15);
-        let center_of_mass =
-            CoordinatedPoint2D::new(coordinate_system, Vec3d::new(0.25, 0.35, 0.0));
+        let center_of_mass = CoordinatedPoint2D::new(coordinate_system, Vec2D::new(0.25, 0.35));
         let cached = CachedRelativeData::new(
             bounding_box.clone(),
             bounding_circle.clone(),
@@ -99,10 +104,10 @@ mod tests {
         assert_float_eq(cached.get_bounding_circle().get_radius(), 0.15);
         assert_vec_eq(
             cached.get_center_of_mass().get_local_point(),
-            Vec3d::new(0.25, 0.35, 0.0),
+            Vec2D::new(0.25, 0.35),
         );
         assert_float_eq(cached.get_area(), 0.45);
-        assert_vec_eq(cached.get_average_color_vec(), Vec3d::new(10.0, 20.0, 30.0));
+        assert_color_eq(cached.get_average_color_vec(), Vec3d::new(10.0, 20.0, 30.0));
     }
 
     #[test]
@@ -114,14 +119,14 @@ mod tests {
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_top_left(),
-            Vec3d::new(1.0, 1.0, 0.0),
+            Vec2D::new(1.0, 1.0),
         );
         assert_vec_eq(
             mosaic
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_bottom_right(),
-            Vec3d::new(3.0, 3.0, 0.0),
+            Vec2D::new(3.0, 3.0),
         );
         assert_float_eq(mosaic.get_bounding_circle().get_radius(), 1.0);
         assert_vec_eq(
@@ -129,7 +134,7 @@ mod tests {
                 .get_center_of_mass()
                 .convert_to(global_coordinate_system())
                 .get_local_point(),
-            Vec3d::new(2.0, 2.0, 0.0),
+            Vec2D::new(2.0, 2.0),
         );
         assert_float_eq(mosaic.get_area(), 9.0);
         assert!(mosaic.contains_point(&point(2.0, 2.0)));
@@ -139,16 +144,15 @@ mod tests {
                 .deduce_longest_distance_point(&point(2.0, 2.0))
                 .unwrap()
                 .get_local_point(),
-            Vec3d::new(1.0, 4.0, 0.0),
+            Vec2D::new(1.0, 4.0),
         );
-        assert_vec_eq(mosaic.get_average_color(), Vec3d::new(12.0, 34.0, 56.0));
+        assert_color_eq(mosaic.get_average_color(), Vec3d::new(12.0, 34.0, 56.0));
     }
 
     #[test]
     fn relative_mosaic_methods_map_values_into_relative_space() {
         let wrapped_mosaic = WrappedMosaic::new(sample_slice_matrix([90, 80, 70]));
-        let absolute_rectangle =
-            Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0));
+        let absolute_rectangle = Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 20.0));
         let mut relative_mosaic =
             RelativeMosaic::new(wrapped_mosaic.clone(), absolute_rectangle.clone());
 
@@ -162,25 +166,25 @@ mod tests {
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_top_left(),
-            Vec3d::new(0.090_909_090_909_090_91, 0.047_619_047_619_047_616, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.047_619_047_619_047_616),
         );
         assert_vec_eq(
             relative_mosaic
                 .get_bounding_box()
                 .to_global_rectangle()
                 .get_bottom_right(),
-            Vec3d::new(0.363_636_363_636_363_65, 0.190_476_190_476_190_47, 0.0),
+            Vec2D::new(0.363_636_363_636_363_65, 0.190_476_190_476_190_47),
         );
         assert_vec_eq(
             relative_mosaic
                 .get_center_of_mass()
                 .convert_to(global_coordinate_system())
                 .get_local_point(),
-            Vec3d::new(0.2, 0.1, 0.0),
+            Vec2D::new(0.2, 0.1),
         );
         assert_float_eq(relative_mosaic.get_bounding_circle().get_radius(), 0.1);
         assert_float_eq(relative_mosaic.get_area(), 0.045);
-        assert_vec_eq(
+        assert_color_eq(
             relative_mosaic.get_average_color(),
             Vec3d::new(90.0, 80.0, 70.0),
         );
@@ -191,18 +195,18 @@ mod tests {
         let wrapped_mosaic = WrappedMosaic::new(sample_slice_matrix([1, 2, 3]));
         let wrapped_relative = WrappedRelativeMosaic::new(
             wrapped_mosaic.clone(),
-            Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0)),
+            Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 20.0)),
         );
 
         assert_float_eq(wrapped_mosaic.get_area(), 9.0);
         assert!(wrapped_mosaic.contains_point(&point(2.0, 2.0)));
         assert_eq!(wrapped_mosaic.get_slice_matrix().get_slice_lines().len(), 3);
-        assert_vec_eq(
+        assert_color_eq(
             wrapped_mosaic.get_average_color(),
             Vec3d::new(1.0, 2.0, 3.0),
         );
         assert_float_eq(wrapped_relative.get_area(), 0.045);
-        assert_vec_eq(
+        assert_color_eq(
             wrapped_relative.get_average_color(),
             Vec3d::new(1.0, 2.0, 3.0),
         );
@@ -217,7 +221,7 @@ mod tests {
         let first_matrix = sample_slice_matrix([5, 6, 7]);
         let second_matrix = sample_slice_matrix([8, 9, 10]);
         let math_rectangle =
-            crate::math::Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0));
+            crate::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 20.0));
         let mosaics = deduce_mosaics(
             vec![first_matrix.clone(), second_matrix.clone()],
             &math_rectangle,

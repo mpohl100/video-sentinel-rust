@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
+use super::Vec2D;
 
 use super::{AnonymizedCoordinateSystem, CoordinatedPoint2D, CoordinatedRegionedAngle2D};
 
@@ -33,7 +33,7 @@ impl PolarCoordinates2D {
         let angle_radians = self.angle.get_regioned_angle().radians();
         let x = self.radius * angle_radians.cos();
         let y = self.radius * angle_radians.sin();
-        CoordinatedPoint2D::new(self.angle.get_coordinate_system(), Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(self.angle.get_coordinate_system(), Vec2D::new(x, y))
     }
 
     #[must_use]

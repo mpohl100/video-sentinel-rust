@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
+use super::Vec2D;
 
 use super::{
     AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedLine2D, CoordinatedPoint2D,
@@ -41,9 +41,9 @@ impl CoordinatedRectangle2D {
     ) -> Self {
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         let points = rectangle
             .points()
@@ -117,9 +117,9 @@ impl CoordinatedRectangle2D {
         let global_line = line.to_global_line();
         let global_coordinate_system =
             AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         global_rectangle
             .get_intersection_line(global_line)
@@ -151,10 +151,9 @@ impl CoordinatedRectangle2D {
         if self.cached_top_right.is_none() {
             let top_right = CoordinatedPoint2D::new(
                 self.points[0].coordinate_system().clone(),
-                Vec3d::new(
+                Vec2D::new(
                     self.points[1].local_coordinates().x,
                     self.points[0].local_coordinates().y,
-                    0.0,
                 ),
             );
             self.cached_top_right = Some(top_right);
@@ -170,10 +169,9 @@ impl CoordinatedRectangle2D {
         if self.cached_bottom_left.is_none() {
             let bottom_left = CoordinatedPoint2D::new(
                 self.points[0].coordinate_system().clone(),
-                Vec3d::new(
+                Vec2D::new(
                     self.points[0].local_coordinates().x,
                     self.points[1].local_coordinates().y,
-                    0.0,
                 ),
             );
             self.cached_bottom_left = Some(bottom_left);

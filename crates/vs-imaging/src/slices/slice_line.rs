@@ -7,7 +7,7 @@
 )]
 
 use crate::math::CoordinatedPoint2D;
-use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 use super::{AnnotatedSlice, Slice};
 
@@ -72,7 +72,7 @@ impl SliceLine {
                         previous.slice().get_start(),
                         &CoordinatedPoint2D::new(
                             previous.slice().get_end().get_coordinate_system().clone(),
-                            Vec3d::new(new_end, previous.slice().get_end().get_y(), 0.0),
+                            Vec2D::new(new_end, previous.slice().get_end().get_y()),
                         ),
                     ),
                     previous.line_number(),
@@ -86,11 +86,8 @@ impl SliceLine {
 
     pub(super) fn expand_by(&mut self, pixels: f64) {
         for slice in &mut self.slices {
-            let new_start = slice
-                .slice()
-                .get_start()
-                .plus(Vec3d::new(-pixels, 0.0, 0.0));
-            let new_end = slice.slice().get_end().plus(Vec3d::new(pixels, 0.0, 0.0));
+            let new_start = slice.slice().get_start().plus(Vec2D::new(-pixels, 0.0));
+            let new_end = slice.slice().get_end().plus(Vec2D::new(pixels, 0.0));
             *slice = AnnotatedSlice::new(Slice::new(&new_start, &new_end), slice.line_number());
         }
     }

@@ -15,6 +15,7 @@ use crate::{
     slices::{Rectangle as SliceRectangle, RelativeRectangle},
 };
 use rs_math3d::Vec3d;
+use vs_math2d::math::Vec2D;
 
 use super::{CachedRelativeData, WrappedMosaic};
 
@@ -85,9 +86,9 @@ impl RelativeMosaic {
         }
         let relative_coordinate_system =
             AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-                Vec3d::new(0.0, 0.0, 0.0),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
             ));
         let top_left = self.absolute_rectangle.get_top_left();
         let bottom_right = self.absolute_rectangle.get_bottom_right();
@@ -114,7 +115,7 @@ impl RelativeMosaic {
         let horizontal_relative_radius = Self::map_to_relative_point(
             &CoordinatedPoint2D::new(
                 relative_coordinate_system.clone(),
-                circle_center_global + Vec3d::new(radius, 0.0, 0.0),
+                circle_center_global + Vec2D::new(radius, 0.0),
             ),
             &relative_coordinate_system,
             top_left,
@@ -125,7 +126,7 @@ impl RelativeMosaic {
         let vertical_relative_radius = Self::map_to_relative_point(
             &CoordinatedPoint2D::new(
                 relative_coordinate_system.clone(),
-                circle_center_global + Vec3d::new(0.0, radius, 0.0),
+                circle_center_global + Vec2D::new(0.0, radius),
             ),
             &relative_coordinate_system,
             top_left,
@@ -157,17 +158,16 @@ impl RelativeMosaic {
     fn map_to_relative_point(
         point: &CoordinatedPoint2D,
         relative_coordinate_system: &AnonymizedCoordinateSystem,
-        top_left: Vec3d,
+        top_left: Vec2D,
         width: f64,
         height: f64,
     ) -> CoordinatedPoint2D {
         let converted_point = point.convert_to(relative_coordinate_system.clone());
         CoordinatedPoint2D::new(
             relative_coordinate_system.clone(),
-            Vec3d::new(
+            Vec2D::new(
                 (converted_point.get_x() - top_left.x) / width,
                 (converted_point.get_y() - top_left.y) / height,
-                0.0,
             ),
         )
     }
@@ -180,8 +180,7 @@ impl RelativeMosaic {
             &self.mosaic.get_bounding_box().to_global_rectangle(),
         );
         let absolute_rectangle = SliceRectangle::new_from_math_rectangle(&self.absolute_rectangle);
-        let unit_scale_reference =
-            SliceRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.0, 0.0, 0.0));
+        let unit_scale_reference = SliceRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(0.0, 0.0));
         let relative_rectangle =
             RelativeRectangle::new_from_rectangles(bounding_box, absolute_rectangle);
         let relative_bounding_box =

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-rs-math3d.workspace = true
+nalgebra = "0.33"
 
 [lints]
 workspace = true

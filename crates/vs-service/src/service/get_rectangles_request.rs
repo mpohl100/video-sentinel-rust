@@ -798,11 +798,11 @@ mod tests {
             .collect();
         format!(
             "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{color}|{results}",
-            (top_left.x, top_left.y, top_left.z),
-            (bottom_right.x, bottom_right.y, bottom_right.z),
-            (circle_center.x, circle_center.y, circle_center.z),
+            (top_left.x, top_left.y),
+            (bottom_right.x, bottom_right.y),
+            (circle_center.x, circle_center.y),
             mosaic.bounding_circle.radius,
-            (center.x, center.y, center.z),
+            (center.x, center.y),
             mosaic.area,
             (
                 mosaic.average_color.red,

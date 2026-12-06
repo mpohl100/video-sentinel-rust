@@ -17,8 +17,8 @@ use crate::slices::Rectangle;
 use crate::slices::WrappedRgbImage;
 use crate::traced_mosaics::TracedRelativeMosaic;
 use crate::traces::TraceParams;
-use rs_math3d::Vec3d;
 use std::collections::BTreeMap;
+use vs_core::math::Vec2D;
 
 use super::{
     AddColorFilterResult, AddObjectToBeDetectedResult, BasicParamsInput, BucketDeltaUpdateResult,
@@ -492,8 +492,8 @@ impl Service {
                 Session::Object(_object_session) => {
                     let image = WrappedRgbImage::new_from_ascii_art(ascii_art);
                     let surrounding_rectangle = Rectangle::new(
-                        Vec3d::new(0.0, 0.0, 0.0),
-                        Vec3d::new(f64::from(image.width()), f64::from(image.height()), 0.0),
+                        Vec2D::new(0.0, 0.0),
+                        Vec2D::new(f64::from(image.width()), f64::from(image.height())),
                     );
                     self.add_object_to_be_detected_as_image(
                         session_id,

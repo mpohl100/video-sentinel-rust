@@ -26,7 +26,7 @@ mod tests {
     use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
     use crate::traced_mosaics::TracedRelativeMosaic;
     use crate::traces::TraceParams;
-    use rs_math3d::Vec3d;
+    use vs_math2d::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;
 
@@ -39,14 +39,14 @@ mod tests {
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ))
     }
 
     fn point(x: f64, y: f64) -> CoordinatedPoint2D {
-        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec2D::new(x, y))
     }
 
     fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {
@@ -71,7 +71,7 @@ mod tests {
     }
 
     fn sample_surrounding_rectangle() -> Rectangle {
-        Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(20.0, 20.0, 0.0))
+        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(20.0, 20.0))
     }
 
     #[test]
@@ -217,12 +217,12 @@ mod tests {
     #[test]
     fn deduce_color_currently_returns_green_for_disjoint_and_blue_for_overlap_cases() {
         let overlapping = deduce_color(
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(4.0, 4.0, 0.0)),
-            Rectangle::new(Vec3d::new(2.0, 2.0, 0.0), Vec3d::new(6.0, 6.0, 0.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(4.0, 4.0)),
+            Rectangle::new(Vec2D::new(2.0, 2.0), Vec2D::new(6.0, 6.0)),
         );
         let disjoint = deduce_color(
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(4.0, 4.0, 0.0)),
-            Rectangle::new(Vec3d::new(10.0, 10.0, 0.0), Vec3d::new(12.0, 12.0, 0.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(4.0, 4.0)),
+            Rectangle::new(Vec2D::new(10.0, 10.0), Vec2D::new(12.0, 12.0)),
         );
 
         assert!(overlapping == Color::Blue);
@@ -238,7 +238,7 @@ mod tests {
         let traced_relative_mosaic = TracedRelativeMosaic::new(
             WrappedRelativeMosaic::new(
                 mosaic.get_mosaic(),
-                MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(4.0, 4.0, 0.0)),
+                MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(4.0, 4.0)),
             ),
             trace_params,
         );

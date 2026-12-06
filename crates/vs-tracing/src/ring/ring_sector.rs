@@ -1,6 +1,4 @@
 use crate::traces::{f64_from_usize, usize_from_f64};
-use rs_math3d::FloatVector;
-use rs_math3d::Vec3d;
 use vs_math2d::math::AnonymizedCoordinateSystem;
 use vs_math2d::math::CoordinatedCircle2D;
 use vs_math2d::math::CoordinatedLine2D;
@@ -10,6 +8,7 @@ use vs_math2d::math::CoordinatedRegionedAngle2D;
 use vs_math2d::math::CoordinatedTriangle2D;
 use vs_math2d::math::PolarCoordinates2D;
 use vs_math2d::math::RegionedAngle2D;
+use vs_math2d::math::Vec2D;
 
 #[derive(Clone)]
 pub struct RingSector {
@@ -77,10 +76,7 @@ impl RingSector {
     pub fn get_max_distance_to_point(&self, point: &CoordinatedPoint2D) -> f64 {
         let (coordinated_start_angle, coordinated_end_angle) = self.ordered_arc_angles();
         let top_circle = CoordinatedCircle2D::new(
-            CoordinatedPoint2D::new(
-                self.top_left.get_coordinate_system(),
-                Vec3d::new(0.0, 0.0, 0.0),
-            ),
+            CoordinatedPoint2D::new(self.top_left.get_coordinate_system(), Vec2D::new(0.0, 0.0)),
             self.top_left.get_radius(),
         );
         let top_partial_circle = CoordinatedPartialCircle2D::new(
@@ -91,7 +87,7 @@ impl RingSector {
         let bottom_circle = CoordinatedCircle2D::new(
             CoordinatedPoint2D::new(
                 self.bottom_right.get_coordinate_system(),
-                Vec3d::new(0.0, 0.0, 0.0),
+                Vec2D::new(0.0, 0.0),
             ),
             self.bottom_right.get_radius(),
         );
@@ -128,15 +124,12 @@ impl RingSector {
         let (coordinated_start_angle, coordinated_end_angle) = self.ordered_arc_angles();
         // calculate the intersection of the top partial circle with the x-axis as an Option<f64>
         let top_circle = CoordinatedCircle2D::new(
-            CoordinatedPoint2D::new(
-                self.top_left.get_coordinate_system(),
-                Vec3d::new(0.0, 0.0, 0.0),
-            ),
+            CoordinatedPoint2D::new(self.top_left.get_coordinate_system(), Vec2D::new(0.0, 0.0)),
             self.top_left.get_radius(),
         );
         let x_axis_line = CoordinatedLine2D::new(
-            CoordinatedPoint2D::new(coordinate_system.duplicate(), Vec3d::new(0.0, 0.0, 0.0)),
-            CoordinatedPoint2D::new(coordinate_system.duplicate(), Vec3d::new(radius, 0.0, 0.0)),
+            CoordinatedPoint2D::new(coordinate_system.duplicate(), Vec2D::new(0.0, 0.0)),
+            CoordinatedPoint2D::new(coordinate_system.duplicate(), Vec2D::new(radius, 0.0)),
         );
         let top_partial_circle = CoordinatedPartialCircle2D::new(
             top_circle.clone(),
@@ -149,7 +142,7 @@ impl RingSector {
         let bottom_circle = CoordinatedCircle2D::new(
             CoordinatedPoint2D::new(
                 self.bottom_right.get_coordinate_system(),
-                Vec3d::new(0.0, 0.0, 0.0),
+                Vec2D::new(0.0, 0.0),
             ),
             self.bottom_right.get_radius(),
         );
@@ -191,7 +184,7 @@ impl RingSector {
                     for j in i + 1..all_intersection_points.len() {
                         let distance = (all_intersection_points[i].get_local_point()
                             - all_intersection_points[j].get_local_point())
-                        .length();
+                        .norm();
                         if distance > max_distance {
                             max_distance = distance;
                             line = Some(CoordinatedLine2D::new(

@@ -33,6 +33,7 @@ mod tests {
     use crate::traces::funcs::combine_close_slices;
     use crate::traces::funcs::compare_lines;
     use crate::traces::funcs::get_overlaps;
+    use vs_math2d::math::Vec2D;
 
     use crate::math::CoordinatedPoint2D;
     use crate::math::CoordinatedRegionedAngle2D;
@@ -42,8 +43,6 @@ mod tests {
     use crate::mosaics::WrappedMosaic;
     use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
     use crate::traces::*;
-
-    use rs_math3d::Vec3d;
 
     const EPSILON: f64 = 1e-8;
     const TRACE_PROBE_EPSILON: f64 = 1e-4;
@@ -64,14 +63,14 @@ mod tests {
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ))
     }
 
     fn point(x: f64, y: f64) -> CoordinatedPoint2D {
-        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec2D::new(x, y))
     }
 
     fn regioned_angle(degrees: f64) -> CoordinatedRegionedAngle2D {
@@ -144,8 +143,8 @@ mod tests {
     fn rectangle_slice_matrix(
         width: u32,
         height: u32,
-        top_left: Vec3d,
-        bottom_right: Vec3d,
+        top_left: Vec2D,
+        bottom_right: Vec2D,
     ) -> SliceMatrix {
         let mut slice_matrix = SliceMatrix::new(blank_image(width, height));
         let start_x = top_left.x;
@@ -158,7 +157,7 @@ mod tests {
         slice_matrix
     }
 
-    fn circle_slice_matrix(width: u32, height: u32, center: Vec3d, radius: f64) -> SliceMatrix {
+    fn circle_slice_matrix(width: u32, height: u32, center: Vec2D, radius: f64) -> SliceMatrix {
         let mut slice_matrix = SliceMatrix::new(blank_image(width, height));
         let start_y = usize_from_f64((center.y - radius).floor().max(0.0));
         let end_y = usize_from_f64((center.y + radius).ceil().min(f64::from(height)));
@@ -393,7 +392,6 @@ mod tests {
 
         assert_float_eq(center.get_x(), 3.75);
         assert_float_eq(center.get_y(), 1.5);
-        assert_float_eq(center.get_z(), 0.0);
     }
 
     #[test]
@@ -423,8 +421,8 @@ mod tests {
         let mosaic = square_mosaic();
         let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             mosaic.get_center_of_mass().get_local_point(),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
 
         let slices = deduce_slices_from_mosaic(
@@ -449,8 +447,8 @@ mod tests {
             vec![rectangle_slice_matrix(
                 50,
                 50,
-                Vec3d::new(15.0, 15.0, 0.0),
-                Vec3d::new(35.0, 35.0, 0.0),
+                Vec2D::new(15.0, 15.0),
+                Vec2D::new(35.0, 35.0),
             )],
             TraceParams::new(36),
         );
@@ -500,12 +498,7 @@ mod tests {
     #[test]
     fn trace_from_slice_matrix_circle_matches_probe_slice_counts_and_radii() {
         let mut trace = trace_from_slice_matrices(
-            vec![circle_slice_matrix(
-                50,
-                50,
-                Vec3d::new(25.0, 25.0, 0.0),
-                25.0,
-            )],
+            vec![circle_slice_matrix(50, 50, Vec2D::new(25.0, 25.0), 25.0)],
             TraceParams::new(36),
         );
 
@@ -557,8 +550,8 @@ mod tests {
             vec![rectangle_slice_matrix(
                 50,
                 50,
-                Vec3d::new(15.0, 15.0, 0.0),
-                Vec3d::new(25.0, 35.0, 0.0),
+                Vec2D::new(15.0, 15.0),
+                Vec2D::new(25.0, 35.0),
             )],
             TraceParams::new(36),
         );
@@ -609,18 +602,8 @@ mod tests {
     fn trace_from_slice_matrix_pair_matches_probe_slice_counts_and_radii() {
         let mut trace = trace_from_slice_matrices(
             vec![
-                rectangle_slice_matrix(
-                    80,
-                    50,
-                    Vec3d::new(10.0, 10.0, 0.0),
-                    Vec3d::new(30.0, 30.0, 0.0),
-                ),
-                rectangle_slice_matrix(
-                    80,
-                    50,
-                    Vec3d::new(50.0, 10.0, 0.0),
-                    Vec3d::new(70.0, 30.0, 0.0),
-                ),
+                rectangle_slice_matrix(80, 50, Vec2D::new(10.0, 10.0), Vec2D::new(30.0, 30.0)),
+                rectangle_slice_matrix(80, 50, Vec2D::new(50.0, 10.0), Vec2D::new(70.0, 30.0)),
             ],
             TraceParams::new(24),
         );

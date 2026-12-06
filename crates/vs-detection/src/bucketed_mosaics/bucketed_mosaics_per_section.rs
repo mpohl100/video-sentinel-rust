@@ -120,8 +120,7 @@ mod tests {
     use crate::slices::{Rectangle, WrappedRelativeRectangle};
     use crate::traced_mosaics::TracedRelativeMosaic;
     use crate::traces::TraceParams;
-
-    use rs_math3d::Vec3d;
+    use vs_math2d::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;
 
@@ -132,17 +131,13 @@ mod tests {
         );
     }
 
-    fn global_region(top_left: Vec3d, bottom_right: Vec3d) -> WrappedRelativeRectangle {
+    fn global_region(top_left: Vec2D, bottom_right: Vec2D) -> WrappedRelativeRectangle {
         WrappedRelativeRectangle::new_from_rectangles(
             Rectangle::new(
-                Vec3d::new(top_left.x * 100.0, top_left.y * 100.0, 0.0),
-                Vec3d::new(
-                    bottom_right.x * 100.0 - 1.0,
-                    bottom_right.y * 100.0 - 1.0,
-                    0.0,
-                ),
+                Vec2D::new(top_left.x * 100.0, top_left.y * 100.0),
+                Vec2D::new(bottom_right.x * 100.0 - 1.0, bottom_right.y * 100.0 - 1.0),
             ),
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(99.0, 99.0, 0.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(99.0, 99.0)),
         )
     }
 
@@ -152,20 +147,17 @@ mod tests {
 
     fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         AnnotatedSlice::new(
             Slice::new(
                 &crate::math::CoordinatedPoint2D::new(
                     global_coordinate_system.clone(),
-                    Vec3d::new(x1, y, 0.0),
+                    Vec2D::new(x1, y),
                 ),
-                &crate::math::CoordinatedPoint2D::new(
-                    global_coordinate_system,
-                    Vec3d::new(x2, y, 0.0),
-                ),
+                &crate::math::CoordinatedPoint2D::new(global_coordinate_system, Vec2D::new(x2, y)),
             ),
             line_number,
         )
@@ -188,20 +180,20 @@ mod tests {
     fn relative_mosaic(lines: &[(usize, &[(f64, f64)])]) -> TracedRelativeMosaic {
         let relative_mosaic = WrappedRelativeMosaic::new(
             mosaic_from_lines(lines),
-            MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 10.0, 0.0)),
+            MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 10.0)),
         );
         TracedRelativeMosaic::new(relative_mosaic, TraceParams::new(12))
     }
 
-    fn bounding_box_signature(mosaic: &WrappedRelativeMosaic) -> (Vec3d, Vec3d) {
+    fn bounding_box_signature(mosaic: &WrappedRelativeMosaic) -> (Vec2D, Vec2D) {
         let rectangle = mosaic.get_bounding_box().to_global_rectangle();
         (rectangle.get_top_left(), rectangle.get_bottom_right())
     }
 
     fn assert_signature(
         traced_mosaic: &TracedRelativeMosaic,
-        expected_top_left: Vec3d,
-        expected_bottom_right: Vec3d,
+        expected_top_left: Vec2D,
+        expected_bottom_right: Vec2D,
     ) {
         let (top_left, bottom_right) = bounding_box_signature(&traced_mosaic.get_relative_mosaic());
         assert_float_eq(top_left.x, expected_top_left.x);
@@ -212,7 +204,7 @@ mod tests {
 
     #[test]
     fn bucketed_mosaics_per_section_new_initializes_empty_bucket() {
-        let region = global_region(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+        let region = global_region(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0));
         let section = BucketedMosaicsPerSection::new(region.clone(), 0.5);
 
         assert!(section.bucket.is_empty());
@@ -222,7 +214,7 @@ mod tests {
 
     #[test]
     fn bucket_key_returns_zero_for_zero_radius_and_expected_ratio_for_nonzero_radius() {
-        let region = global_region(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+        let region = global_region(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0));
         let section = BucketedMosaicsPerSection::new(region, 0.5);
         let single_point = relative_mosaic(&[(0, &[(0.0, 0.0)])]);
         let vertical_pair = relative_mosaic(&[(0, &[(0.0, 0.0)]), (1, &[(0.0, 0.0)])]);
@@ -236,12 +228,12 @@ mod tests {
 
     #[test]
     fn add_mosaic_only_stores_overlapping_mosaics_in_matching_bucket() {
-        let region = global_region(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.2, 0.2, 0.0));
+        let region = global_region(Vec2D::new(0.0, 0.0), Vec2D::new(0.2, 0.2));
         let mut section = BucketedMosaicsPerSection::new(region, 0.5);
         let inside = relative_mosaic(&[(0, &[(0.0, 0.0)]), (1, &[(0.0, 0.0)])]);
         let outside = WrappedRelativeMosaic::new(
             mosaic_from_lines(&[(9, &[(9.0, 9.0)]), (10, &[(9.0, 9.0)])]),
-            MathRectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 10.0, 0.0)),
+            MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 10.0)),
         );
         let traced_outside = TracedRelativeMosaic::new(outside, TraceParams::new(12));
 
@@ -252,14 +244,14 @@ mod tests {
         assert_eq!(section.bucket.get(&5).unwrap().len(), 1);
         assert_signature(
             &section.bucket.get(&5).unwrap()[0],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
         );
     }
 
     #[test]
     fn get_potentially_similar_mosaics_returns_neighboring_buckets_only() {
-        let region = global_region(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(1.0, 1.0, 0.0));
+        let region = global_region(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0));
         let mut section = BucketedMosaicsPerSection::new(region, 0.5);
         let bucket_zero = relative_mosaic(&[(0, &[(0.0, 0.0)])]);
         let bucket_one =
@@ -276,19 +268,19 @@ mod tests {
         assert_eq!(similar_to_bucket_one.len(), 2);
         assert_signature(
             &similar_to_bucket_one[0],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.090_909_090_909_090_91, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.090_909_090_909_090_91),
         );
         assert_signature(
             &similar_to_bucket_one[1],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.272_727_272_727_272_7, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.272_727_272_727_272_7),
         );
         assert_eq!(similar_to_bucket_five.len(), 1);
         assert_signature(
             &similar_to_bucket_five[0],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
         );
     }
 
@@ -306,8 +298,8 @@ mod tests {
         assert_eq!(bucketed.sections().len(), 21);
         assert!(bucketed.sections().iter().any(|section| {
             section.region.overlaps(&Rectangle::new(
-                Vec3d::new(0.95, 0.95, 0.0),
-                Vec3d::new(1.0, 1.0, 0.0),
+                Vec2D::new(0.95, 0.95),
+                Vec2D::new(1.0, 1.0),
             ))
         }));
     }
@@ -338,8 +330,8 @@ mod tests {
         assert_eq!(similar.len(), 1);
         assert_signature(
             &similar[0],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
         );
     }
 
@@ -355,8 +347,8 @@ mod tests {
         assert_eq!(similar.len(), 1);
         assert_signature(
             &similar[0],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
         );
     }
 
@@ -371,43 +363,45 @@ mod tests {
 
         let near_only = bucketed.get_similar_mosaics_from_rectangle(
             &query,
-            &global_region(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.2, 0.2, 0.0)),
+            &global_region(Vec2D::new(0.0, 0.0), Vec2D::new(0.2, 0.2)),
         );
         let far_only = bucketed.get_similar_mosaics_from_rectangle(
             &query,
-            &global_region(Vec3d::new(0.7, 0.7, 0.0), Vec3d::new(1.0, 1.0, 0.0)),
+            &global_region(Vec2D::new(0.7, 0.7), Vec2D::new(1.0, 1.0)),
         );
 
         assert_eq!(near_only.len(), 1);
         assert_eq!(far_only.len(), 1);
         assert_signature(
             &near_only[0],
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
         );
         assert_signature(
             &far_only[0],
-            Vec3d::new(0.727_272_727_272_727_3, 0.727_272_727_272_727_3, 0.0),
-            Vec3d::new(0.818_181_818_181_818_2, 0.909_090_909_090_909_1, 0.0),
+            Vec2D::new(0.727_272_727_272_727_3, 0.727_272_727_272_727_3),
+            Vec2D::new(0.818_181_818_181_818_2, 0.909_090_909_090_909_1),
         );
     }
 
     #[test]
     fn get_overlapping_sections_returns_only_regions_that_overlap_bounding_box() {
         let bucketed = BucketedMosaics::new(TileParams::new(0.5, 0.5), 0.5);
-        let query_box = Rectangle::new(Vec3d::new(0.5, 0.0, 0.0), Vec3d::new(2.5, 0.15, 0.0));
+        let query_box = Rectangle::new(Vec2D::new(0.5, 0.0), Vec2D::new(2.5, 0.15));
 
         let overlapping_sections = bucketed.get_overlapping_sections(query_box);
 
         assert_eq!(overlapping_sections.len(), 2);
-        assert!(overlapping_sections[0].region.overlaps(&Rectangle::new(
-            Vec3d::new(0.5, 0.0, 0.0),
-            Vec3d::new(2.5, 0.15, 0.0)
-        )));
-        assert!(overlapping_sections[1].region.overlaps(&Rectangle::new(
-            Vec3d::new(0.5, 0.0, 0.0),
-            Vec3d::new(2.5, 0.15, 0.0)
-        )));
+        assert!(
+            overlapping_sections[0]
+                .region
+                .overlaps(&Rectangle::new(Vec2D::new(0.5, 0.0), Vec2D::new(2.5, 0.15)))
+        );
+        assert!(
+            overlapping_sections[1]
+                .region
+                .overlaps(&Rectangle::new(Vec2D::new(0.5, 0.0), Vec2D::new(2.5, 0.15)))
+        );
     }
 
     #[test]
@@ -417,8 +411,8 @@ mod tests {
 
         assert_signature(
             &mosaic,
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
         );
         assert_float_eq(mosaic.get_relative_mosaic().get_area(), 0.02);
         assert_float_eq(bounding_circle.get_center().get_x(), 0.0);
@@ -437,14 +431,14 @@ mod tests {
 
     #[test]
     fn constructing_regions_through_relative_rectangles_preserves_requested_bounds() {
-        let region = global_region(Vec3d::new(0.25, 0.5, 0.0), Vec3d::new(0.75, 0.9, 0.0));
+        let region = global_region(Vec2D::new(0.25, 0.5), Vec2D::new(0.75, 0.9));
         let direct = WrappedRelativeRectangle::new_from_rectangles(
-            Rectangle::new(Vec3d::new(25.0, 50.0, 0.0), Vec3d::new(74.0, 89.0, 0.0)),
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(99.0, 99.0, 0.0)),
+            Rectangle::new(Vec2D::new(25.0, 50.0), Vec2D::new(74.0, 89.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(99.0, 99.0)),
         );
         let manual = WrappedRelativeRectangle::new(RelativeRectangle::new_from_rectangles(
-            Rectangle::new(Vec3d::new(25.0, 50.0, 0.0), Vec3d::new(74.0, 89.0, 0.0)),
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(99.0, 99.0, 0.0)),
+            Rectangle::new(Vec2D::new(25.0, 50.0), Vec2D::new(74.0, 89.0)),
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(99.0, 99.0)),
         ));
 
         assert_float_eq(region.to_rectangle().get_top_left().x, 0.25);

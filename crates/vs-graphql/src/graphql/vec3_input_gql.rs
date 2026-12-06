@@ -23,8 +23,4 @@ impl Vec3InputGql {
     pub(super) fn y(&self) -> f64 {
         self.y
     }
-
-    pub(super) fn z(&self) -> Option<f64> {
-        self.z
-    }
 }

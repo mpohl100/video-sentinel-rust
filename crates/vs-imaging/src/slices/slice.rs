@@ -10,7 +10,7 @@ use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedPoint2D;
 use crate::math::CoordinatedRectangle2D;
-use rs_math3d::{FloatVector, Vec3d};
+use vs_math2d::math::Vec2D;
 
 #[derive(Clone)]
 pub struct Slice {
@@ -24,9 +24,9 @@ impl PartialEq for Slice {
         let other_start_global = other.global_rectangle.get_top_left();
         let other_end_global = other.global_rectangle.get_top_right();
         let start_diff =
-            (self_start_global.get_local_point() - other_start_global.get_local_point()).length();
+            (self_start_global.get_local_point() - other_start_global.get_local_point()).norm();
         let end_diff =
-            (self_end_global.get_local_point() - other_end_global.get_local_point()).length();
+            (self_end_global.get_local_point() - other_end_global.get_local_point()).norm();
         start_diff < 1e-6 && end_diff < 1e-6
     }
 }
@@ -35,18 +35,17 @@ impl Slice {
     #[must_use]
     pub fn new(start: &CoordinatedPoint2D, end: &CoordinatedPoint2D) -> Self {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         let global_start = start.convert_to(global_coordinate_system.clone());
         let global_end = end.convert_to(global_coordinate_system.clone());
         let adjusted_end = CoordinatedPoint2D::new(
             global_coordinate_system.clone(),
-            Vec3d::new(
+            Vec2D::new(
                 global_end.get_local_point().x,
                 global_start.get_local_point().y + 1.0,
-                0.0,
             ),
         );
         Self {
@@ -72,9 +71,9 @@ impl Slice {
     #[must_use]
     pub fn convert_to_global(&self) -> Slice {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
         Slice {
             global_rectangle: CoordinatedRectangle2D::new(

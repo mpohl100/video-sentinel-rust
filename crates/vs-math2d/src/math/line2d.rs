@@ -6,23 +6,22 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vector;
-use rs_math3d::{CrossProduct, FloatVector, Vec3d, Vector3};
+use super::Vec2D;
 
 use super::{Point2D, RegionedAngle2D};
 
 #[derive(Clone, Copy)]
 pub struct Line2D {
-    start: Vec3d,
-    end: Vec3d,
+    start: Vec2D,
+    end: Vec2D,
 }
 
 impl Line2D {
-    pub(super) fn start(&self) -> Vec3d {
+    pub(super) fn start(&self) -> Vec2D {
         self.start
     }
 
-    pub(super) fn end(&self) -> Vec3d {
+    pub(super) fn end(&self) -> Vec2D {
         self.end
     }
 }
@@ -31,13 +30,13 @@ impl PartialEq for Line2D {
     fn eq(&self, other: &Self) -> bool {
         let start_diff = self.start - other.start;
         let end_diff = self.end - other.end;
-        start_diff.length() < 1e-6 && end_diff.length() < 1e-6
+        start_diff.norm() < 1e-6 && end_diff.norm() < 1e-6
     }
 }
 
 impl Line2D {
     #[must_use]
-    pub fn new(start: Vec3d, end: Vec3d) -> Self {
+    pub fn new(start: Vec2D, end: Vec2D) -> Self {
         Self { start, end }
     }
 
@@ -48,16 +47,16 @@ impl Line2D {
         let other_start = other.start;
         let other_delta = other.end - other.start;
 
-        let self_cross_other = Vector3::<f64>::cross(&self_delta, &other_delta);
+        let self_cross_other = self_delta.perp(&other_delta);
         let start_delta = other_start - self_start;
 
-        if self_cross_other.length() < 1e-6 {
+        if self_cross_other.abs() < 1e-6 {
             // Lines are parallel
             return false;
         }
 
-        let self_ratio = Vector3::<f64>::cross(&start_delta, &other_delta).z / self_cross_other.z;
-        let other_ratio = Vector3::<f64>::cross(&start_delta, &self_delta).z / self_cross_other.z;
+        let self_ratio = start_delta.perp(&other_delta) / self_cross_other;
+        let other_ratio = start_delta.perp(&self_delta) / self_cross_other;
 
         (0.0..=1.0).contains(&self_ratio) && (0.0..=1.0).contains(&other_ratio)
     }
@@ -69,15 +68,15 @@ impl Line2D {
         let other_start = other.start;
         let other_delta = other.end - other.start;
 
-        let self_cross_other = Vector3::<f64>::cross(&self_delta, &other_delta);
+        let self_cross_other = self_delta.perp(&other_delta);
         let start_delta = other_start - self_start;
 
-        if self_cross_other.length() < 1e-6 {
+        if self_cross_other.abs() < 1e-6 {
             // Lines are parallel, return the midpoint of the overlapping segment as the intersection point
             return Point2D::new((self.start + self.end) / 2.0);
         }
 
-        let self_ratio = Vector3::<f64>::cross(&start_delta, &other_delta).z / self_cross_other.z;
+        let self_ratio = start_delta.perp(&other_delta) / self_cross_other;
         Point2D::new(self_start + self_delta * self_ratio)
     }
 
@@ -86,9 +85,9 @@ impl Line2D {
         let v1 = self.end - self.start;
         let v2 = other.end - other.start;
         // calculate the angle between v1 and v2 using the dot product
-        let dot_product = Vector3::<f64>::dot(&v1, &v2);
-        let v1_length = v1.length();
-        let v2_length = v2.length();
+        let dot_product = v1.dot(&v2);
+        let v1_length = v1.norm();
+        let v2_length = v2.norm();
         if v1_length < 1e-6 || v2_length < 1e-6 {
             return RegionedAngle2D {
                 angle_degrees: 0.0,

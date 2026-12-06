@@ -1,6 +1,6 @@
-use rs_math3d::Vec3d;
 use vs_imaging::mosaics::WrappedMosaic;
 use vs_imaging::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
+use vs_math2d::math::Vec2D;
 use vs_math2d::math::{
     AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D, CoordinatedRegionedAngle2D,
     PolarCoordinates2D, RegionedAngle2D,
@@ -22,9 +22,9 @@ fn close(actual: f64, expected: f64) {
 
 fn global_cs() -> AnonymizedCoordinateSystem {
     AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
-        Vec3d::new(0.0, 0.0, 0.0),
-        Vec3d::new(1.0, 0.0, 0.0),
-        Vec3d::new(0.0, 1.0, 0.0),
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
     ))
 }
 
@@ -40,11 +40,11 @@ fn sector(inner_radius: f64, outer_radius: f64, start: f64, end: f64) -> RingSec
     RingSector::new_from_polar_coordinates(polar(outer_radius, start), polar(inner_radius, end))
 }
 
-fn skeleton(num_directions: usize, radius: f64, origin: Vec3d) -> Skeleton {
+fn skeleton(num_directions: usize, radius: f64, origin: Vec2D) -> Skeleton {
     let cs = AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
         origin,
-        Vec3d::new(1.0, 0.0, 0.0),
-        Vec3d::new(0.0, 1.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
     ));
     Skeleton::new_from_trace_params(cs, TraceParams::new(num_directions), radius)
 }
@@ -53,8 +53,8 @@ fn mosaic_fixture() -> WrappedMosaic {
     let cs = global_cs();
     let mut matrix = SliceMatrix::new(WrappedRgbImage::new_with_color(16, 16, [40, 80, 120]));
     for (line_number, y) in [(2_usize, 2.0), (3, 3.0)] {
-        let start = CoordinatedPoint2D::new(cs.clone(), Vec3d::new(2.0, y, 0.0));
-        let end = CoordinatedPoint2D::new(cs.clone(), Vec3d::new(5.0, y, 0.0));
+        let start = CoordinatedPoint2D::new(cs.clone(), Vec2D::new(2.0, y));
+        let end = CoordinatedPoint2D::new(cs.clone(), Vec2D::new(5.0, y));
         matrix.add(SliceLine::new(
             line_number,
             vec![AnnotatedSlice::new(Slice::new(&start, &end), line_number)],
@@ -74,16 +74,14 @@ fn ring_sector_area_center_distance_and_constructors() {
     close(center.x, 1.5_f64 / 2.0_f64.sqrt());
     close(center.y, 1.5_f64 / 2.0_f64.sqrt());
     close(
-        sector.get_max_distance_to_point(&CoordinatedPoint2D::new(
-            global_cs(),
-            Vec3d::new(0.0, 0.0, 0.0),
-        )),
+        sector
+            .get_max_distance_to_point(&CoordinatedPoint2D::new(global_cs(), Vec2D::new(0.0, 0.0))),
         2.0,
     );
     close(
         sector.get_max_distance_to_point(&CoordinatedPoint2D::new(
             global_cs(),
-            Vec3d::new(-1.0, -1.0, 0.0),
+            Vec2D::new(-1.0, -1.0),
         )),
         2.0 + 2.0_f64.sqrt(),
     );
@@ -174,7 +172,7 @@ fn empty_pizza_cannot_define_a_surrounding_skeleton() {
 #[test]
 fn absolute_trace_deduction_returns_the_radial_interval_on_a_boundary_ray() {
     let pizza = Pizza::new(vec![sector(1.0, 2.0, 0.0, 90.0)]);
-    let trace = AbsoluteTrace::new_from_pizza(&skeleton(4, 3.0, Vec3d::new(0.0, 0.0, 0.0)), &pizza);
+    let trace = AbsoluteTrace::new_from_pizza(&skeleton(4, 3.0, Vec2D::new(0.0, 0.0)), &pizza);
     let slices = trace.ratio_lines()[0].slices();
 
     assert_eq!(slices.len(), 1);
@@ -184,8 +182,8 @@ fn absolute_trace_deduction_returns_the_radial_interval_on_a_boundary_ray() {
 
 #[test]
 fn skeleton_getters_and_combination_cover_touching_and_separated_centers() {
-    let left = skeleton(8, 2.0, Vec3d::new(0.0, 0.0, 0.0));
-    let right = skeleton(4, 3.0, Vec3d::new(5.0, 0.0, 0.0));
+    let left = skeleton(8, 2.0, Vec2D::new(0.0, 0.0));
+    let right = skeleton(4, 3.0, Vec2D::new(5.0, 0.0));
     assert_eq!(left.num_skeleton(), 8);
     close(left.get_radius(), 2.0);
     close(left.get_area(), 4.0 * std::f64::consts::PI);
@@ -207,8 +205,8 @@ fn skeleton_getters_and_combination_cover_touching_and_separated_centers() {
 
 #[test]
 fn combining_concentric_skeletons_uses_the_larger_radius() {
-    let smaller = skeleton(4, 2.0, Vec3d::new(3.0, -2.0, 0.0));
-    let larger = skeleton(8, 5.0, Vec3d::new(3.0, -2.0, 0.0));
+    let smaller = skeleton(4, 2.0, Vec2D::new(3.0, -2.0));
+    let larger = skeleton(8, 5.0, Vec2D::new(3.0, -2.0));
 
     let combined = smaller.combine_with(&larger);
 
@@ -247,7 +245,7 @@ fn full_disc_pizza(radius: f64) -> Pizza {
 
 #[test]
 fn absolute_trace_exposes_metadata_roundtrips_and_combines_sets() {
-    let frame = skeleton(4, 3.0, Vec3d::new(0.0, 0.0, 0.0));
+    let frame = skeleton(4, 3.0, Vec2D::new(0.0, 0.0));
     let pizza = full_disc_pizza(2.0);
     let mut trace = AbsoluteTrace::new_from_pizza(&frame, &pizza);
 
@@ -261,7 +259,7 @@ fn absolute_trace_exposes_metadata_roundtrips_and_combines_sets() {
 
 #[test]
 fn absolute_trace_roundtrip_preserves_pizza_area() {
-    let frame = skeleton(4, 3.0, Vec3d::new(0.0, 0.0, 0.0));
+    let frame = skeleton(4, 3.0, Vec2D::new(0.0, 0.0));
     let pizza = full_disc_pizza(2.0);
     let trace = AbsoluteTrace::new_from_pizza(&frame, &pizza);
 
@@ -270,7 +268,7 @@ fn absolute_trace_roundtrip_preserves_pizza_area() {
 
 #[test]
 fn absolute_trace_set_operations_handle_identical_inputs() {
-    let frame = skeleton(4, 3.0, Vec3d::new(0.0, 0.0, 0.0));
+    let frame = skeleton(4, 3.0, Vec2D::new(0.0, 0.0));
     let trace = AbsoluteTrace::new_from_pizza(&frame, &full_disc_pizza(2.0));
     let area = trace.to_pizza().get_area();
     let mut added = trace.clone();
@@ -286,7 +284,7 @@ fn absolute_trace_set_operations_handle_identical_inputs() {
 
 #[test]
 fn relative_and_wrapped_traces_retain_skeleton_and_produce_pizza() {
-    let frame = skeleton(4, 3.0, Vec3d::new(0.0, 0.0, 0.0));
+    let frame = skeleton(4, 3.0, Vec2D::new(0.0, 0.0));
     let absolute = AbsoluteTrace::new_from_pizza(&frame, &full_disc_pizza(2.0));
     let relative = Trace::new_from_absolute_trace(&absolute);
 

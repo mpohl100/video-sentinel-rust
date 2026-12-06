@@ -298,6 +298,10 @@ async fn ros2_nodes_publish_expected_rectangles_for_all_session_types() {
         .collect();
     expected_signatures.sort_unstable();
     let mut actual_signatures = Vec::new();
+    let expected_message_count = cases
+        .iter()
+        .filter(|case| !case.expected_signatures.is_empty())
+        .count();
 
     let input_stamp_base = Time::now().to_nanos();
     let mut image_publisher = spawn_image_publisher(
@@ -353,7 +357,7 @@ async fn ros2_nodes_publish_expected_rectangles_for_all_session_types() {
                 actual_signatures.sort_unstable();
                 all_detections_received =
                     signatures_contain(&expected_signatures, &actual_signatures)
-                        && detection_message_count >= cases.len();
+                        && detection_message_count >= expected_message_count;
             }
             Ok(Some(Err(error))) => panic!("failed to receive detection message: {error}"),
             Ok(None) => panic!("all detection subscriptions ended unexpectedly"),

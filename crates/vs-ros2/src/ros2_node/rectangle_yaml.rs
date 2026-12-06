@@ -7,8 +7,8 @@
 )]
 
 use crate::slices::Rectangle;
-use rs_math3d::Vec3d;
 use serde::Deserialize;
+use vs_core::math::Vec2D;
 
 use super::Point2Yaml;
 
@@ -21,8 +21,8 @@ pub(super) struct RectangleYaml {
 impl RectangleYaml {
     pub(super) fn into_rectangle(self) -> Rectangle {
         Rectangle::new(
-            Vec3d::new(self.top_left.x(), self.top_left.y(), 0.0),
-            Vec3d::new(self.bottom_right.x(), self.bottom_right.y(), 0.0),
+            Vec2D::new(self.top_left.x(), self.top_left.y()),
+            Vec2D::new(self.bottom_right.x(), self.bottom_right.y()),
         )
     }
 }

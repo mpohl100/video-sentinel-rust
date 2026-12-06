@@ -6,8 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
-use rs_math3d::Vec3d;
 use std::sync::{Arc, Mutex};
+use vs_math2d::math::Vec2D;
 
 use super::{Rectangle, RelativeRectangle};
 
@@ -37,8 +37,7 @@ impl WrappedRelativeRectangle {
 
     #[must_use]
     pub fn to_rectangle(&self) -> Rectangle {
-        let unit_scale_reference =
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(0.0, 0.0, 0.0));
+        let unit_scale_reference = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(0.0, 0.0));
         // Rectangle width/height are inclusive (+1), so identical points represent a unit scale.
         self.multiply_with_rectangle(unit_scale_reference)
     }

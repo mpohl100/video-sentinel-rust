@@ -12,8 +12,7 @@ use crate::math::CoordinatedPoint2D;
 use num_traits::ToPrimitive;
 use opencv::core::{self, Vector as CvVector};
 use opencv::imgproc;
-use rs_math3d::Vector;
-use rs_math3d::{Vec3d, Vector3};
+use vs_math2d::math::Vec2D;
 
 use super::{
     AnnotatedSlice, BasicParams, GrayPixelReader, PreliminaryAnnotatedSlice, PreliminarySlice,
@@ -83,18 +82,18 @@ pub(super) fn point_in_polygon(point: (f64, f64), polygon: &[(i32, i32)]) -> boo
 }
 
 pub(super) fn rotate_onehundred_eighty_degrees(
-    point: Vec3d,
-    center: Vec3d,
-    x_vec: Vec3d,
-    y_vec: Vec3d,
-) -> Vec3d {
+    point: Vec2D,
+    center: Vec2D,
+    x_vec: Vec2D,
+    y_vec: Vec2D,
+) -> Vec2D {
     let first_mirror = mirror(point, center, x_vec);
     mirror(first_mirror, center, y_vec)
 }
 
-pub(super) fn mirror(point: Vec3d, center: Vec3d, direction: Vec3d) -> Vec3d {
+pub(super) fn mirror(point: Vec2D, center: Vec2D, direction: Vec2D) -> Vec2D {
     let to_center = point - center;
-    let projection_length = Vector3::<f64>::dot(&to_center, &direction);
+    let projection_length = to_center.dot(&direction);
     let projection = direction * projection_length;
     point - projection * 2.0
 }
@@ -225,9 +224,9 @@ pub fn calculate_slices(
             GrayPixelReader::new(&gray_image).expect("failed to access grayscale image");
         let mut current_slice = None;
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
         ));
 
         let gradient_threshold = f64::from(params.gradient_threshold());
@@ -246,11 +245,11 @@ pub fn calculate_slices(
                             PreliminarySlice::new(
                                 CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
-                                    Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
+                                    Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                                 CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
-                                    Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
+                                    Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                             ),
                             y,
@@ -261,7 +260,7 @@ pub fn calculate_slices(
                                 slice.slice().get_start(),
                                 CoordinatedPoint2D::new(
                                     slice.slice().get_end().get_coordinate_system().clone(),
-                                    Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
+                                    Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                             ),
                             slice.line_number(),
@@ -297,20 +296,20 @@ pub fn calculate_slices(
                 {
                     let global_coordinate_system =
                         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-                            Vec3d::new(0.0, 0.0, 0.0),
-                            Vec3d::new(1.0, 0.0, 0.0),
-                            Vec3d::new(0.0, 1.0, 0.0),
+                            Vec2D::new(0.0, 0.0),
+                            Vec2D::new(1.0, 0.0),
+                            Vec2D::new(0.0, 1.0),
                         ));
                     if current_slice.is_none() {
                         current_slice = Some(PreliminaryAnnotatedSlice::new(
                             PreliminarySlice::new(
                                 CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
-                                    Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
+                                    Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                                 CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
-                                    Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
+                                    Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                             ),
                             y,
@@ -321,7 +320,7 @@ pub fn calculate_slices(
                                 slice.slice().get_start(),
                                 CoordinatedPoint2D::new(
                                     global_coordinate_system.clone(),
-                                    Vec3d::new(f64_from_usize(x), f64_from_usize(y), 0.0),
+                                    Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                             ),
                             slice.line_number(),
