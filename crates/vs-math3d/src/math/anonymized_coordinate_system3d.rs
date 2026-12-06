@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CoordinateSystem3D, CoordinatedPoint3D, CoordinatedVector3D, Mat3d, RegionedAngle3D, Vec3d,
+    Vector, WrappedCoordinateSystem3D, cross, dot, global_coordinate_system,
+};
 
 #[derive(Clone)]
 pub enum AnonymizedCoordinateSystem3D {
@@ -13,7 +16,7 @@ impl AnonymizedCoordinateSystem3D {
     }
 
     #[must_use]
-    pub fn new_indirect(coordinate_system: CoordinateSystem3D) -> Self {
+    pub fn new_indirect(coordinate_system: &CoordinateSystem3D) -> Self {
         Self::Indirect(WrappedCoordinateSystem3D::new(
             coordinate_system.origin,
             coordinate_system.x_axis,
@@ -106,8 +109,8 @@ impl AnonymizedCoordinateSystem3D {
     #[must_use]
     pub fn to_local(&self, point: &CoordinatedPoint3D) -> CoordinatedPoint3D {
         match self {
-            Self::Direct(coordinate_system) => coordinate_system.to_local(point.clone()),
-            Self::Indirect(coordinate_system) => coordinate_system.to_local(point.clone()),
+            Self::Direct(coordinate_system) => coordinate_system.to_local(point),
+            Self::Indirect(coordinate_system) => coordinate_system.to_local(point),
         }
     }
 
@@ -133,8 +136,8 @@ impl AnonymizedCoordinateSystem3D {
     #[must_use]
     pub fn to_global(&self, point: &CoordinatedPoint3D) -> CoordinatedPoint3D {
         let global_coordinates = match self {
-            Self::Direct(coordinate_system) => coordinate_system.to_global(point.clone()),
-            Self::Indirect(coordinate_system) => coordinate_system.to_global(point.clone()),
+            Self::Direct(coordinate_system) => coordinate_system.to_global(point),
+            Self::Indirect(coordinate_system) => coordinate_system.to_global(point),
         };
         CoordinatedPoint3D::new(global_coordinate_system(), global_coordinates)
     }
@@ -231,7 +234,7 @@ mod tests {
             Vec3d::new(0.0, 0.0, 1.0),
         );
         let direct = AnonymizedCoordinateSystem3D::new_direct(coordinate_system.clone());
-        let indirect = AnonymizedCoordinateSystem3D::new_indirect(coordinate_system);
+        let indirect = AnonymizedCoordinateSystem3D::new_indirect(&coordinate_system);
         let global_point =
             CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(12.0, -2.0, 5.0));
 
@@ -240,7 +243,7 @@ mod tests {
             let local_point = coordinate_system.convert_from_global(&global_point);
             assert_vec_eq(local_point.get_local_point(), Vec3d::new(2.0, 3.0, 3.0));
             assert_global_point_eq(
-                coordinate_system.to_global(&local_point),
+                &coordinate_system.to_global(&local_point),
                 Vec3d::new(12.0, -2.0, 5.0),
             );
 
@@ -262,7 +265,7 @@ mod tests {
             Vec3d::new(0.0, 0.0, 1.0),
         );
         let mut direct = AnonymizedCoordinateSystem3D::new_direct(coordinate_system.clone());
-        let mut indirect = AnonymizedCoordinateSystem3D::new_indirect(coordinate_system);
+        let mut indirect = AnonymizedCoordinateSystem3D::new_indirect(&coordinate_system);
         let angle = RegionedAngle3D::new(30.0, -180.0, 180.0);
 
         assert_float_eq(direct.get_angle_between(&indirect).get_angle(), 0.0);
@@ -277,13 +280,13 @@ mod tests {
             indirect.get_rotation_matrix(Vec3d::new(0.0, 0.0, 1.0), 0.5)
         );
 
-        direct.rotate(angle.clone());
-        indirect.rotate(angle.clone());
-        direct.rotate_around_x_axis(angle.clone());
-        indirect.rotate_around_x_axis(angle.clone());
-        direct.rotate_around_y_axis(angle.clone());
-        indirect.rotate_around_y_axis(angle.clone());
-        direct.rotate_around_z_axis(angle.clone());
+        direct.rotate(angle);
+        indirect.rotate(angle);
+        direct.rotate_around_x_axis(angle);
+        indirect.rotate_around_x_axis(angle);
+        direct.rotate_around_y_axis(angle);
+        indirect.rotate_around_y_axis(angle);
+        direct.rotate_around_z_axis(angle);
         indirect.rotate_around_z_axis(angle);
         let rotation_matrix = direct.get_rotation_matrix(Vec3d::new(0.0, 0.0, 1.0), 0.25);
         direct.apply_rotation_matrix(rotation_matrix);

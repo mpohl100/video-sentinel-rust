@@ -1,4 +1,4 @@
-use super::*;
+use super::{CoordinatedPoint3D, Line3D, Vec3d, WrappedCoordinateSystem3D};
 
 #[derive(Clone, Debug)]
 pub struct CoordinatedLine3D {
@@ -7,48 +7,49 @@ pub struct CoordinatedLine3D {
 }
 
 impl CoordinatedLine3D {
+    #[must_use]
     pub fn new(start: CoordinatedPoint3D, end: CoordinatedPoint3D) -> Self {
         Self { start, end }
     }
 
+    #[must_use]
     pub fn length(&self) -> f64 {
-        self.start.distance_to(self.end.clone())
+        self.start.distance_to(&self.end)
     }
 
+    #[must_use]
     pub fn direction(&self) -> Vec3d {
         self.end.to_global_point().get_local_point()
             - self.start.to_global_point().get_local_point()
     }
 
+    #[must_use]
     pub fn convert_to(
         &self,
-        wrapped_coordinate_system: WrappedCoordinateSystem3D,
+        wrapped_coordinate_system: &WrappedCoordinateSystem3D,
     ) -> CoordinatedLine3D {
         CoordinatedLine3D {
-            start: self.start.convert_to(wrapped_coordinate_system.clone()),
+            start: self.start.convert_to(wrapped_coordinate_system),
             end: self.end.convert_to(wrapped_coordinate_system),
         }
     }
 
+    #[must_use]
     pub fn is_line(&self) -> bool {
         !((self.start.get_x() - self.end.get_x()).abs() < f64::EPSILON
             && (self.start.get_y() - self.end.get_y()).abs() < f64::EPSILON
             && (self.start.get_z() - self.end.get_z()).abs() < f64::EPSILON)
     }
 
+    #[must_use]
     pub fn to_global_line(&self) -> Line3D {
-        let global_start = self
-            .start
-            .wrapped_coordinate_system
-            .to_global(self.start.clone());
-        let global_end = self
-            .end
-            .wrapped_coordinate_system
-            .to_global(self.end.clone());
+        let global_start = self.start.wrapped_coordinate_system.to_global(&self.start);
+        let global_end = self.end.wrapped_coordinate_system.to_global(&self.end);
         Line3D::new(global_start, global_end)
     }
 
-    pub fn get_intersection_point(&self, other: CoordinatedLine3D) -> Option<CoordinatedPoint3D> {
+    #[must_use]
+    pub fn get_intersection_point(&self, other: &CoordinatedLine3D) -> Option<CoordinatedPoint3D> {
         let global_line1 = self.to_global_line();
         let global_line2 = other.to_global_line();
         if global_line1.intersects(&global_line2) {
@@ -63,16 +64,19 @@ impl CoordinatedLine3D {
         }
     }
 
-    pub fn intersects(&self, other: CoordinatedLine3D) -> bool {
+    #[must_use]
+    pub fn intersects(&self, other: &CoordinatedLine3D) -> bool {
         let global_line1 = self.to_global_line();
         let global_line2 = other.to_global_line();
         global_line1.intersects(&global_line2)
     }
 
+    #[must_use]
     pub fn get_start(&self) -> CoordinatedPoint3D {
         self.start.clone()
     }
 
+    #[must_use]
     pub fn get_end(&self) -> CoordinatedPoint3D {
         self.end.clone()
     }
@@ -81,6 +85,7 @@ impl CoordinatedLine3D {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::global_coordinate_system;
     use crate::math::test_utils::*;
 
     #[test]
@@ -90,7 +95,7 @@ mod tests {
             CoordinatedPoint3D::new(translated.clone(), Vec3d::new(2.0, 3.0, 0.0)),
             CoordinatedPoint3D::new(translated.clone(), Vec3d::new(5.0, 7.0, 0.0)),
         );
-        let converted = line.convert_to(global_coordinate_system());
+        let converted = line.convert_to(&global_coordinate_system());
         let diagonal = CoordinatedLine3D::new(
             CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(0.0, 0.0, 0.0)),
             CoordinatedPoint3D::new(global_coordinate_system(), Vec3d::new(4.0, 4.0, 0.0)),
@@ -115,14 +120,14 @@ mod tests {
         );
         assert_vec_eq(line.to_global_line().start, Vec3d::new(12.0, -2.0, 0.0));
         assert_vec_eq(line.to_global_line().end, Vec3d::new(15.0, 2.0, 0.0));
-        assert!(diagonal.intersects(cross_system.clone()));
-        assert!(!diagonal.intersects(separate));
+        assert!(diagonal.intersects(&cross_system));
+        assert!(!diagonal.intersects(&separate));
 
-        let intersection = diagonal.get_intersection_point(cross_system);
+        let intersection = diagonal.get_intersection_point(&cross_system);
 
         assert!(intersection.is_some());
-        assert_global_point_eq(intersection.unwrap(), Vec3d::new(2.0, 2.0, 0.0));
-        assert_global_point_eq(line.get_start(), Vec3d::new(12.0, -2.0, 0.0));
-        assert_global_point_eq(line.get_end(), Vec3d::new(15.0, 2.0, 0.0));
+        assert_global_point_eq(&intersection.unwrap(), Vec3d::new(2.0, 2.0, 0.0));
+        assert_global_point_eq(&line.get_start(), Vec3d::new(12.0, -2.0, 0.0));
+        assert_global_point_eq(&line.get_end(), Vec3d::new(15.0, 2.0, 0.0));
     }
 }

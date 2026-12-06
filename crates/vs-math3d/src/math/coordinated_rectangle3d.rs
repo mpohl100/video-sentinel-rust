@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    CoordinatedLine3D, CoordinatedPoint3D, Line3D, Rectangle3D, Vec3d, WrappedCoordinateSystem3D,
+};
 
 #[derive(Clone)]
 pub struct CoordinatedRectangle3D {
@@ -6,7 +8,8 @@ pub struct CoordinatedRectangle3D {
 }
 
 impl CoordinatedRectangle3D {
-    pub fn new(top_left: CoordinatedPoint3D, bottom_right: CoordinatedPoint3D) -> Self {
+    #[must_use]
+    pub fn new(top_left: &CoordinatedPoint3D, bottom_right: &CoordinatedPoint3D) -> Self {
         let top_right = CoordinatedPoint3D::new(
             top_left.wrapped_coordinate_system.clone(),
             Vec3d::new(
@@ -32,9 +35,10 @@ impl CoordinatedRectangle3D {
         Self { lines }
     }
 
+    #[must_use]
     pub fn new_from_rectangle(
-        rectangle: Rectangle3D,
-        wrapped_coordinate_system: WrappedCoordinateSystem3D,
+        rectangle: &Rectangle3D,
+        wrapped_coordinate_system: &WrappedCoordinateSystem3D,
     ) -> Self {
         let lines = rectangle
             .lines
@@ -48,41 +52,49 @@ impl CoordinatedRectangle3D {
         Self { lines }
     }
 
+    #[must_use]
     pub fn convert_to(
         &self,
-        wrapped_coordinate_system: WrappedCoordinateSystem3D,
+        wrapped_coordinate_system: &WrappedCoordinateSystem3D,
     ) -> CoordinatedRectangle3D {
         CoordinatedRectangle3D {
             lines: self
                 .lines
                 .iter()
-                .map(|line| line.convert_to(wrapped_coordinate_system.clone()))
+                .map(|line| line.convert_to(wrapped_coordinate_system))
                 .collect(),
         }
     }
 
+    #[must_use]
     pub fn to_global_rectangle(&self) -> Rectangle3D {
         let global_lines: Vec<Line3D> = self
             .lines
             .iter()
-            .map(|line| line.to_global_line())
+            .map(super::coordinated_line3d::CoordinatedLine3D::to_global_line)
             .collect();
         Rectangle3D::new_from_lines(global_lines)
     }
 
+    #[must_use]
     pub fn overlaps(&self, other: &CoordinatedRectangle3D) -> bool {
         let global_rectangle1 = self.to_global_rectangle();
         let global_rectangle2 = other.to_global_rectangle();
         global_rectangle1.overlaps(&global_rectangle2)
     }
 
+    #[must_use]
     pub fn intersects(&self, other: &CoordinatedRectangle3D) -> bool {
         let global_rectangle1 = self.to_global_rectangle();
         let global_rectangle2 = other.to_global_rectangle();
         global_rectangle1.intersects(&global_rectangle2)
     }
 
-    pub fn get_intersection_line(&self, line: CoordinatedLine3D) -> Option<CoordinatedLine3D> {
+    #[must_use]
+    /// # Panics
+    ///
+    /// Panics if more than two unique intersection points are found.
+    pub fn get_intersection_line(&self, line: &CoordinatedLine3D) -> Option<CoordinatedLine3D> {
         let global_rectangle = self.to_global_rectangle();
         let global_line = line.to_global_line();
         let mut intersection_points = Vec::new();
@@ -115,9 +127,9 @@ impl CoordinatedRectangle3D {
             let input_line_begin = line.start.clone();
             let input_line_end = line.end.clone();
             let intersection_point = intersection_points[0].clone();
-            if self.contains_point(input_line_begin.clone()) {
+            if self.contains_point(&input_line_begin) {
                 Some(CoordinatedLine3D::new(input_line_begin, intersection_point))
-            } else if self.contains_point(input_line_end.clone()) {
+            } else if self.contains_point(&input_line_end) {
                 Some(CoordinatedLine3D::new(input_line_end, intersection_point))
             } else {
                 None
@@ -127,9 +139,9 @@ impl CoordinatedRectangle3D {
         }
     }
 
-    fn contains_point(&self, point: CoordinatedPoint3D) -> bool {
+    fn contains_point(&self, point: &CoordinatedPoint3D) -> bool {
         let global_rectangle = self.to_global_rectangle();
-        let global_point = point.wrapped_coordinate_system.clone().to_global(point);
+        let global_point = point.wrapped_coordinate_system.to_global(point);
         global_rectangle.contains_point(global_point)
     }
 }
