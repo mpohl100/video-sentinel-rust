@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinatedPoint;
+use crate::math::CoordinatedPoint2D;
 use rs_math3d::Vec3d;
 
 use super::{AnnotatedSlice, Slice};
@@ -70,7 +70,7 @@ impl SliceLine {
                 *previous = AnnotatedSlice::new(
                     Slice::new(
                         previous.slice().get_start(),
-                        &CoordinatedPoint::new(
+                        &CoordinatedPoint2D::new(
                             previous.slice().get_end().get_coordinate_system().clone(),
                             Vec3d::new(new_end, previous.slice().get_end().get_y(), 0.0),
                         ),

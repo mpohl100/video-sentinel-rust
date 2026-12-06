@@ -17,13 +17,13 @@ pub enum Results {
 #[cfg(test)]
 mod tests {
 
-    use crate::math::CoordinateSystem;
+    use crate::math::CoordinateSystem2D;
     use crate::mosaics::*;
     use crate::slices::{AnnotatedSlice, Slice, SliceLine, WrappedRgbImage};
     use crate::{
         math::{
-            AnonymizedCoordinateSystem, CoordinatedCircle, CoordinatedPoint, CoordinatedRectangle,
-            Rectangle,
+            AnonymizedCoordinateSystem, CoordinatedCircle2D, CoordinatedPoint2D,
+            CoordinatedRectangle2D, Rectangle2D,
         },
         slices::SliceMatrix,
     };
@@ -45,15 +45,15 @@ mod tests {
     }
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ))
     }
 
-    fn point(x: f64, y: f64) -> CoordinatedPoint {
-        CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+    fn point(x: f64, y: f64) -> CoordinatedPoint2D {
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
     }
 
     fn slice(x1: f64, y: f64, x2: f64) -> Slice {
@@ -76,9 +76,10 @@ mod tests {
     #[test]
     fn cached_relative_data_getters_return_constructor_values() {
         let coordinate_system = global_coordinate_system();
-        let bounding_box = CoordinatedRectangle::new(point(0.1, 0.2), point(0.3, 0.4));
-        let bounding_circle = CoordinatedCircle::new(point(0.2, 0.3), 0.15);
-        let center_of_mass = CoordinatedPoint::new(coordinate_system, Vec3d::new(0.25, 0.35, 0.0));
+        let bounding_box = CoordinatedRectangle2D::new(point(0.1, 0.2), point(0.3, 0.4));
+        let bounding_circle = CoordinatedCircle2D::new(point(0.2, 0.3), 0.15);
+        let center_of_mass =
+            CoordinatedPoint2D::new(coordinate_system, Vec3d::new(0.25, 0.35, 0.0));
         let cached = CachedRelativeData::new(
             bounding_box.clone(),
             bounding_circle.clone(),
@@ -147,7 +148,7 @@ mod tests {
     fn relative_mosaic_methods_map_values_into_relative_space() {
         let wrapped_mosaic = WrappedMosaic::new(sample_slice_matrix([90, 80, 70]));
         let absolute_rectangle =
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0));
+            Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0));
         let mut relative_mosaic =
             RelativeMosaic::new(wrapped_mosaic.clone(), absolute_rectangle.clone());
 
@@ -190,7 +191,7 @@ mod tests {
         let wrapped_mosaic = WrappedMosaic::new(sample_slice_matrix([1, 2, 3]));
         let wrapped_relative = WrappedRelativeMosaic::new(
             wrapped_mosaic.clone(),
-            Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0)),
+            Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0)),
         );
 
         assert_float_eq(wrapped_mosaic.get_area(), 9.0);
@@ -216,7 +217,7 @@ mod tests {
         let first_matrix = sample_slice_matrix([5, 6, 7]);
         let second_matrix = sample_slice_matrix([8, 9, 10]);
         let math_rectangle =
-            crate::math::Rectangle::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0));
+            crate::math::Rectangle2D::new(Vec3d::new(0.0, 0.0, 0.0), Vec3d::new(10.0, 20.0, 0.0));
         let mosaics = deduce_mosaics(
             vec![first_matrix.clone(), second_matrix.clone()],
             &math_rectangle,

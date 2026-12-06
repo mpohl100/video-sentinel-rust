@@ -7,22 +7,22 @@
 )]
 
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
-use crate::math::CoordinatedRegionedAngle;
-use crate::math::PolarCoordinates;
-use crate::math::RegionedAngle;
+use crate::math::CoordinateSystem2D;
+use crate::math::CoordinatedRegionedAngle2D;
+use crate::math::PolarCoordinates2D;
+use crate::math::RegionedAngle2D;
 use crate::math::get_circle_line_intersection_points;
 use rs_math3d::{FloatVector, Vec3d};
 
-use super::Rectangle;
+use super::Rectangle2D;
 
 #[derive(Clone)]
-pub struct Circle {
+pub struct Circle2D {
     center: Vec3d,
     radius: f64,
 }
 
-impl Circle {
+impl Circle2D {
     pub(super) fn center(&self) -> Vec3d {
         self.center
     }
@@ -32,27 +32,27 @@ impl Circle {
     }
 }
 
-impl PartialEq for Circle {
+impl PartialEq for Circle2D {
     fn eq(&self, other: &Self) -> bool {
         let center_diff = self.center - other.center;
         (center_diff.length() < 1e-6) && (self.radius - other.radius).abs() < 1e-6
     }
 }
 
-impl Circle {
+impl Circle2D {
     #[must_use]
     pub fn new(center: Vec3d, radius: f64) -> Self {
         Self { center, radius }
     }
 
     #[must_use]
-    pub fn intersects(&self, other: &Circle) -> bool {
+    pub fn intersects(&self, other: &Circle2D) -> bool {
         let center_diff = self.center - other.center;
         center_diff.length() < (self.radius + other.radius)
     }
 
     #[must_use]
-    pub fn get_bounding_box(&self) -> Rectangle {
+    pub fn get_bounding_box(&self) -> Rectangle2D {
         let top_left = Vec3d::new(
             self.center.x - self.radius,
             self.center.y - self.radius,
@@ -63,7 +63,7 @@ impl Circle {
             self.center.y + self.radius,
             0.0,
         );
-        Rectangle::new(top_left, bottom_right)
+        Rectangle2D::new(top_left, bottom_right)
     }
 
     #[must_use]
@@ -83,15 +83,15 @@ impl Circle {
 }
 
 #[derive(Clone)]
-pub struct PartialCircle {
-    circle: Circle,
-    start_angle: RegionedAngle,
-    end_angle: RegionedAngle,
+pub struct PartialCircle2D {
+    circle: Circle2D,
+    start_angle: RegionedAngle2D,
+    end_angle: RegionedAngle2D,
 }
 
-impl PartialCircle {
+impl PartialCircle2D {
     #[must_use]
-    pub fn new(circle: Circle, start_angle: RegionedAngle, end_angle: RegionedAngle) -> Self {
+    pub fn new(circle: Circle2D, start_angle: RegionedAngle2D, end_angle: RegionedAngle2D) -> Self {
         Self {
             circle,
             start_angle,
@@ -100,7 +100,7 @@ impl PartialCircle {
     }
 
     #[must_use]
-    pub fn get_intersection_points(&self, line: &super::Line) -> Vec<Vec3d> {
+    pub fn get_intersection_points(&self, line: &super::Line2D) -> Vec<Vec3d> {
         let intersection_points_raw = get_circle_line_intersection_points(&self.circle, line);
         let duplicate_tolerance = self.circle.radius().abs() * 1e-10 + f64::EPSILON;
         let mut intersection_points = Vec::new();
@@ -128,22 +128,23 @@ impl PartialCircle {
         if self.contains_angle(regioned_angle) {
             (farthest_point - point).length()
         } else {
-            let coordinate_system = AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
-                self.circle.center(),
-                Vec3d::new(1.0, 0.0, 0.0),
-                Vec3d::new(0.0, 1.0, 0.0),
-            ));
+            let coordinate_system =
+                AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
+                    self.circle.center(),
+                    Vec3d::new(1.0, 0.0, 0.0),
+                    Vec3d::new(0.0, 1.0, 0.0),
+                ));
             let start_angle =
-                CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.start_angle);
-            let start_point = PolarCoordinates::new(self.circle.radius(), start_angle);
+                CoordinatedRegionedAngle2D::new(coordinate_system.duplicate(), self.start_angle);
+            let start_point = PolarCoordinates2D::new(self.circle.radius(), start_angle);
             let start_point_cartesian = start_point
                 .to_cartesian()
                 .to_global_point()
                 .get_local_point();
             let start_distance = (start_point_cartesian - point).length();
             let end_angle =
-                CoordinatedRegionedAngle::new(coordinate_system.duplicate(), self.end_angle);
-            let end_point = PolarCoordinates::new(self.circle.radius(), end_angle);
+                CoordinatedRegionedAngle2D::new(coordinate_system.duplicate(), self.end_angle);
+            let end_point = PolarCoordinates2D::new(self.circle.radius(), end_angle);
             let end_point_cartesian = end_point.to_cartesian().to_global_point().get_local_point();
             let end_distance = (end_point_cartesian - point).length();
             start_distance.max(end_distance)
@@ -151,21 +152,21 @@ impl PartialCircle {
     }
 
     #[must_use]
-    pub fn get_circle(&self) -> &Circle {
+    pub fn get_circle(&self) -> &Circle2D {
         &self.circle
     }
 
     #[must_use]
-    pub fn get_start_angle(&self) -> RegionedAngle {
+    pub fn get_start_angle(&self) -> RegionedAngle2D {
         self.start_angle
     }
 
     #[must_use]
-    pub fn get_end_angle(&self) -> RegionedAngle {
+    pub fn get_end_angle(&self) -> RegionedAngle2D {
         self.end_angle
     }
 
-    fn get_angle_of_point_on_circle(&self, point: Vec3d) -> RegionedAngle {
+    fn get_angle_of_point_on_circle(&self, point: Vec3d) -> RegionedAngle2D {
         let vec = point - self.circle.center();
         let arcsin_angle_degrees =
             (vec.y / self.circle.radius()).asin() * 180.0 / std::f64::consts::PI;
@@ -174,10 +175,10 @@ impl PartialCircle {
         } else {
             180.0 - arcsin_angle_degrees
         };
-        RegionedAngle::new(angle, 0.0, 360.0)
+        RegionedAngle2D::new(angle, 0.0, 360.0)
     }
 
-    fn contains_angle(&self, angle: RegionedAngle) -> bool {
+    fn contains_angle(&self, angle: RegionedAngle2D) -> bool {
         let start = self.start_angle.get_angle().rem_euclid(360.0);
         let end = self.end_angle.get_angle().rem_euclid(360.0);
         let angle = angle.get_angle().rem_euclid(360.0);

@@ -20,7 +20,7 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
-vs-math = { path = "crates/vs-math" }
+vs-math2d = { path = "crates/vs-math" }
 vs-imaging = { path = "crates/vs-imaging" }
 vs-tracing = { path = "crates/vs-tracing" }
 vs-detection = { path = "crates/vs-detection" }

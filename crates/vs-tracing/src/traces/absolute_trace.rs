@@ -6,14 +6,14 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinatedRegionedAngle;
-use crate::math::RegionedAngle;
+use crate::math::CoordinatedRegionedAngle2D;
+use crate::math::RegionedAngle2D;
 use crate::ring::Pizza;
 use crate::traces::PolarSlice;
 use crate::traces::Skeleton;
 use crate::traces::Tag;
 use std::fmt::Write as _;
-use vs_math::math::PolarCoordinates;
+use vs_math2d::math::PolarCoordinates2D;
 
 use super::{RatioLine, TraceParams, deduce_slices_from_pizza, f64_from_usize, get_overlaps};
 
@@ -115,9 +115,9 @@ impl AbsoluteTrace {
             .enumerate()
         {
             let angle_degrees = skeleton.get_delta_angle_degrees() * f64_from_usize(i);
-            let regioned_angle = RegionedAngle::new(angle_degrees, 0.0, 360.0);
+            let regioned_angle = RegionedAngle2D::new(angle_degrees, 0.0, 360.0);
             let coordinated_regioned_angle =
-                CoordinatedRegionedAngle::new(coordinate_system.clone(), regioned_angle);
+                CoordinatedRegionedAngle2D::new(coordinate_system.clone(), regioned_angle);
             combined_ratio_lines.push(Self::combine_ratio_line(
                 this_ratio_line,
                 other_ratio_line,
@@ -131,7 +131,7 @@ impl AbsoluteTrace {
     fn combine_ratio_line(
         ratio_line1: &RatioLine,
         ratio_line2: &RatioLine,
-        coordinated_regioned_angle: &CoordinatedRegionedAngle,
+        coordinated_regioned_angle: &CoordinatedRegionedAngle2D,
         combine_type: CombineType,
     ) -> RatioLine {
         let overlaps = get_overlaps(ratio_line1, ratio_line2);
@@ -148,12 +148,14 @@ impl AbsoluteTrace {
         });
         let polar_slices: Vec<_> = filled_overlaps
             .map(|overlap| {
-                let polar_coordinates_start = PolarCoordinates::new(
+                let polar_coordinates_start = PolarCoordinates2D::new(
                     overlap.ratio().from(),
                     coordinated_regioned_angle.clone(),
                 );
-                let polar_coordinates_end =
-                    PolarCoordinates::new(overlap.ratio().to(), coordinated_regioned_angle.clone());
+                let polar_coordinates_end = PolarCoordinates2D::new(
+                    overlap.ratio().to(),
+                    coordinated_regioned_angle.clone(),
+                );
                 PolarSlice::new(polar_coordinates_start, polar_coordinates_end)
             })
             .collect();
@@ -164,9 +166,9 @@ impl AbsoluteTrace {
         let base_coordinate_system = skeleton.get_coordinate_system();
         (0..skeleton.num_skeleton())
             .map(|i| {
-                let coordinated_regioned_angle = CoordinatedRegionedAngle::new(
+                let coordinated_regioned_angle = CoordinatedRegionedAngle2D::new(
                     base_coordinate_system.duplicate(),
-                    RegionedAngle::new(
+                    RegionedAngle2D::new(
                         f64_from_usize(i) * (360.0 / f64_from_usize(skeleton.num_skeleton())),
                         0.0,
                         360.0,
@@ -187,13 +189,13 @@ impl AbsoluteTrace {
         let delta_angle_degrees = 360.0 / f64_from_usize(self.ratio_lines.len());
         for ratio_line in &self.ratio_lines {
             for slice in ratio_line.slices() {
-                let coordinated_regioned_delta_angle = CoordinatedRegionedAngle::new(
+                let coordinated_regioned_delta_angle = CoordinatedRegionedAngle2D::new(
                     slice
                         .get_start()
                         .get_angle()
                         .get_coordinate_system()
                         .duplicate(),
-                    RegionedAngle::new(delta_angle_degrees, -180.0, 180.0),
+                    RegionedAngle2D::new(delta_angle_degrees, -180.0, 180.0),
                 );
                 pizza.add_ring_sector(
                     slice

@@ -6,24 +6,24 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinatedPoint;
+use crate::math::CoordinatedPoint2D;
 
 #[derive(Clone)]
 pub(super) struct PreliminarySlice {
-    start: CoordinatedPoint,
-    end: CoordinatedPoint,
+    start: CoordinatedPoint2D,
+    end: CoordinatedPoint2D,
 }
 
 impl PreliminarySlice {
-    pub fn new(start: CoordinatedPoint, end: CoordinatedPoint) -> Self {
+    pub fn new(start: CoordinatedPoint2D, end: CoordinatedPoint2D) -> Self {
         Self { start, end }
     }
 
-    pub fn get_start(&self) -> CoordinatedPoint {
+    pub fn get_start(&self) -> CoordinatedPoint2D {
         self.start.clone()
     }
 
-    pub fn get_end(&self) -> CoordinatedPoint {
+    pub fn get_end(&self) -> CoordinatedPoint2D {
         self.end.clone()
     }
 }

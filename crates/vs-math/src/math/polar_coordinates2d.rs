@@ -8,32 +8,32 @@
 
 use rs_math3d::Vec3d;
 
-use super::{AnonymizedCoordinateSystem, CoordinatedPoint, CoordinatedRegionedAngle};
+use super::{AnonymizedCoordinateSystem, CoordinatedPoint2D, CoordinatedRegionedAngle2D};
 
 #[derive(Clone)]
-pub struct PolarCoordinates {
+pub struct PolarCoordinates2D {
     radius: f64,
-    angle: CoordinatedRegionedAngle,
+    angle: CoordinatedRegionedAngle2D,
 }
 
-impl PolarCoordinates {
+impl PolarCoordinates2D {
     #[must_use]
-    pub fn new(radius: f64, angle: CoordinatedRegionedAngle) -> Self {
+    pub fn new(radius: f64, angle: CoordinatedRegionedAngle2D) -> Self {
         Self { radius, angle }
     }
 
     #[must_use]
-    pub fn convert_to(&self, coordinate_system: AnonymizedCoordinateSystem) -> PolarCoordinates {
+    pub fn convert_to(&self, coordinate_system: AnonymizedCoordinateSystem) -> PolarCoordinates2D {
         let new_angle = self.angle.convert_to(coordinate_system);
-        PolarCoordinates::new(self.radius, new_angle)
+        PolarCoordinates2D::new(self.radius, new_angle)
     }
 
     #[must_use]
-    pub fn to_cartesian(&self) -> CoordinatedPoint {
+    pub fn to_cartesian(&self) -> CoordinatedPoint2D {
         let angle_radians = self.angle.get_regioned_angle().radians();
         let x = self.radius * angle_radians.cos();
         let y = self.radius * angle_radians.sin();
-        CoordinatedPoint::new(self.angle.get_coordinate_system(), Vec3d::new(x, y, 0.0))
+        CoordinatedPoint2D::new(self.angle.get_coordinate_system(), Vec3d::new(x, y, 0.0))
     }
 
     #[must_use]
@@ -42,7 +42,7 @@ impl PolarCoordinates {
     }
 
     #[must_use]
-    pub fn get_angle(&self) -> CoordinatedRegionedAngle {
+    pub fn get_angle(&self) -> CoordinatedRegionedAngle2D {
         self.angle.clone()
     }
 

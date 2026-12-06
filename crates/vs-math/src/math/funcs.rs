@@ -9,19 +9,19 @@
 use rs_math3d::Vector;
 use rs_math3d::{Vec3d, Vector3};
 
-use super::{Circle, Line, Rectangle};
+use super::{Circle2D, Line2D, Rectangle2D};
 
 #[must_use]
-pub fn expand_rectangle(rectangle: &Rectangle, expansion: f64) -> Rectangle {
+pub fn expand_rectangle(rectangle: &Rectangle2D, expansion: f64) -> Rectangle2D {
     let top_left = rectangle.get_top_left();
     let bottom_right = rectangle.get_bottom_right();
     let expanded_top_left = Vec3d::new(top_left.x - expansion, top_left.y - expansion, 0.0);
     let expanded_bottom_right =
         Vec3d::new(bottom_right.x + expansion, bottom_right.y + expansion, 0.0);
-    Rectangle::new(expanded_top_left, expanded_bottom_right)
+    Rectangle2D::new(expanded_top_left, expanded_bottom_right)
 }
 
-pub(super) fn get_circle_line_intersection_points(circle: &Circle, line: &Line) -> Vec<Vec3d> {
+pub(super) fn get_circle_line_intersection_points(circle: &Circle2D, line: &Line2D) -> Vec<Vec3d> {
     let line_delta = line.end() - line.start();
     let center_offset = line.start() - circle.center();
 

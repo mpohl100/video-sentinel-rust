@@ -6,16 +6,16 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinatedCircle;
-use crate::math::CoordinatedPoint;
-use crate::math::CoordinatedRectangle;
+use crate::math::CoordinatedCircle2D;
+use crate::math::CoordinatedPoint2D;
+use crate::math::CoordinatedRectangle2D;
 use rs_math3d::Vec3d;
 
 #[derive(Clone)]
 pub struct CachedData {
-    bounding_box: CoordinatedRectangle,
-    bounding_circle: CoordinatedCircle,
-    center_of_mass: CoordinatedPoint,
+    bounding_box: CoordinatedRectangle2D,
+    bounding_circle: CoordinatedCircle2D,
+    center_of_mass: CoordinatedPoint2D,
     area: f64,
     average_color: Vec3d,
 }
@@ -23,9 +23,9 @@ pub struct CachedData {
 impl CachedData {
     #[must_use]
     pub fn new(
-        bounding_box: CoordinatedRectangle,
-        bounding_circle: CoordinatedCircle,
-        center_of_mass: CoordinatedPoint,
+        bounding_box: CoordinatedRectangle2D,
+        bounding_circle: CoordinatedCircle2D,
+        center_of_mass: CoordinatedPoint2D,
         area: f64,
         average_color: Vec3d,
     ) -> Self {
@@ -39,17 +39,17 @@ impl CachedData {
     }
 
     #[must_use]
-    pub fn get_bounding_box(&self) -> CoordinatedRectangle {
+    pub fn get_bounding_box(&self) -> CoordinatedRectangle2D {
         self.bounding_box.clone()
     }
 
     #[must_use]
-    pub fn get_bounding_circle(&self) -> CoordinatedCircle {
+    pub fn get_bounding_circle(&self) -> CoordinatedCircle2D {
         self.bounding_circle.clone()
     }
 
     #[must_use]
-    pub fn get_center_of_mass(&self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&self) -> CoordinatedPoint2D {
         self.center_of_mass.clone()
     }
 

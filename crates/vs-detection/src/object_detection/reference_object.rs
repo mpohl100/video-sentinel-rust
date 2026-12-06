@@ -110,8 +110,8 @@ mod tests {
 
     use crate::eye::TileParams;
     use crate::math::AnonymizedCoordinateSystem;
-    use crate::math::CoordinateSystem;
-    use crate::math::Rectangle as MathRectangle;
+    use crate::math::CoordinateSystem2D;
+    use crate::math::Rectangle2D as MathRectangle;
 
     use crate::mosaics::deduce_mosaics;
     use crate::object_detection::*;
@@ -247,14 +247,14 @@ mod tests {
         image: &WrappedRgbImage,
         position: Vec3d,
     ) -> Option<TracedRelativeMosaic> {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
         deduce_all_mosaics(image).into_iter().find(|mosaic| {
             mosaic.get_relative_mosaic().get_mosaic().contains_point(
-                &crate::math::CoordinatedPoint::new(global_coordinate_system.clone(), position),
+                &crate::math::CoordinatedPoint2D::new(global_coordinate_system.clone(), position),
             )
         })
     }

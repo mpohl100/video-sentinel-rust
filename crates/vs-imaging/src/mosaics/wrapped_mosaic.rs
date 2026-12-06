@@ -7,7 +7,7 @@
 )]
 
 use crate::{
-    math::{CoordinatedCircle, CoordinatedPoint, CoordinatedRectangle},
+    math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D},
     slices::SliceMatrix,
 };
 use rs_math3d::Vec3d;
@@ -29,19 +29,19 @@ impl WrappedMosaic {
     }
 
     #[must_use]
-    pub fn get_bounding_box(&self) -> CoordinatedRectangle {
+    pub fn get_bounding_box(&self) -> CoordinatedRectangle2D {
         let mut mosaic = self.mosaic.lock().unwrap();
         mosaic.get_bounding_box()
     }
 
     #[must_use]
-    pub fn get_bounding_circle(&self) -> CoordinatedCircle {
+    pub fn get_bounding_circle(&self) -> CoordinatedCircle2D {
         let mut mosaic = self.mosaic.lock().unwrap();
         mosaic.get_bounding_circle()
     }
 
     #[must_use]
-    pub fn get_center_of_mass(&self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&self) -> CoordinatedPoint2D {
         let mut mosaic = self.mosaic.lock().unwrap();
         mosaic.get_center_of_mass()
     }
@@ -53,7 +53,7 @@ impl WrappedMosaic {
     }
 
     #[must_use]
-    pub fn contains_point(&self, point: &CoordinatedPoint) -> bool {
+    pub fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
         let mosaic = self.mosaic.lock().unwrap();
         mosaic.contains_point(point)
     }
@@ -61,8 +61,8 @@ impl WrappedMosaic {
     #[must_use]
     pub fn deduce_longest_distance_point(
         &self,
-        point: &CoordinatedPoint,
-    ) -> Option<CoordinatedPoint> {
+        point: &CoordinatedPoint2D,
+    ) -> Option<CoordinatedPoint2D> {
         let mosaic = self.mosaic.lock().unwrap();
         mosaic.deduce_longest_distance_point(point)
     }

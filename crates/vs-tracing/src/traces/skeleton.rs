@@ -1,4 +1,4 @@
-use vs_math::math::CoordinateSystem;
+use vs_math2d::math::CoordinateSystem2D;
 
 use crate::math::AnonymizedCoordinateSystem;
 use crate::traces::funcs::f64_from_usize;
@@ -17,7 +17,7 @@ pub struct Skeleton {
 impl Default for Skeleton {
     fn default() -> Self {
         Self {
-            coordinate_system: AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+            coordinate_system: AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
                 Vec3d::new(0.0, 0.0, 0.0),
                 Vec3d::new(1.0, 0.0, 0.0),
                 Vec3d::new(0.0, 1.0, 0.0),
@@ -91,11 +91,12 @@ impl Skeleton {
             (midpoint, combined_radius)
         };
 
-        let combined_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
-            midpoint,
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
-        ));
+        let combined_coordinate_system =
+            AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
+                midpoint,
+                Vec3d::new(1.0, 0.0, 0.0),
+                Vec3d::new(0.0, 1.0, 0.0),
+            ));
         Skeleton {
             coordinate_system: combined_coordinate_system,
             delta_angle: self.delta_angle,

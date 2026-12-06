@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::Rectangle as MathRectangle;
+use crate::math::Rectangle2D as MathRectangle;
 use rs_math3d::Vec3d;
 
 #[derive(Clone, Copy)]

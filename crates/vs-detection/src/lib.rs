@@ -3,7 +3,7 @@
 #[allow(unused_imports)]
 pub(crate) use vs_imaging::{mosaics, slices};
 #[allow(unused_imports)]
-pub(crate) use vs_math::math;
+pub(crate) use vs_math2d::math;
 #[allow(unused_imports)]
 pub(crate) use vs_tracing::{traced_mosaics, traces};
 

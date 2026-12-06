@@ -7,12 +7,12 @@
 )]
 
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
-use crate::math::CoordinatedCircle;
-use crate::math::CoordinatedPoint;
-use crate::math::CoordinatedRectangle;
-use crate::math::Point;
-use crate::math::Rectangle as MathRectangle;
+use crate::math::CoordinateSystem2D;
+use crate::math::CoordinatedCircle2D;
+use crate::math::CoordinatedPoint2D;
+use crate::math::CoordinatedRectangle2D;
+use crate::math::Point2D;
+use crate::math::Rectangle2D as MathRectangle;
 use num_traits::ToPrimitive;
 use rs_math3d::{FloatVector, Vec3d};
 
@@ -53,8 +53,8 @@ impl SliceMatrix {
     #[must_use]
     pub fn deduce_longest_distance_point(
         &self,
-        point: &CoordinatedPoint,
-    ) -> Option<CoordinatedPoint> {
+        point: &CoordinatedPoint2D,
+    ) -> Option<CoordinatedPoint2D> {
         let mut longest_distance = 0.0;
         let mut longest_distance_point = None;
         for line in &self.lines {
@@ -255,15 +255,15 @@ impl SliceMatrix {
                 }
             }
         }
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ));
-        let tl_coordinated = CoordinatedPoint::new(global_coordinate_system.clone(), tl);
-        let br_coordinated = CoordinatedPoint::new(global_coordinate_system.clone(), br);
+        let tl_coordinated = CoordinatedPoint2D::new(global_coordinate_system.clone(), tl);
+        let br_coordinated = CoordinatedPoint2D::new(global_coordinate_system.clone(), br);
         let bounding_box =
-            CoordinatedRectangle::new(tl_coordinated.clone(), br_coordinated.clone());
+            CoordinatedRectangle2D::new(tl_coordinated.clone(), br_coordinated.clone());
         let center_of_mass =
             masses
                 .iter()
@@ -273,13 +273,13 @@ impl SliceMatrix {
                 })
                 / masses.iter().map(|(mass, _)| *mass).sum::<f64>();
         let coordinated_center_of_mass =
-            CoordinatedPoint::new(global_coordinate_system.clone(), center_of_mass);
+            CoordinatedPoint2D::new(global_coordinate_system.clone(), center_of_mass);
         let max_radius_from_center = masses
             .iter()
             .map(|(_, midpoint)| (*midpoint - center_of_mass).length())
             .fold(0.0, f64::max);
         let bounding_circle =
-            CoordinatedCircle::new(coordinated_center_of_mass.clone(), max_radius_from_center);
+            CoordinatedCircle2D::new(coordinated_center_of_mass.clone(), max_radius_from_center);
         let area = masses.iter().map(|(mass, _)| *mass).sum::<f64>();
 
         let average_color_vec = colors.iter().fold(Vec3d::new(0.0, 0.0, 0.0), |acc, pixel| {
@@ -299,8 +299,8 @@ impl SliceMatrix {
     }
 
     #[must_use]
-    pub fn contains_point(&self, point: &CoordinatedPoint) -> bool {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    pub fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
+        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -316,12 +316,12 @@ impl SliceMatrix {
             return false;
         }
         let line = &self.lines[usize_from_f64(y_coordinate - first_line_number)];
-        let point_rectangle_tl = Point::new(Vec3d::new(
+        let point_rectangle_tl = Point2D::new(Vec3d::new(
             global_point.get_x().floor(),
             global_point.get_y().floor(),
             0.0,
         ));
-        let point_rectangle_br = Point::new(Vec3d::new(
+        let point_rectangle_br = Point2D::new(Vec3d::new(
             (global_point.get_x() + 1.0).floor(),
             (global_point.get_y() + 1.0).floor(),
             0.0,

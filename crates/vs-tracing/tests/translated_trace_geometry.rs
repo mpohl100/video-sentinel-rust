@@ -1,9 +1,9 @@
 use rs_math3d::Vec3d;
 use vs_imaging::mosaics::WrappedMosaic;
 use vs_imaging::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
-use vs_math::math::{
-    AnonymizedCoordinateSystem, CoordinateSystem, CoordinatedPoint, CoordinatedRegionedAngle,
-    PolarCoordinates, RegionedAngle,
+use vs_math2d::math::{
+    AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D, CoordinatedRegionedAngle2D,
+    PolarCoordinates2D, RegionedAngle2D,
 };
 use vs_tracing::ring::{Pizza, RingSector};
 use vs_tracing::traces::{
@@ -21,19 +21,19 @@ fn close(actual: f64, expected: f64) {
 }
 
 fn global_cs() -> AnonymizedCoordinateSystem {
-    AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+    AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
     ))
 }
 
-fn coordinated_angle(degrees: f64) -> CoordinatedRegionedAngle {
-    CoordinatedRegionedAngle::new(global_cs(), RegionedAngle::new(degrees, 0.0, 360.0))
+fn coordinated_angle(degrees: f64) -> CoordinatedRegionedAngle2D {
+    CoordinatedRegionedAngle2D::new(global_cs(), RegionedAngle2D::new(degrees, 0.0, 360.0))
 }
 
-fn polar(radius: f64, degrees: f64) -> PolarCoordinates {
-    PolarCoordinates::new(radius, coordinated_angle(degrees))
+fn polar(radius: f64, degrees: f64) -> PolarCoordinates2D {
+    PolarCoordinates2D::new(radius, coordinated_angle(degrees))
 }
 
 fn sector(inner_radius: f64, outer_radius: f64, start: f64, end: f64) -> RingSector {
@@ -41,7 +41,7 @@ fn sector(inner_radius: f64, outer_radius: f64, start: f64, end: f64) -> RingSec
 }
 
 fn skeleton(num_directions: usize, radius: f64, origin: Vec3d) -> Skeleton {
-    let cs = AnonymizedCoordinateSystem::new_direct(CoordinateSystem::new(
+    let cs = AnonymizedCoordinateSystem::new_direct(CoordinateSystem2D::new(
         origin,
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
@@ -53,8 +53,8 @@ fn mosaic_fixture() -> WrappedMosaic {
     let cs = global_cs();
     let mut matrix = SliceMatrix::new(WrappedRgbImage::new_with_color(16, 16, [40, 80, 120]));
     for (line_number, y) in [(2_usize, 2.0), (3, 3.0)] {
-        let start = CoordinatedPoint::new(cs.clone(), Vec3d::new(2.0, y, 0.0));
-        let end = CoordinatedPoint::new(cs.clone(), Vec3d::new(5.0, y, 0.0));
+        let start = CoordinatedPoint2D::new(cs.clone(), Vec3d::new(2.0, y, 0.0));
+        let end = CoordinatedPoint2D::new(cs.clone(), Vec3d::new(5.0, y, 0.0));
         matrix.add(SliceLine::new(
             line_number,
             vec![AnnotatedSlice::new(Slice::new(&start, &end), line_number)],
@@ -74,14 +74,14 @@ fn ring_sector_area_center_distance_and_constructors() {
     close(center.x, 1.5_f64 / 2.0_f64.sqrt());
     close(center.y, 1.5_f64 / 2.0_f64.sqrt());
     close(
-        sector.get_max_distance_to_point(&CoordinatedPoint::new(
+        sector.get_max_distance_to_point(&CoordinatedPoint2D::new(
             global_cs(),
             Vec3d::new(0.0, 0.0, 0.0),
         )),
         2.0,
     );
     close(
-        sector.get_max_distance_to_point(&CoordinatedPoint::new(
+        sector.get_max_distance_to_point(&CoordinatedPoint2D::new(
             global_cs(),
             Vec3d::new(-1.0, -1.0, 0.0),
         )),

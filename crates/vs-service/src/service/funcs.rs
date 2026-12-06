@@ -10,7 +10,7 @@ use crate::bucketed_mosaics::BucketedMosaics;
 use crate::eye::deduce_bucketed_mosaics;
 use crate::eye::deduce_rectangles;
 use crate::math::AnonymizedCoordinateSystem;
-use crate::math::CoordinateSystem;
+use crate::math::CoordinateSystem2D;
 use crate::mosaics::AnonymizedMosaic;
 use crate::mosaics::Results;
 use crate::mosaics::deduce_mosaics;
@@ -85,7 +85,7 @@ pub(super) fn calculate_ordinary_mosaics(
     let connected_slices = find_connected_slices(&mut slices.clone());
     deduce_mosaics(
         connected_slices.clone(),
-        &crate::math::Rectangle::new(rectangle.get_top_left(), rectangle.get_bottom_right()),
+        &crate::math::Rectangle2D::new(rectangle.get_top_left(), rectangle.get_bottom_right()),
     )
     .into_iter()
     .map(|wrapped_relative_mosaic| {
@@ -106,7 +106,7 @@ pub(super) fn deduce_enriched_mosaic(
 ) -> EnrichedMosaic {
     let mosaic = anonymized_mosaic.get_mosaic();
     let slice_matrix = mosaic.get_slice_matrix();
-    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),

@@ -6,11 +6,11 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinateSystem;
+use crate::math::CoordinateSystem2D;
 use crate::{
     math::{
-        AnonymizedCoordinateSystem, CoordinatedCircle, CoordinatedPoint, CoordinatedRectangle,
-        Rectangle,
+        AnonymizedCoordinateSystem, CoordinatedCircle2D, CoordinatedPoint2D,
+        CoordinatedRectangle2D, Rectangle2D,
     },
     slices::{Rectangle as SliceRectangle, RelativeRectangle},
 };
@@ -21,12 +21,12 @@ use super::{CachedRelativeData, WrappedMosaic};
 #[derive(Clone)]
 pub(super) struct RelativeMosaic {
     mosaic: WrappedMosaic,
-    absolute_rectangle: Rectangle,
+    absolute_rectangle: Rectangle2D,
     cached_relative_data: Option<CachedRelativeData>,
 }
 
 impl RelativeMosaic {
-    pub fn new(mosaic: WrappedMosaic, absolute_rectangle: Rectangle) -> Self {
+    pub fn new(mosaic: WrappedMosaic, absolute_rectangle: Rectangle2D) -> Self {
         Self {
             mosaic,
             absolute_rectangle,
@@ -34,7 +34,7 @@ impl RelativeMosaic {
         }
     }
 
-    pub fn get_bounding_box(&mut self) -> CoordinatedRectangle {
+    pub fn get_bounding_box(&mut self) -> CoordinatedRectangle2D {
         self.calculate_cached_relative_data();
         self.cached_relative_data
             .as_ref()
@@ -42,7 +42,7 @@ impl RelativeMosaic {
             .get_bounding_box()
     }
 
-    pub fn get_bounding_circle(&mut self) -> CoordinatedCircle {
+    pub fn get_bounding_circle(&mut self) -> CoordinatedCircle2D {
         self.calculate_cached_relative_data();
         self.cached_relative_data
             .as_ref()
@@ -50,7 +50,7 @@ impl RelativeMosaic {
             .get_bounding_circle()
     }
 
-    pub fn get_center_of_mass(&mut self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&mut self) -> CoordinatedPoint2D {
         self.calculate_cached_relative_data();
         self.cached_relative_data
             .as_ref()
@@ -71,7 +71,7 @@ impl RelativeMosaic {
             .get_average_color_vec()
     }
 
-    pub fn get_absolute_rectangle(&self) -> Rectangle {
+    pub fn get_absolute_rectangle(&self) -> Rectangle2D {
         self.absolute_rectangle.clone()
     }
 
@@ -83,11 +83,12 @@ impl RelativeMosaic {
         if self.cached_relative_data.is_some() {
             return;
         }
-        let relative_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
-            Vec3d::new(0.0, 0.0, 0.0),
-            Vec3d::new(1.0, 0.0, 0.0),
-            Vec3d::new(0.0, 1.0, 0.0),
-        ));
+        let relative_coordinate_system =
+            AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
+                Vec3d::new(0.0, 0.0, 0.0),
+                Vec3d::new(1.0, 0.0, 0.0),
+                Vec3d::new(0.0, 1.0, 0.0),
+            ));
         let top_left = self.absolute_rectangle.get_top_left();
         let bottom_right = self.absolute_rectangle.get_bottom_right();
         let width = bottom_right.x - top_left.x;
@@ -111,7 +112,7 @@ impl RelativeMosaic {
             .convert_to(relative_coordinate_system.clone())
             .get_local_point();
         let horizontal_relative_radius = Self::map_to_relative_point(
-            &CoordinatedPoint::new(
+            &CoordinatedPoint2D::new(
                 relative_coordinate_system.clone(),
                 circle_center_global + Vec3d::new(radius, 0.0, 0.0),
             ),
@@ -122,7 +123,7 @@ impl RelativeMosaic {
         )
         .distance_to(&relative_circle_center);
         let vertical_relative_radius = Self::map_to_relative_point(
-            &CoordinatedPoint::new(
+            &CoordinatedPoint2D::new(
                 relative_coordinate_system.clone(),
                 circle_center_global + Vec3d::new(0.0, radius, 0.0),
             ),
@@ -132,7 +133,7 @@ impl RelativeMosaic {
             height,
         )
         .distance_to(&relative_circle_center);
-        let relative_bounding_circle = CoordinatedCircle::new(
+        let relative_bounding_circle = CoordinatedCircle2D::new(
             relative_circle_center,
             horizontal_relative_radius.max(vertical_relative_radius),
         );
@@ -154,14 +155,14 @@ impl RelativeMosaic {
     }
 
     fn map_to_relative_point(
-        point: &CoordinatedPoint,
+        point: &CoordinatedPoint2D,
         relative_coordinate_system: &AnonymizedCoordinateSystem,
         top_left: Vec3d,
         width: f64,
         height: f64,
-    ) -> CoordinatedPoint {
+    ) -> CoordinatedPoint2D {
         let converted_point = point.convert_to(relative_coordinate_system.clone());
-        CoordinatedPoint::new(
+        CoordinatedPoint2D::new(
             relative_coordinate_system.clone(),
             Vec3d::new(
                 (converted_point.get_x() - top_left.x) / width,
@@ -174,7 +175,7 @@ impl RelativeMosaic {
     fn get_relative_bounding_box(
         &self,
         relative_coordinate_system: AnonymizedCoordinateSystem,
-    ) -> CoordinatedRectangle {
+    ) -> CoordinatedRectangle2D {
         let bounding_box = SliceRectangle::new_from_math_rectangle(
             &self.mosaic.get_bounding_box().to_global_rectangle(),
         );
@@ -185,12 +186,12 @@ impl RelativeMosaic {
             RelativeRectangle::new_from_rectangles(bounding_box, absolute_rectangle);
         let relative_bounding_box =
             relative_rectangle.multiply_with_rectangle(unit_scale_reference);
-        CoordinatedRectangle::new(
-            CoordinatedPoint::new(
+        CoordinatedRectangle2D::new(
+            CoordinatedPoint2D::new(
                 relative_coordinate_system.clone(),
                 relative_bounding_box.get_top_left(),
             ),
-            CoordinatedPoint::new(
+            CoordinatedPoint2D::new(
                 relative_coordinate_system,
                 relative_bounding_box.get_bottom_right(),
             ),

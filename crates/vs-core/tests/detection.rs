@@ -11,9 +11,9 @@ use rs_math3d::Vec3d;
 use vs_core::bucketed_mosaics::BucketedMosaics;
 use vs_core::eye::TileParams;
 use vs_core::math::AnonymizedCoordinateSystem;
-use vs_core::math::CoordinateSystem;
-use vs_core::math::CoordinatedPoint;
-use vs_core::math::Rectangle as MathRectangle;
+use vs_core::math::CoordinateSystem2D;
+use vs_core::math::CoordinatedPoint2D;
+use vs_core::math::Rectangle2D as MathRectangle;
 use vs_core::mosaics::{ColoredRectangle, Results, deduce_mosaics};
 use vs_core::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
 use vs_core::slices::{
@@ -219,7 +219,7 @@ fn deduce_mosaic_at_position(
     position: Vec3d,
     do_grayscale: bool,
 ) -> Option<TracedRelativeMosaic> {
-    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+    let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec3d::new(0.0, 0.0, 0.0),
         Vec3d::new(1.0, 0.0, 0.0),
         Vec3d::new(0.0, 1.0, 0.0),
@@ -231,7 +231,7 @@ fn deduce_mosaic_at_position(
             mosaic
                 .get_relative_mosaic()
                 .get_mosaic()
-                .contains_point(&CoordinatedPoint::new(
+                .contains_point(&CoordinatedPoint2D::new(
                     global_coordinate_system.clone(),
                     position,
                 ))

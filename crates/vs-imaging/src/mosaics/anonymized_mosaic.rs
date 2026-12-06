@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::{CoordinatedCircle, CoordinatedPoint, CoordinatedRectangle};
+use crate::math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D};
 use rs_math3d::Vec3d;
 
 use super::{Results, WrappedMosaic, WrappedRelativeMosaic};
@@ -41,7 +41,7 @@ impl AnonymizedMosaic {
     }
 
     #[must_use]
-    pub fn get_bounding_box(&self) -> CoordinatedRectangle {
+    pub fn get_bounding_box(&self) -> CoordinatedRectangle2D {
         match self {
             AnonymizedMosaic::Absolute(mosaic) => mosaic.get_bounding_box(),
             AnonymizedMosaic::Relative(relative_mosaic) => relative_mosaic.get_bounding_box(),
@@ -49,7 +49,7 @@ impl AnonymizedMosaic {
     }
 
     #[must_use]
-    pub fn get_bounding_circle(&self) -> CoordinatedCircle {
+    pub fn get_bounding_circle(&self) -> CoordinatedCircle2D {
         match self {
             AnonymizedMosaic::Absolute(mosaic) => mosaic.get_bounding_circle(),
             AnonymizedMosaic::Relative(relative_mosaic) => relative_mosaic.get_bounding_circle(),
@@ -57,7 +57,7 @@ impl AnonymizedMosaic {
     }
 
     #[must_use]
-    pub fn get_center_of_mass(&self) -> CoordinatedPoint {
+    pub fn get_center_of_mass(&self) -> CoordinatedPoint2D {
         match self {
             AnonymizedMosaic::Absolute(mosaic) => mosaic.get_center_of_mass(),
             AnonymizedMosaic::Relative(relative_mosaic) => relative_mosaic.get_center_of_mass(),

@@ -29,16 +29,16 @@ impl RatioLine {
 mod tests {
     use super::*;
     use crate::math::AnonymizedCoordinateSystem;
-    use crate::math::CoordinateSystem;
+    use crate::math::CoordinateSystem2D;
     use crate::traces::funcs::combine_close_slices;
     use crate::traces::funcs::compare_lines;
     use crate::traces::funcs::get_overlaps;
 
-    use crate::math::CoordinatedPoint;
-    use crate::math::CoordinatedRegionedAngle;
-    use crate::math::PolarCoordinates;
+    use crate::math::CoordinatedPoint2D;
+    use crate::math::CoordinatedRegionedAngle2D;
+    use crate::math::PolarCoordinates2D;
 
-    use crate::math::RegionedAngle;
+    use crate::math::RegionedAngle2D;
     use crate::mosaics::WrappedMosaic;
     use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
     use crate::traces::*;
@@ -63,26 +63,26 @@ mod tests {
     }
 
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
-        AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec3d::new(0.0, 0.0, 0.0),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
         ))
     }
 
-    fn point(x: f64, y: f64) -> CoordinatedPoint {
-        CoordinatedPoint::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
+    fn point(x: f64, y: f64) -> CoordinatedPoint2D {
+        CoordinatedPoint2D::new(global_coordinate_system(), Vec3d::new(x, y, 0.0))
     }
 
-    fn regioned_angle(degrees: f64) -> CoordinatedRegionedAngle {
-        CoordinatedRegionedAngle::new(
+    fn regioned_angle(degrees: f64) -> CoordinatedRegionedAngle2D {
+        CoordinatedRegionedAngle2D::new(
             global_coordinate_system(),
-            RegionedAngle::new(degrees, 0.0, 360.0),
+            RegionedAngle2D::new(degrees, 0.0, 360.0),
         )
     }
 
-    fn polar(radius: f64, degrees: f64) -> PolarCoordinates {
-        PolarCoordinates::new(radius, regioned_angle(degrees))
+    fn polar(radius: f64, degrees: f64) -> PolarCoordinates2D {
+        PolarCoordinates2D::new(radius, regioned_angle(degrees))
     }
 
     fn polar_slice(start_radius: f64, end_radius: f64) -> PolarSlice {
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn deduce_slices_from_mosaic_produces_ordered_finite_slices() {
         let mosaic = square_mosaic();
-        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem::new(
+        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             mosaic.get_center_of_mass().get_local_point(),
             Vec3d::new(1.0, 0.0, 0.0),
             Vec3d::new(0.0, 1.0, 0.0),
@@ -429,7 +429,10 @@ mod tests {
 
         let slices = deduce_slices_from_mosaic(
             std::slice::from_ref(&mosaic),
-            &CoordinatedRegionedAngle::new(coordinate_system, RegionedAngle::new(45.0, 0.0, 360.0)),
+            &CoordinatedRegionedAngle2D::new(
+                coordinate_system,
+                RegionedAngle2D::new(45.0, 0.0, 360.0),
+            ),
             mosaic.get_bounding_circle().get_radius(),
         );
 

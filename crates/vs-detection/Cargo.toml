@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-vs-math.workspace = true
+vs-math2d.workspace = true
 vs-imaging.workspace = true
 vs-tracing.workspace = true
 rs-math3d.workspace = true
