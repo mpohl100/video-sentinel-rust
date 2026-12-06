@@ -1,7 +1,7 @@
 use super::*;
 
-#[derive(Debug)]
-pub(super) struct CoordinateSystem3D {
+#[derive(Clone, Debug)]
+pub struct CoordinateSystem3D {
     pub(super) origin: Vec3d,
     pub(super) x_axis: Vec3d,
     pub(super) y_axis: Vec3d,
