@@ -1,0 +1,258 @@
+use super::*;
+
+#[derive(Debug)]
+pub(super) struct CoordinateSystem3D {
+    pub(super) origin: Vec3d,
+    pub(super) x_axis: Vec3d,
+    pub(super) y_axis: Vec3d,
+    pub(super) z_axis: Vec3d,
+}
+
+impl CoordinateSystem3D {
+    pub fn new(origin: Vec3d, x_axis: Vec3d, y_axis: Vec3d, z_axis: Vec3d) -> Self {
+        let normalized_x_axis = x_axis.normalize();
+        let normalized_y_axis = y_axis.normalize();
+        let normalized_z_axis = z_axis.normalize();
+        // Assert the axes are orthogonal
+        let xy_dot_product = normalized_x_axis.dot(&normalized_y_axis);
+        let xz_dot_product = normalized_x_axis.dot(&normalized_z_axis);
+        let yz_dot_product = normalized_y_axis.dot(&normalized_z_axis);
+        assert!(
+            xy_dot_product.abs() < 1e-6,
+            "X and Y axes are not orthogonal: dot product = {}, x_axis = {:?}, y_axis = {:?}",
+            xy_dot_product,
+            normalized_x_axis,
+            normalized_y_axis
+        );
+        assert!(
+            xz_dot_product.abs() < 1e-6,
+            "X and Z axes are not orthogonal: dot product = {}, x_axis = {:?}, z_axis = {:?}",
+            xz_dot_product,
+            normalized_x_axis,
+            normalized_z_axis
+        );
+        assert!(
+            yz_dot_product.abs() < 1e-6,
+            "Y and Z axes are not orthogonal: dot product = {}, y_axis = {:?}, z_axis = {:?}",
+            yz_dot_product,
+            normalized_y_axis,
+            normalized_z_axis
+        );
+        Self {
+            origin,
+            x_axis: normalized_x_axis,
+            y_axis: normalized_y_axis,
+            z_axis: normalized_z_axis,
+        }
+    }
+
+    pub fn from_x_and_z_axes(origin: Vec3d, x_axis: Vec3d, z_axis: Vec3d) -> Self {
+        let normalized_x_axis = x_axis.normalize();
+        let normalized_z_axis = z_axis.normalize();
+        let normalized_y_axis = cross(&normalized_z_axis, &normalized_x_axis).normalize();
+        // Assert the axes are orthogonal
+        let xy_dot_product = normalized_x_axis.dot(&normalized_y_axis);
+        let xz_dot_product = normalized_x_axis.dot(&normalized_z_axis);
+        let yz_dot_product = normalized_y_axis.dot(&normalized_z_axis);
+        assert!(
+            xy_dot_product.abs() < 1e-6,
+            "X and Y axes are not orthogonal: dot product = {}, x_axis = {:?}, y_axis = {:?}",
+            xy_dot_product,
+            normalized_x_axis,
+            normalized_y_axis
+        );
+        assert!(
+            xz_dot_product.abs() < 1e-6,
+            "X and Z axes are not orthogonal: dot product = {}, x_axis = {:?}, z_axis = {:?}",
+            xz_dot_product,
+            normalized_x_axis,
+            normalized_z_axis
+        );
+        assert!(
+            yz_dot_product.abs() < 1e-6,
+            "Y and Z axes are not orthogonal: dot product = {}, y_axis = {:?}, z_axis = {:?}",
+            yz_dot_product,
+            normalized_y_axis,
+            normalized_z_axis
+        );
+        Self {
+            origin,
+            x_axis: normalized_x_axis,
+            y_axis: normalized_y_axis,
+            z_axis: normalized_z_axis,
+        }
+    }
+
+    pub fn rotate_z_axis_to(&mut self, target_z_axis: Vec3d) {
+        let (axis, angle) = self.get_axis_and_angle(self.z_axis, target_z_axis);
+        self.rotate_around_axis(axis, angle);
+    }
+
+    pub fn get_axis_and_angle(&self, start_axis: Vec3d, target_axis: Vec3d) -> (Vec3d, f64) {
+        let start = start_axis.normalize();
+        let target = target_axis.normalize();
+
+        let mut axis = start.cross(&target);
+        let sin_angle = axis.norm();
+        let cos_angle = start.dot(&target).clamp(-1.0, 1.0);
+        let angle;
+
+        if sin_angle < 1e-10 {
+            if cos_angle > 0.0 {
+                return (Vec3d::new(1.0, 0.0, 0.0), 0.0);
+            }
+            let mut helper = Vec3d::new(1.0, 0.0, 0.0);
+            if start.dot(&helper).abs() < 1e-6 {
+                helper = Vec3d::new(0.0, 1.0, 0.0);
+            }
+            axis = start.cross(&helper).normalize();
+            angle = PI;
+        } else {
+            axis /= sin_angle;
+            angle = sin_angle.atan2(cos_angle);
+        }
+        (axis, angle)
+    }
+
+    pub fn rotate(&mut self, angle: RegionedAngle3D) {
+        self.rotate_around_z_axis(angle);
+    }
+
+    pub fn rotate_around_z_axis(&mut self, angle: RegionedAngle3D) {
+        let radians = angle.radians();
+        let cosine = radians.cos();
+        let sine = radians.sin();
+        let vec = Vec3d::new(1.0, 0.0, 0.0);
+        let rotation_matrix_around_z =
+            Mat3d::new(cosine, -sine, 0.0, sine, cosine, 0.0, 0.0, 0.0, 1.0);
+        let rotated_vec = rotation_matrix_around_z * vec;
+        let global_coordinate_system = global_coordinate_system();
+        let coordinated_rotated_point = CoordinatedPoint3D::new(
+            WrappedCoordinateSystem3D::new(self.origin, self.x_axis, self.y_axis, self.z_axis),
+            rotated_vec,
+        );
+        let converted_rotated_point =
+            coordinated_rotated_point.convert_to(global_coordinate_system);
+        let new_x_axis = (converted_rotated_point.local_coordinates - self.origin).normalize();
+        let new_z_axis = self.z_axis;
+        let new_y_axis = new_z_axis.cross(&new_x_axis).normalize();
+
+        self.x_axis = new_x_axis;
+        self.y_axis = new_y_axis;
+        self.z_axis = new_z_axis;
+    }
+
+    pub fn rotate_around_y_axis(&mut self, angle: RegionedAngle3D) {
+        let radians = angle.radians();
+        let cosine = radians.cos();
+        let sine = radians.sin();
+        let vec = Vec3d::new(1.0, 0.0, 0.0);
+        let rotation_matrix_around_y =
+            Mat3d::new(cosine, 0.0, sine, 0.0, 1.0, 0.0, -sine, 0.0, cosine);
+        let rotated_vec = rotation_matrix_around_y * vec;
+        let global_coordinate_system = global_coordinate_system();
+        let coordinated_rotated_point = CoordinatedPoint3D::new(
+            WrappedCoordinateSystem3D::new(self.origin, self.x_axis, self.y_axis, self.z_axis),
+            rotated_vec,
+        );
+        let converted_rotated_point =
+            coordinated_rotated_point.convert_to(global_coordinate_system);
+        let new_x_axis = (converted_rotated_point.local_coordinates - self.origin).normalize();
+        let new_y_axis = self.y_axis;
+        let new_z_axis = new_x_axis.cross(&new_y_axis).normalize();
+
+        self.x_axis = new_x_axis;
+        self.y_axis = new_y_axis;
+        self.z_axis = new_z_axis;
+    }
+
+    pub fn rotate_around_x_axis(&mut self, angle: RegionedAngle3D) {
+        let radians = angle.radians();
+        let cosine = radians.cos();
+        let sine = radians.sin();
+        let vec = Vec3d::new(0.0, 1.0, 0.0);
+        let rotation_matrix_around_x =
+            Mat3d::new(1.0, 0.0, 0.0, 0.0, cosine, -sine, 0.0, sine, cosine);
+        let rotated_vec = rotation_matrix_around_x * vec;
+        let global_coordinate_system = global_coordinate_system();
+        let coordinated_rotated_point = CoordinatedPoint3D::new(
+            WrappedCoordinateSystem3D::new(self.origin, self.x_axis, self.y_axis, self.z_axis),
+            rotated_vec,
+        );
+        let converted_rotated_point =
+            coordinated_rotated_point.convert_to(global_coordinate_system);
+        let new_y_axis = (converted_rotated_point.local_coordinates - self.origin).normalize();
+        let new_x_axis = self.x_axis;
+        let new_z_axis = new_x_axis.cross(&new_y_axis).normalize();
+
+        self.x_axis = new_x_axis;
+        self.y_axis = new_y_axis;
+        self.z_axis = new_z_axis;
+    }
+
+    fn rotate_around_axis(&mut self, axis: Vec3d, angle: f64) {
+        let norm = axis.norm();
+        if norm == 0.0 {
+            panic!("Axis vector cannot be zero");
+        }
+        let normalized_axis = axis.normalize();
+        let rotation_matrix = self.get_rotation_matrix(normalized_axis, angle);
+        self.apply_rotation_matrix(rotation_matrix);
+    }
+
+    pub fn get_rotation_matrix(&self, axis: Vec3d, angle: f64) -> Mat3d<f64> {
+        let (x, y, z) = (axis.x, axis.y, axis.z);
+
+        let c = angle.cos();
+        let s = angle.sin();
+        let t = 1.0 - c;
+
+        Mat3d::new(
+            t * x * x + c,
+            t * x * y - s * z,
+            t * x * z + s * y,
+            t * x * y + s * z,
+            t * y * y + c,
+            t * y * z - s * x,
+            t * x * z - s * y,
+            t * y * z + s * x,
+            t * z * z + c,
+        )
+    }
+
+    pub fn apply_rotation_matrix(&mut self, rotation_matrix: Mat3d<f64>) {
+        self.x_axis = rotation_matrix * self.x_axis;
+        self.y_axis = rotation_matrix * self.y_axis;
+        self.z_axis = rotation_matrix * self.z_axis;
+    }
+
+    pub fn to_local(&self, point: CoordinatedPoint3D) -> CoordinatedPoint3D {
+        let global_point = point.wrapped_coordinate_system.to_global(point.clone());
+        let local_coordinates = self.to_local_coordinates(global_point);
+        CoordinatedPoint3D::new(
+            WrappedCoordinateSystem3D::new(self.origin, self.x_axis, self.y_axis, self.z_axis),
+            local_coordinates,
+        )
+    }
+
+    pub fn convert_from_global(&self, point: Vec3d) -> CoordinatedPoint3D {
+        let local_coordinates = self.to_local_coordinates(point);
+        CoordinatedPoint3D::new(
+            WrappedCoordinateSystem3D::new(self.origin, self.x_axis, self.y_axis, self.z_axis),
+            local_coordinates,
+        )
+    }
+
+    pub fn to_global(&self, point: CoordinatedPoint3D) -> Vec3d {
+        let local = point.local_coordinates;
+        self.origin + self.x_axis * local.x + self.y_axis * local.y + self.z_axis * local.z
+    }
+
+    pub(super) fn to_local_coordinates(&self, global: Vec3d) -> Vec3d {
+        let relative = global - self.origin;
+        let x = dot(&relative, &self.x_axis) / dot(&self.x_axis, &self.x_axis);
+        let y = dot(&relative, &self.y_axis) / dot(&self.y_axis, &self.y_axis);
+        let z = dot(&relative, &self.z_axis) / dot(&self.z_axis, &self.z_axis);
+        Vec3d::new(x, y, z)
+    }
+}
