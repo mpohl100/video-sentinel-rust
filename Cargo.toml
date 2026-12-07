@@ -13,7 +13,7 @@ members = [
     "apps/video-sentinel-exe",
     "apps/video-sentinel-service",
     "apps/video-sentinel-ros2",
-    "apps/trace-probe",
+    "apps/trace-probe", "apps/video-sentinel-android-backend",
 ]
 
 [workspace.package]
