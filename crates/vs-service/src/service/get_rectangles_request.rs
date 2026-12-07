@@ -54,6 +54,10 @@ impl SessionCalculation {
         tokio::spawn(run_worker(receiver, Arc::clone(&self.state)));
     }
 
+    async fn is_active(&self) -> bool {
+        self.state.lock().await.active.is_some()
+    }
+
     async fn start<F>(
         &self,
         mut session: Session,
@@ -132,6 +136,11 @@ impl GetRectanglesCalculation {
 impl GetRectanglesRequest {
     pub(super) fn new(session: Session) -> Self {
         Self { session }
+    }
+
+    /// Returns whether this session currently has a rectangle calculation in progress.
+    pub async fn is_calculation_active(&self) -> bool {
+        self.session.calculation().is_active().await
     }
 
     pub async fn get_rectangles_with<F>(self, image_factory: F) -> GetRectanglesResult
@@ -414,6 +423,36 @@ mod tests {
     use std::sync::{Arc, Condvar};
 
     struct DropSignal(Option<tokio::sync::oneshot::Sender<()>>);
+
+    #[tokio::test]
+    async fn service_reports_not_started_active_finished_and_independent_sessions() {
+        let mut service = ordinary_service();
+        service.create_ordinary_session("independent", basic_params(), Results::Absolute);
+
+        assert_eq!(service.is_calculation_active("ordinary").await, Some(false));
+        assert_eq!(
+            service.is_calculation_active("independent").await,
+            Some(false)
+        );
+        assert_eq!(service.is_calculation_active("missing").await, None);
+
+        let request = service.get_rectangles_request("ordinary").unwrap();
+        let calculation = request
+            .try_start_with(|| {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                Ok(WrappedRgbImage::new_with_color(8, 8, [255, 255, 255]))
+            })
+            .await
+            .unwrap();
+        assert_eq!(service.is_calculation_active("ordinary").await, Some(true));
+        assert_eq!(
+            service.is_calculation_active("independent").await,
+            Some(false)
+        );
+
+        let _result = calculation.result().await;
+        assert_eq!(service.is_calculation_active("ordinary").await, Some(false));
+    }
 
     #[tokio::test]
     async fn color_filter_parallel_chunks_preserve_order_and_match_any_filter() {
@@ -746,6 +785,13 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         assert!(!task.is_finished());
         assert!(!success(task.await.unwrap()).is_empty());
+    }
+
+    fn basic_params() -> BasicParamsInput {
+        BasicParamsInput {
+            do_grayscale: false,
+            gradient_threshold: 15,
+        }
     }
 
     fn ordinary_service() -> Service {

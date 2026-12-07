@@ -26,3 +26,5 @@ target
 /target
 
 /video
+# Generated Kotlin UniFFI bindings
+**/target/**/kotlin/

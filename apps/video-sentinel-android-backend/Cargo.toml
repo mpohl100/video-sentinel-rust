@@ -3,7 +3,26 @@ name = "video-sentinel-android-backend"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+crate-type = ["cdylib", "lib"]
+
 [dependencies]
+vs-imaging.workspace = true
+vs-service.workspace = true
+vs-core.workspace = true
+tokio.workspace = true
+uniffi = { version = "=0.33.0", features = ["tokio"] }
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "preview_setup"
+harness = false
+
+[build-dependencies]
+camino = "1.1"
+uniffi = { version = "=0.33.0", features = ["bindgen", "build"] }
 
 [lints]
 workspace = true
