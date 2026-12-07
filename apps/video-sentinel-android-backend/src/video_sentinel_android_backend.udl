@@ -1,0 +1,125 @@
+namespace video_sentinel_android_backend {
+    string to_string(FrameCalculationStatus status);
+};
+
+enum FrameCalculationStatus { "NotStarted", "InProgress", "Done" };
+enum RectanglesQueryStatus { "NotRequested", "Requested" };
+enum PreviewColor { "Red", "Green", "Blue" };
+[Error]
+enum PreviewError { "InvalidFrame", "ServiceLockPoisoned", "SessionConfigurationFailed", "RuntimeUnavailable", "CalculationFailed" };
+
+dictionary BasicPreviewParams {
+    boolean do_grayscale;
+    u8 gradient_threshold;
+};
+dictionary EyePreviewParams {
+    f64 tile_x;
+    f64 tile_y;
+    f64 bucket_delta;
+    u64 num_skeleton;
+    f64 target_similarity;
+};
+dictionary ObjectPreviewParams {
+    f64 tile_x;
+    f64 tile_y;
+    f64 bucket_delta;
+    u64 num_skeleton;
+    f64 target_similarity;
+};
+dictionary ReferenceObjectInput {
+    string object_id;
+    string ascii_art;
+    u32 image_width;
+    u32 image_height;
+    sequence<u8> image_rgb;
+    f64 rectangle_x;
+    f64 rectangle_y;
+    f64 rectangle_width;
+    f64 rectangle_height;
+};
+dictionary PreviewRectangle {
+    f64 x;
+    f64 y;
+    f64 width;
+    f64 height;
+    string label;
+    PreviewColor color;
+};
+
+interface VideoSentinelService {
+    constructor();
+};
+interface VideoPreview {
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params);
+    [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
+    [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
+    [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
+    [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    PreviewRectangle get_red_rectangle();
+    [Throws=PreviewError] void update_calculation_status();
+    void adjust_task_graph();
+    void toggle_view();
+    [Throws=PreviewError] string? get_last_error();
+};
+interface EyePreview {
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params);
+    [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
+    [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
+    [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
+    [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    PreviewRectangle get_red_rectangle();
+    [Throws=PreviewError] void update_calculation_status();
+    void adjust_task_graph();
+    [Throws=PreviewError] void update_eye_params(EyePreviewParams params);
+    void toggle_view();
+    [Throws=PreviewError] string? get_last_error();
+};
+interface ScanningPreview {
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params);
+    [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
+    [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
+    [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
+    [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    PreviewRectangle get_red_rectangle();
+    [Throws=PreviewError] void update_calculation_status();
+    void adjust_task_graph();
+    [Throws=PreviewError] void update_eye_params(EyePreviewParams params);
+    void toggle_view();
+    [Throws=PreviewError] string? get_last_error();
+};
+interface SingleShapePreview {
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, ObjectPreviewParams object_params, ReferenceObjectInput reference_object);
+    [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
+    [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
+    [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
+    [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    PreviewRectangle get_red_rectangle();
+    [Throws=PreviewError] void update_calculation_status();
+    void adjust_task_graph();
+    void toggle_view();
+    [Throws=PreviewError] string? get_last_error();
+};
+interface MultipleObjectPreview {
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, ObjectPreviewParams object_params, sequence<ReferenceObjectInput> reference_objects);
+    [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
+    [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
+    [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
+    [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    PreviewRectangle get_red_rectangle();
+    [Throws=PreviewError] void update_calculation_status();
+    void adjust_task_graph();
+    void toggle_view();
+    [Throws=PreviewError] string? get_last_error();
+};
+interface ScannedObjectPreview {
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params, ObjectPreviewParams object_params);
+    [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
+    [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
+    [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
+    [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    PreviewRectangle get_red_rectangle();
+    [Throws=PreviewError] void update_calculation_status();
+    void adjust_task_graph();
+    [Throws=PreviewError] void toggle_view();
+    [Throws=PreviewError] string? get_last_error();
+};

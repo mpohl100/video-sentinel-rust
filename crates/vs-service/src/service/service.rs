@@ -657,6 +657,17 @@ impl Service {
         };
         request.get_rectangles_with(move || Ok(image)).await
     }
+
+    /// Returns whether the named session currently has a rectangle calculation in progress.
+    ///
+    /// Returns `None` when the session does not exist.
+    pub async fn is_calculation_active(&self, session_id: &str) -> Option<bool> {
+        Some(
+            self.get_rectangles_request(session_id)?
+                .is_calculation_active()
+                .await,
+        )
+    }
 }
 
 fn refresh_eye_cache(eye_session: &mut super::EyeSession) {
