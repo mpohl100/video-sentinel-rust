@@ -9,9 +9,6 @@
 use num_traits::ToPrimitive;
 use vs_core::bucketed_mosaics::BucketedMosaics;
 use vs_core::eye::TileParams;
-use vs_core::math::AnonymizedCoordinateSystem;
-use vs_core::math::CoordinateSystem2D;
-use vs_core::math::CoordinatedPoint2D;
 use vs_core::math::Rectangle2D as MathRectangle;
 use vs_core::math::Vec2D;
 use vs_core::mosaics::{ColoredRectangle, Results, deduce_mosaics};
@@ -21,6 +18,7 @@ use vs_core::slices::{
 };
 use vs_core::traced_mosaics::TracedRelativeMosaic;
 use vs_core::traces::TraceParams;
+use vs_math2d::math::Point2D;
 
 const EPSILON: f64 = 1e-8;
 

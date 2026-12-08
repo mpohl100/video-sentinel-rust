@@ -129,8 +129,6 @@ mod tests {
     use super::*;
 
     use crate::eye::TileParams;
-    use crate::math::AnonymizedCoordinateSystem;
-    use crate::math::CoordinateSystem2D;
     use crate::math::Rectangle2D as MathRectangle;
 
     use crate::mosaics::deduce_mosaics;
