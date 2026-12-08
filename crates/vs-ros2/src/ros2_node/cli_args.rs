@@ -176,9 +176,11 @@ session:
                     ReferenceObjectYaml::AsciiArt {
                         object_id,
                         ascii_art,
+                        include_biggest_mosaics_number,
                     } => {
                         assert_eq!(object_id, "ref");
                         assert_eq!(ascii_art, ".##.\n####\n.##.\n");
+                        assert_eq!(*include_biggest_mosaics_number, None);
                     }
                     ReferenceObjectYaml::ImagePath { .. } => {
                         panic!("expected ASCII-art reference object");
