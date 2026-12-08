@@ -1,0 +1,13 @@
+[package]
+name = "vs-session-config"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vs-core.workspace = true
+vs-service.workspace = true
+serde.workspace = true
+serde_yaml.workspace = true
+
+[lints]
+workspace = true

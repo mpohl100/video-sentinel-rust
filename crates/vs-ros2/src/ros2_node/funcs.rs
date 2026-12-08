@@ -7,10 +7,8 @@
 )]
 
 use crate::service::{
-    AddColorFilterResult, CreateEyeSessionResult, CreateObjectSessionResult,
-    CreateOrdinarySessionResult, GetRectanglesCalculation, GetRectanglesRequest,
-    GetRectanglesResult, GetTrianglesCalculation, ProcessThreeDTriangleFrameResult, Service,
-    ThreeDTriangleCalibration, ThreeDTriangleFrame,
+    GetRectanglesCalculation, GetRectanglesRequest, GetRectanglesResult, GetTrianglesCalculation,
+    ProcessThreeDTriangleFrameResult, Service, ThreeDTriangleCalibration, ThreeDTriangleFrame,
 };
 use crate::slices::{Rectangle, WrappedRgbImage};
 use clap::Parser;
@@ -33,8 +31,8 @@ use super::{
     BoundingBox2D, CameraInfo, CliArgs, ColorRgba, CompressedSensorImage, Detection2D,
     Detection2DArray, DiagnosticArray, DiagnosticKeyValue, DiagnosticStatus, Header, Image, Marker,
     MatchedFrame, MeshFile, ObjectHypothesis, ObjectHypothesisWithPose, Point, Point2D, Pose,
-    Pose2D, PoseWithCovariance, Quaternion, ReferenceObjectYaml, Ros2NodeConfig, RosSessionType,
-    SessionConfig, TFMessage, TfBuffer, ThreeDFrameSynchronizer, Vector3,
+    Pose2D, PoseWithCovariance, Quaternion, Ros2NodeConfig, RosSessionType, SessionConfig,
+    TFMessage, TfBuffer, ThreeDFrameSynchronizer, Vector3,
 };
 
 pub(super) const IMAGE_TYPE_PACKAGE: &str = "sensor_msgs";
@@ -267,175 +265,11 @@ pub(super) fn output_header(input: &Header, output_frame_id: Option<&str>) -> He
     }
 }
 
-fn configure_color_filters(
-    service: &mut Service,
-    session_id: &str,
-    color_filters: &[super::session_config::ColorFilterYaml],
-) -> Result<(), Box<dyn Error>> {
-    for filter in color_filters {
-        match service.add_color_filter(
-            session_id,
-            filter.color.into(),
-            filter.threshold_for_color.into(),
-        ) {
-            AddColorFilterResult::Success => {}
-            AddColorFilterResult::SessionNotFound => {
-                return Err(
-                    format!("session {session_id} not found while adding color filter").into(),
-                );
-            }
-            AddColorFilterResult::SessionTypeDoesNotSupportColorFilters => {
-                return Err(format!("session {session_id} does not support color filters").into());
-            }
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn configure_service(
     service: &mut Service,
     config: &Ros2NodeConfig,
 ) -> Result<(), Box<dyn Error>> {
-    match &config.session() {
-        SessionConfig::Ordinary {
-            id,
-            basic_params,
-            results,
-            color_filters,
-        } => {
-            match service.create_ordinary_session(
-                id,
-                basic_params.into_input(),
-                results.into_results(),
-            ) {
-                CreateOrdinarySessionResult::Success => {}
-                CreateOrdinarySessionResult::SessionAlreadyExists => {
-                    return Err(format!("session {id} already exists").into());
-                }
-            }
-            configure_color_filters(service, id, color_filters)
-        }
-        SessionConfig::Eye {
-            id,
-            basic_params,
-            results,
-            eye_params,
-        } => match service.create_eye_session(
-            id,
-            basic_params.into_input(),
-            eye_params.into_input(),
-            results.into_results(),
-        ) {
-            CreateEyeSessionResult::Success => Ok(()),
-            CreateEyeSessionResult::SessionAlreadyExists => {
-                Err(format!("session {id} already exists").into())
-            }
-        },
-        SessionConfig::Object {
-            id,
-            basic_params,
-            results,
-            object_detection_params,
-            color_filters,
-            reference_objects,
-        } => {
-            match service.create_object_session(
-                id,
-                basic_params.into_input(),
-                object_detection_params.into_input(),
-                results.into_results(),
-            ) {
-                CreateObjectSessionResult::Success => {}
-                CreateObjectSessionResult::SessionAlreadyExists => {
-                    return Err(format!("session {id} already exists").into());
-                }
-            }
-
-            configure_color_filters(service, id, color_filters)?;
-            for reference_object in reference_objects {
-                match reference_object {
-                    ReferenceObjectYaml::ImagePath {
-                        object_id,
-                        image_path,
-                        surrounding_rectangle,
-                    } => {
-                        let image = WrappedRgbImage::from_file(image_path.to_str().ok_or_else(
-                            || {
-                                format!(
-                                    "reference image path is not valid UTF-8: {}",
-                                    image_path.display()
-                                )
-                            },
-                        )?)?;
-                        match service.add_object_to_be_detected_as_image(
-                            id,
-                            object_id,
-                            &image,
-                            surrounding_rectangle.into_rectangle(),
-                        ) {
-                            crate::service::AddObjectToBeDetectedResult::Success => {}
-                            crate::service::AddObjectToBeDetectedResult::SessionNotFound => {
-                                return Err(
-                                    format!(
-                                        "session {id} not found while loading reference object"
-                                    )
-                                    .into(),
-                                );
-                            }
-                            crate::service::AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => {
-                                return Err(format!("session {id} does not support reference objects").into());
-                            }
-                            crate::service::AddObjectToBeDetectedResult::NoReferenceMosaicsDetected => {
-                                return Err(format!(
-                                    "reference image {} did not produce any reference mosaics matching the configured rectangle and color filters",
-                                    image_path.display()
-                                )
-                                .into());
-                            }
-                        }
-                    }
-                    ReferenceObjectYaml::AsciiArt {
-                        object_id,
-                        ascii_art,
-                    } => match service.add_object_to_be_detected_as_ascii_art(
-                        id,
-                        object_id,
-                        ascii_art,
-                    ) {
-                        crate::service::AddObjectToBeDetectedResult::Success => {}
-                        crate::service::AddObjectToBeDetectedResult::SessionNotFound => {
-                            return Err(
-                                format!("session {id} not found while loading reference object")
-                                    .into(),
-                            );
-                        }
-                        crate::service::AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => {
-                            return Err(format!("session {id} does not support reference objects").into());
-                        }
-                        crate::service::AddObjectToBeDetectedResult::NoReferenceMosaicsDetected => {
-                            return Err(format!(
-                                "ASCII-art reference object `{object_id}` did not produce any reference mosaics matching the configured color filters"
-                            )
-                            .into());
-                        }
-                    },
-                }
-            }
-
-            Ok(())
-        }
-        SessionConfig::ThreeDTriangle { id, .. } => {
-            match service.create_three_d_triangle_session(id, None) {
-                crate::service::CreateThreeDTriangleSessionResult::Success => Ok(()),
-                crate::service::CreateThreeDTriangleSessionResult::SessionAlreadyExists => {
-                    Err(format!("session {id} already exists").into())
-                }
-                crate::service::CreateThreeDTriangleSessionResult::InvalidInput(error) => {
-                    Err(format!("invalid 3D triangle session calibration: {error}").into())
-                }
-            }
-        }
-    }
+    config.session().configure_service(service)
 }
 
 async fn run_three_d_triangle(
@@ -1201,30 +1035,6 @@ pub(super) fn default_node_name() -> String {
 
 pub(super) fn default_node_namespace() -> String {
     "/".to_string()
-}
-
-pub(super) fn default_gradient_threshold() -> u8 {
-    15
-}
-
-pub(super) fn default_do_grayscale() -> bool {
-    true
-}
-
-pub(super) fn default_tile_fraction() -> f64 {
-    0.1
-}
-
-pub(super) fn default_num_skeleton() -> usize {
-    18
-}
-
-pub(super) fn default_bucket_delta() -> f64 {
-    0.05
-}
-
-pub(super) fn default_target_similarity() -> f64 {
-    0.7
 }
 
 pub(super) fn default_max_message_age_ms() -> u64 {

@@ -7,17 +7,22 @@
 )]
 
 use crate::slices::WrappedRgbImage;
-use async_graphql::{Context, EmptySubscription, Error, Result, Schema, Upload};
+use async_graphql::{Context, Error, Result, Schema, Upload};
 use std::io::Read;
 
-use super::{GraphqlAppState, MutationRoot, QueryRoot};
+use super::{GraphqlAppState, MutationRoot, QueryRoot, SubscriptionRoot};
 
-pub type VideoSentinelSchema = Schema<QueryRoot, MutationRoot, EmptySubscription>;
+pub type VideoSentinelSchema = Schema<QueryRoot, MutationRoot, SubscriptionRoot>;
 
 #[must_use]
 pub fn create_schema() -> VideoSentinelSchema {
-    Schema::build(QueryRoot, MutationRoot, EmptySubscription)
-        .data(GraphqlAppState::default())
+    create_schema_with_state(GraphqlAppState::default())
+}
+
+#[must_use]
+pub fn create_schema_with_state(state: GraphqlAppState) -> VideoSentinelSchema {
+    Schema::build(QueryRoot, MutationRoot, SubscriptionRoot)
+        .data(state)
         .finish()
 }
 

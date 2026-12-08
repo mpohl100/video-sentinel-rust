@@ -9,6 +9,7 @@ vs-service.workspace = true
 rs-math3d.workspace = true
 async-graphql.workspace = true
 tokio.workspace = true
+futures.workspace = true
 
 [dev-dependencies]
 async-graphql-axum.workspace = true

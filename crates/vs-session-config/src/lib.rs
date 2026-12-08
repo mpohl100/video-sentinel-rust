@@ -1,0 +1,618 @@
+//! Shared YAML configuration for Video Sentinel service sessions.
+
+#![warn(clippy::pedantic)]
+#![allow(
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::too_many_lines
+)]
+
+use serde::Deserialize;
+use std::error::Error;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use vs_core::math::Vec2D;
+use vs_core::mosaics::Results;
+use vs_core::slices::{Rectangle, WrappedRgbImage};
+use vs_service::service::{
+    AddColorFilterResult, AddObjectToBeDetectedResult, BasicParamsInput, CreateEyeSessionResult,
+    CreateObjectSessionResult, CreateOrdinarySessionResult, CreateThreeDTriangleSessionResult,
+    EyeParamsInput, ObjectDetectionParamsInput, Service, TileParamsInput, TraceParamsInput,
+};
+
+fn default_do_grayscale() -> bool {
+    true
+}
+
+fn default_gradient_threshold() -> u8 {
+    15
+}
+
+fn default_tile_fraction() -> f64 {
+    0.1
+}
+
+fn default_num_skeleton() -> usize {
+    18
+}
+
+fn default_bucket_delta() -> f64 {
+    0.05
+}
+
+fn default_target_similarity() -> f64 {
+    0.7
+}
+
+fn default_frame_max_time_difference_ms() -> u64 {
+    30
+}
+
+fn default_max_pending_messages() -> usize {
+    10
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct BasicParamsYaml {
+    #[serde(default = "default_do_grayscale")]
+    pub do_grayscale: bool,
+    #[serde(default = "default_gradient_threshold")]
+    pub gradient_threshold: u8,
+}
+
+impl Default for BasicParamsYaml {
+    fn default() -> Self {
+        Self {
+            do_grayscale: default_do_grayscale(),
+            gradient_threshold: default_gradient_threshold(),
+        }
+    }
+}
+
+impl BasicParamsYaml {
+    fn into_input(self) -> BasicParamsInput {
+        BasicParamsInput {
+            do_grayscale: self.do_grayscale,
+            gradient_threshold: self.gradient_threshold,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct TileParamsYaml {
+    #[serde(default = "default_tile_fraction")]
+    pub tile_x: f64,
+    #[serde(default = "default_tile_fraction")]
+    pub tile_y: f64,
+}
+
+impl Default for TileParamsYaml {
+    fn default() -> Self {
+        Self {
+            tile_x: default_tile_fraction(),
+            tile_y: default_tile_fraction(),
+        }
+    }
+}
+
+impl TileParamsYaml {
+    fn into_input(self) -> TileParamsInput {
+        TileParamsInput {
+            tile_x: self.tile_x,
+            tile_y: self.tile_y,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct TraceParamsYaml {
+    #[serde(default = "default_num_skeleton")]
+    pub num_skeleton: usize,
+}
+
+impl Default for TraceParamsYaml {
+    fn default() -> Self {
+        Self {
+            num_skeleton: default_num_skeleton(),
+        }
+    }
+}
+
+impl TraceParamsYaml {
+    fn into_input(self) -> TraceParamsInput {
+        TraceParamsInput {
+            num_skeleton: self.num_skeleton,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct EyeParamsYaml {
+    #[serde(default)]
+    pub tile_params: TileParamsYaml,
+    #[serde(default = "default_bucket_delta")]
+    pub bucket_delta: f64,
+    #[serde(default)]
+    pub trace_params: TraceParamsYaml,
+    #[serde(default = "default_target_similarity")]
+    pub target_similarity: f64,
+}
+
+impl Default for EyeParamsYaml {
+    fn default() -> Self {
+        Self {
+            tile_params: TileParamsYaml::default(),
+            bucket_delta: default_bucket_delta(),
+            trace_params: TraceParamsYaml::default(),
+            target_similarity: default_target_similarity(),
+        }
+    }
+}
+
+impl EyeParamsYaml {
+    fn into_input(self) -> EyeParamsInput {
+        EyeParamsInput {
+            tile_params: self.tile_params.into_input(),
+            bucket_delta: self.bucket_delta,
+            trace_params: self.trace_params.into_input(),
+            target_similarity: self.target_similarity,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct ObjectDetectionParamsYaml {
+    #[serde(default)]
+    pub tile_params: TileParamsYaml,
+    #[serde(default = "default_bucket_delta")]
+    pub bucket_delta: f64,
+    #[serde(default)]
+    pub trace_params: TraceParamsYaml,
+    #[serde(default = "default_target_similarity")]
+    pub target_similarity: f64,
+}
+
+impl Default for ObjectDetectionParamsYaml {
+    fn default() -> Self {
+        Self {
+            tile_params: TileParamsYaml::default(),
+            bucket_delta: default_bucket_delta(),
+            trace_params: TraceParamsYaml::default(),
+            target_similarity: default_target_similarity(),
+        }
+    }
+}
+
+impl ObjectDetectionParamsYaml {
+    fn into_input(self) -> ObjectDetectionParamsInput {
+        ObjectDetectionParamsInput {
+            tile_params: self.tile_params.into_input(),
+            bucket_delta: self.bucket_delta,
+            trace_params: self.trace_params.into_input(),
+            target_similarity: self.target_similarity,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultsModeYaml {
+    Absolute,
+    Relative,
+}
+
+impl Default for ResultsModeYaml {
+    fn default() -> Self {
+        Self::Absolute
+    }
+}
+
+impl ResultsModeYaml {
+    fn into_results(self) -> Results {
+        match self {
+            Self::Absolute => Results::Absolute,
+            Self::Relative => Results::Relative,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct RgbColorYaml {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+}
+
+impl From<RgbColorYaml> for vs_service::service::RgbColor {
+    fn from(value: RgbColorYaml) -> Self {
+        Self {
+            red: value.red,
+            green: value.green,
+            blue: value.blue,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct ColorFilterYaml {
+    pub color: RgbColorYaml,
+    pub threshold_for_color: RgbColorYaml,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Point2Yaml {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct RectangleYaml {
+    pub top_left: Point2Yaml,
+    pub bottom_right: Point2Yaml,
+}
+
+impl RectangleYaml {
+    fn into_rectangle(self) -> Rectangle {
+        Rectangle::new(
+            Vec2D::new(self.top_left.x, self.top_left.y),
+            Vec2D::new(self.bottom_right.x, self.bottom_right.y),
+        )
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum ReferenceObjectYaml {
+    ImagePath {
+        object_id: String,
+        image_path: PathBuf,
+        surrounding_rectangle: RectangleYaml,
+    },
+    AsciiArt {
+        object_id: String,
+        ascii_art: String,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SessionConfig {
+    Ordinary {
+        id: String,
+        #[serde(default)]
+        basic_params: BasicParamsYaml,
+        #[serde(default)]
+        results: ResultsModeYaml,
+        #[serde(default)]
+        color_filters: Vec<ColorFilterYaml>,
+    },
+    Eye {
+        id: String,
+        #[serde(default)]
+        basic_params: BasicParamsYaml,
+        #[serde(default)]
+        results: ResultsModeYaml,
+        #[serde(default)]
+        eye_params: EyeParamsYaml,
+    },
+    Object {
+        id: String,
+        #[serde(default)]
+        basic_params: BasicParamsYaml,
+        #[serde(default)]
+        results: ResultsModeYaml,
+        #[serde(default)]
+        color_filters: Vec<ColorFilterYaml>,
+        #[serde(default)]
+        object_detection_params: ObjectDetectionParamsYaml,
+        #[serde(default)]
+        reference_objects: Vec<ReferenceObjectYaml>,
+    },
+    ThreeDTriangle {
+        id: String,
+        #[serde(
+            default = "default_frame_max_time_difference_ms",
+            alias = "max_timestamp_difference_ms"
+        )]
+        frame_max_time_difference_ms: u64,
+        #[serde(default = "default_max_pending_messages")]
+        max_pending_messages: usize,
+    },
+}
+
+impl SessionConfig {
+    #[must_use]
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Ordinary { id, .. }
+            | Self::Eye { id, .. }
+            | Self::Object { id, .. }
+            | Self::ThreeDTriangle { id, .. } => id,
+        }
+    }
+
+    #[must_use]
+    pub fn results(&self) -> ResultsModeYaml {
+        match self {
+            Self::Ordinary { results, .. }
+            | Self::Eye { results, .. }
+            | Self::Object { results, .. } => *results,
+            Self::ThreeDTriangle { .. } => ResultsModeYaml::Absolute,
+        }
+    }
+
+    pub fn resolve_paths(&mut self, yaml_path: &Path) {
+        let Some(base_dir) = yaml_path.parent() else {
+            return;
+        };
+        if let Self::Object {
+            reference_objects, ..
+        } = self
+        {
+            for reference in reference_objects {
+                if let ReferenceObjectYaml::ImagePath { image_path, .. } = reference
+                    && image_path.is_relative()
+                {
+                    *image_path = base_dir.join(&*image_path);
+                }
+            }
+        }
+    }
+
+    pub fn validate_reference_objects(&self) -> Result<(), Box<dyn Error>> {
+        if let Self::Object {
+            reference_objects, ..
+        } = self
+        {
+            for reference in reference_objects {
+                match reference {
+                    ReferenceObjectYaml::ImagePath { image_path, .. } => {
+                        if !image_path.exists() {
+                            return Err(format!(
+                                "reference image `{}` does not exist",
+                                image_path.display()
+                            )
+                            .into());
+                        }
+                    }
+                    ReferenceObjectYaml::AsciiArt {
+                        object_id,
+                        ascii_art,
+                    } => {
+                        if ascii_art.trim().is_empty() {
+                            return Err(format!(
+                                "ASCII-art reference object `{object_id}` must not be empty"
+                            )
+                            .into());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn configure_service(&self, service: &mut Service) -> Result<(), Box<dyn Error>> {
+        match self {
+            Self::Ordinary {
+                id,
+                basic_params,
+                results,
+                color_filters,
+            } => {
+                match service.create_ordinary_session(
+                    id,
+                    basic_params.into_input(),
+                    results.into_results(),
+                ) {
+                    CreateOrdinarySessionResult::Success => {}
+                    CreateOrdinarySessionResult::SessionAlreadyExists => {
+                        return Err(format!("session {id} already exists").into());
+                    }
+                }
+                configure_color_filters(service, id, color_filters)
+            }
+            Self::Eye {
+                id,
+                basic_params,
+                results,
+                eye_params,
+            } => match service.create_eye_session(
+                id,
+                basic_params.into_input(),
+                eye_params.into_input(),
+                results.into_results(),
+            ) {
+                CreateEyeSessionResult::Success => Ok(()),
+                CreateEyeSessionResult::SessionAlreadyExists => {
+                    Err(format!("session {id} already exists").into())
+                }
+            },
+            Self::Object {
+                id,
+                basic_params,
+                results,
+                color_filters,
+                object_detection_params,
+                reference_objects,
+            } => {
+                match service.create_object_session(
+                    id,
+                    basic_params.into_input(),
+                    object_detection_params.into_input(),
+                    results.into_results(),
+                ) {
+                    CreateObjectSessionResult::Success => {}
+                    CreateObjectSessionResult::SessionAlreadyExists => {
+                        return Err(format!("session {id} already exists").into());
+                    }
+                }
+
+                configure_color_filters(service, id, color_filters)?;
+                for reference in reference_objects {
+                    add_reference_object(service, id, reference)?;
+                }
+                Ok(())
+            }
+            Self::ThreeDTriangle { id, .. } => {
+                match service.create_three_d_triangle_session(id, None) {
+                    CreateThreeDTriangleSessionResult::Success => Ok(()),
+                    CreateThreeDTriangleSessionResult::SessionAlreadyExists => {
+                        Err(format!("session {id} already exists").into())
+                    }
+                    CreateThreeDTriangleSessionResult::InvalidInput(error) => {
+                        Err(format!("invalid 3D triangle session calibration: {error}").into())
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn configure_color_filters(
+    service: &mut Service,
+    session_id: &str,
+    filters: &[ColorFilterYaml],
+) -> Result<(), Box<dyn Error>> {
+    for filter in filters {
+        match service.add_color_filter(
+            session_id,
+            filter.color.into(),
+            filter.threshold_for_color.into(),
+        ) {
+            AddColorFilterResult::Success => {}
+            AddColorFilterResult::SessionNotFound => {
+                return Err(
+                    format!("session {session_id} not found while adding color filter").into(),
+                );
+            }
+            AddColorFilterResult::SessionTypeDoesNotSupportColorFilters => {
+                return Err(format!("session {session_id} does not support color filters").into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn add_reference_object(
+    service: &mut Service,
+    session_id: &str,
+    reference: &ReferenceObjectYaml,
+) -> Result<(), Box<dyn Error>> {
+    let result = match reference {
+        ReferenceObjectYaml::ImagePath {
+            object_id,
+            image_path,
+            surrounding_rectangle,
+        } => {
+            let path = image_path.to_str().ok_or_else(|| {
+                format!(
+                    "reference image path is not valid UTF-8: {}",
+                    image_path.display()
+                )
+            })?;
+            let image = WrappedRgbImage::from_file(path)?;
+            service.add_object_to_be_detected_as_image(
+                session_id,
+                object_id,
+                &image,
+                surrounding_rectangle.into_rectangle(),
+            )
+        }
+        ReferenceObjectYaml::AsciiArt {
+            object_id,
+            ascii_art,
+        } => service.add_object_to_be_detected_as_ascii_art(session_id, object_id, ascii_art),
+    };
+
+    match result {
+        AddObjectToBeDetectedResult::Success => Ok(()),
+        AddObjectToBeDetectedResult::SessionNotFound => {
+            Err(format!("session {session_id} not found while loading reference object").into())
+        }
+        AddObjectToBeDetectedResult::NoReferenceMosaicsDetected => match reference {
+            ReferenceObjectYaml::ImagePath { image_path, .. } => Err(format!(
+                "reference image {} did not produce any reference mosaics matching the configured rectangle and color filters",
+                image_path.display()
+            )
+            .into()),
+            ReferenceObjectYaml::AsciiArt { object_id, .. } => Err(format!(
+                "ASCII-art reference object `{object_id}` did not produce any reference mosaics matching the configured color filters"
+            )
+            .into()),
+        },
+        AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => {
+            Err(format!("session {session_id} does not support reference objects").into())
+        }
+    }
+}
+
+pub fn load_session_config(path: &Path) -> Result<SessionConfig, Box<dyn Error>> {
+    let contents = fs::read_to_string(path)?;
+    let mut config: SessionConfig = serde_yaml::from_str(&contents)?;
+    config.resolve_paths(path);
+    config.validate_reference_objects()?;
+    Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yaml_defaults_match_existing_ros_session_defaults() {
+        let session: SessionConfig = serde_yaml::from_str("type: eye\nid: eye-session\n").unwrap();
+        let SessionConfig::Eye {
+            basic_params,
+            eye_params,
+            ..
+        } = session
+        else {
+            panic!("expected eye session");
+        };
+
+        assert!(basic_params.do_grayscale);
+        assert_eq!(basic_params.gradient_threshold, 15);
+        assert!((eye_params.tile_params.tile_x - 0.1).abs() < f64::EPSILON);
+        assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
+        assert_eq!(eye_params.trace_params.num_skeleton, 18);
+        assert!((eye_params.target_similarity - 0.7).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn reference_image_paths_resolve_relative_to_yaml_file() {
+        let mut session: SessionConfig = serde_yaml::from_str(
+            "type: object\nid: objects\nreference_objects:\n  - source: image_path\n    object_id: target\n    image_path: refs/target.png\n    surrounding_rectangle:\n      top_left: { x: 0.0, y: 0.0 }\n      bottom_right: { x: 1.0, y: 1.0 }\n",
+        )
+        .unwrap();
+        session.resolve_paths(Path::new("/tmp/config/session.yaml"));
+
+        let SessionConfig::Object {
+            reference_objects, ..
+        } = session
+        else {
+            panic!("expected object session");
+        };
+        let ReferenceObjectYaml::ImagePath { image_path, .. } = &reference_objects[0] else {
+            panic!("expected image reference");
+        };
+        assert_eq!(image_path, Path::new("/tmp/config/refs/target.png"));
+    }
+
+    #[test]
+    fn triangle_config_keeps_legacy_timestamp_alias_and_defaults() {
+        let config: SessionConfig = serde_yaml::from_str(
+            "type: three_d_triangle\nid: triangles\nmax_timestamp_difference_ms: 7\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            config,
+            SessionConfig::ThreeDTriangle {
+                frame_max_time_difference_ms: 7,
+                max_pending_messages: 10,
+                ..
+            }
+        ));
+    }
+}

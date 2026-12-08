@@ -1,0 +1,25 @@
+[package]
+name = "video-sentinel-webrtc-exe"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vs-core.workspace = true
+vs-service.workspace = true
+vs-session-config.workspace = true
+vs-graphql.workspace = true
+webrtc.workspace = true
+rtp.workspace = true
+bytes.workspace = true
+openh264.workspace = true
+async-graphql.workspace = true
+async-graphql-axum.workspace = true
+axum.workspace = true
+axum-server.workspace = true
+rcgen.workspace = true
+clap.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

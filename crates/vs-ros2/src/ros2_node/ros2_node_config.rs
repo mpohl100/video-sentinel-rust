@@ -12,10 +12,8 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use super::{
-    NodeConfig, ReferenceObjectYaml, ResultsModeYaml, SessionConfig, TopicsConfig,
-    default_output_topic,
-};
+use super::{NodeConfig, RosSessionType, TopicsConfig, default_output_topic};
+use vs_session_config::{ResultsModeYaml, SessionConfig};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Ros2NodeConfig {
@@ -49,21 +47,7 @@ impl Ros2NodeConfig {
     }
 
     fn resolve_paths(&mut self, path: &Path) {
-        let Some(base_dir) = path.parent() else {
-            return;
-        };
-        if let SessionConfig::Object {
-            reference_objects, ..
-        } = &mut self.session
-        {
-            for reference_object in reference_objects {
-                if let ReferenceObjectYaml::ImagePath { image_path, .. } = reference_object
-                    && image_path.is_relative()
-                {
-                    *image_path = base_dir.join(&*image_path);
-                }
-            }
-        }
+        self.session.resolve_paths(path);
     }
 
     fn validate(&self) -> Result<(), Box<dyn Error>> {
@@ -75,35 +59,9 @@ impl Ros2NodeConfig {
             );
         }
 
+        self.session.validate_reference_objects()?;
+
         match &self.session {
-            SessionConfig::Object {
-                reference_objects, ..
-            } => {
-                for reference_object in reference_objects {
-                    match reference_object {
-                        ReferenceObjectYaml::ImagePath { image_path, .. } => {
-                            if !image_path.exists() {
-                                return Err(format!(
-                                    "reference image `{}` does not exist",
-                                    image_path.display()
-                                )
-                                .into());
-                            }
-                        }
-                        ReferenceObjectYaml::AsciiArt {
-                            object_id,
-                            ascii_art,
-                        } => {
-                            if ascii_art.trim().is_empty() {
-                                return Err(format!(
-                                    "ASCII-art reference object `{object_id}` must not be empty"
-                                )
-                                .into());
-                            }
-                        }
-                    }
-                }
-            }
             SessionConfig::ThreeDTriangle {
                 frame_max_time_difference_ms: _,
                 max_pending_messages,
@@ -132,7 +90,9 @@ impl Ros2NodeConfig {
                 Name::parse(self.topics.tf_static())
                     .map_err(|error| format!("invalid static TF topic: {error}"))?;
             }
-            SessionConfig::Ordinary { .. } | SessionConfig::Eye { .. } => {}
+            SessionConfig::Ordinary { .. }
+            | SessionConfig::Eye { .. }
+            | SessionConfig::Object { .. } => {}
         }
 
         Name::parse(self.topics.image())
@@ -148,6 +108,15 @@ impl Ros2NodeConfig {
         self.topics
             .output()
             .cloned()
-            .unwrap_or_else(|| default_output_topic(self.session.id(), self.session.kind()))
+            .unwrap_or_else(|| default_output_topic(self.session.id(), self.session_kind()))
+    }
+
+    fn session_kind(&self) -> RosSessionType {
+        match self.session {
+            SessionConfig::Ordinary { .. } => RosSessionType::Ordinary,
+            SessionConfig::Eye { .. } => RosSessionType::Eye,
+            SessionConfig::Object { .. } => RosSessionType::Object,
+            SessionConfig::ThreeDTriangle { .. } => RosSessionType::ThreeDTriangle,
+        }
     }
 }
