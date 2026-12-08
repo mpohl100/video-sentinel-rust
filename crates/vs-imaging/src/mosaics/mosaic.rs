@@ -7,7 +7,7 @@
 )]
 
 use crate::{
-    math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D},
+    math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D, Point2D},
     slices::{CachedData, SliceMatrix},
 };
 use rs_math3d::Vec3d;
@@ -67,8 +67,11 @@ impl Mosaic {
     }
 
     pub(super) fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
-        // convert the point to the global coordinate system and check if it is contained in the mosaic
         self.slice_matrix.contains_point(point)
+    }
+
+    pub(super) fn contains_global_point_fast(&self, point: &Point2D) -> bool {
+        self.slice_matrix.contains_global_point_fast(point)
     }
 
     pub(super) fn get_average_color(&mut self) -> Vec3d {

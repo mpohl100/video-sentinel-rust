@@ -7,7 +7,7 @@
 )]
 
 use crate::{
-    math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D},
+    math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D, Point2D},
     slices::SliceMatrix,
 };
 use rs_math3d::Vec3d;
@@ -56,6 +56,12 @@ impl WrappedMosaic {
     pub fn contains_point(&self, point: &CoordinatedPoint2D) -> bool {
         let mosaic = self.mosaic.lock().unwrap();
         mosaic.contains_point(point)
+    }
+
+    #[must_use]
+    pub fn contains_global_point_fast(&self, point: &Point2D) -> bool {
+        let mosaic = self.mosaic.lock().unwrap();
+        mosaic.contains_global_point_fast(point)
     }
 
     #[must_use]

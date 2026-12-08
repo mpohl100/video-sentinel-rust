@@ -658,8 +658,8 @@ fn deduce_mosaic_at_position(
         Vec2D::new(0.0, 1.0),
     ));
     deduce_all_mosaics(image).into_iter().find(|mosaic| {
-        mosaic.get_relative_mosaic().get_mosaic().contains_point(
-            &vs_core::math::CoordinatedPoint2D::new(global_coordinate_system.clone(), position),
+        mosaic.get_relative_mosaic().get_mosaic().contains_global_point_fast(
+            &Point2D::new(position),
         )
     })
 }

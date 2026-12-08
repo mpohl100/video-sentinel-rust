@@ -245,14 +245,9 @@ mod tests {
         image: &WrappedRgbImage,
         position: Vec2D,
     ) -> Option<TracedRelativeMosaic> {
-        let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
-            Vec2D::new(0.0, 0.0),
-            Vec2D::new(1.0, 0.0),
-            Vec2D::new(0.0, 1.0),
-        ));
         deduce_all_mosaics(image).into_iter().find(|mosaic| {
-            mosaic.get_relative_mosaic().get_mosaic().contains_point(
-                &crate::math::CoordinatedPoint2D::new(global_coordinate_system.clone(), position),
+            mosaic.get_relative_mosaic().get_mosaic().contains_global_point_fast(
+                &crate::math::Point2D::new(position),
             )
         })
     }
