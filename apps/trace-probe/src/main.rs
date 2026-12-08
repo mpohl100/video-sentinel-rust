@@ -10,8 +10,8 @@ use std::env;
 
 use num_traits::ToPrimitive;
 use vs_core::math::{
-    AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D,
-    Rectangle2D as MathRectangle, Vec2D, Point2D,
+    AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D, Point2D,
+    Rectangle2D as MathRectangle, Vec2D,
 };
 use vs_core::mosaics::{WrappedMosaic, deduce_mosaics};
 use vs_core::object_detection::ReferenceObject;
@@ -378,9 +378,7 @@ fn deduce_mosaic_at_position(
             traced_relative
                 .get_relative_mosaic()
                 .get_mosaic()
-                .contains_global_point_fast(&Point2D::new(
-                    position,
-                ))
+                .contains_global_point_fast(&Point2D::new(position))
         })
 }
 
