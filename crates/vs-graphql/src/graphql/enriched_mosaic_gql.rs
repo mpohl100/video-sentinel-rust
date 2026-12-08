@@ -10,7 +10,8 @@ use crate::service::EnrichedMosaic;
 
 use super::{CircleGql, ColorGql, RectangleGql, ResultsGql, RgbColorGql, SliceLineGql, Vec3Gql};
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EnrichedMosaicGql {
     bounding_box: RectangleGql,
     bounding_circle: CircleGql,

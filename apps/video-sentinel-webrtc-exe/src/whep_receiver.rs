@@ -8,7 +8,6 @@ use rtp::packetizer::Depacketizer;
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::time::{sleep, timeout};
 use vs_core::slices::WrappedRgbImage;
-use vs_graphql::graphql::GraphqlAppState;
 use vs_service::service::{GetRectanglesResult, Service};
 use webrtc::api::APIBuilder;
 use webrtc::api::media_engine::MediaEngine;
@@ -23,6 +22,8 @@ use webrtc::rtp_transceiver::rtp_codec::{RTCRtpCodecCapability, RTCRtpCodecParam
 use webrtc::rtp_transceiver::rtp_transceiver_direction::RTCRtpTransceiverDirection;
 use webrtc::rtp_transceiver::{RTCPFeedback, RTCRtpTransceiverInit};
 use webrtc::track::track_remote::TrackRemote;
+
+use crate::frame_publisher::{FrameResult, FrameResultPublisher};
 
 const INITIAL_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
@@ -41,7 +42,7 @@ pub async fn run_forever(
     turn_username: String,
     turn_credential: String,
     service: Arc<Mutex<Service>>,
-    graphql_state: GraphqlAppState,
+    publisher: FrameResultPublisher,
     session_id: String,
 ) -> Result<(), String> {
     let client = reqwest::Client::builder()
@@ -57,7 +58,7 @@ pub async fn run_forever(
             &whep_url,
             &ice_servers,
             Arc::clone(&service),
-            graphql_state.clone(),
+            publisher.clone(),
             session_id.clone(),
         )
         .await
@@ -91,7 +92,7 @@ async fn run_session(
     whep_url: &reqwest::Url,
     ice_servers: &[RTCIceServer],
     service: Arc<Mutex<Service>>,
-    graphql_state: GraphqlAppState,
+    publisher: FrameResultPublisher,
     session_id: String,
 ) -> Result<(), ReceiverError> {
     let mut media_engine = MediaEngine::default();
@@ -153,17 +154,18 @@ async fn run_session(
 
     let (track_error_sender, mut track_error_receiver) = mpsc::unbounded_channel();
     let track_service = Arc::clone(&service);
-    let track_state = graphql_state.clone();
+    let track_publisher = publisher.clone();
     let track_session_id = session_id.clone();
     peer.on_track(Box::new(move |track, _, _| {
         let track_service = Arc::clone(&track_service);
-        let track_state = track_state.clone();
+        let track_publisher = track_publisher.clone();
         let track_session_id = track_session_id.clone();
         let track_error_sender = track_error_sender.clone();
         Box::pin(async move {
             tokio::spawn(async move {
                 if let Err(error) =
-                    process_remote_track(track, track_service, track_state, track_session_id).await
+                    process_remote_track(track, track_service, track_publisher, track_session_id)
+                        .await
                 {
                     let _ = track_error_sender.send(error);
                 }
@@ -288,7 +290,7 @@ async fn perform_whep_handshake(
 async fn process_remote_track(
     track: Arc<TrackRemote>,
     service: Arc<Mutex<Service>>,
-    graphql_state: GraphqlAppState,
+    publisher: FrameResultPublisher,
     session_id: String,
 ) -> Result<(), ReceiverError> {
     let codec = track.codec();
@@ -371,7 +373,14 @@ async fn process_remote_track(
                     )));
                 }
             };
-            graphql_state.publish_frame_results(&session_id, frame_timestamp_ms, mosaics);
+            publisher
+                .publish(FrameResult {
+                    session_id: session_id.clone(),
+                    frame_timestamp_ms,
+                    mosaics,
+                })
+                .await
+                .map_err(ReceiverError::Fatal)?;
         }
     }
 }

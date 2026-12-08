@@ -6,6 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
+mod frame_publisher;
+mod rabbitmq_publisher;
 mod whep_receiver;
 
 use std::error::Error;
@@ -20,12 +22,21 @@ use axum::extract::State;
 use axum::response::Html;
 use axum::routing::post;
 use axum_server::tls_rustls::RustlsConfig;
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use tokio::sync::Mutex;
 
+use frame_publisher::FrameResultPublisher;
+use rabbitmq_publisher::RabbitMqFramePublisher;
 use vs_graphql::graphql::{GraphqlAppState, VideoSentinelSchema, create_schema_with_state};
 use vs_service::service::Service;
 use vs_session_config::{SessionConfig, load_session_config};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+enum OutputMode {
+    #[default]
+    Graphql,
+    Rabbitmq,
+}
 
 #[derive(Parser)]
 #[command(name = "video-sentinel-webrtc-exe")]
@@ -38,6 +49,18 @@ struct CliArgs {
 
     #[arg(long, default_value_t = 8080)]
     graphql_port: u16,
+
+    #[arg(long, value_enum, default_value = "graphql")]
+    output: OutputMode,
+
+    #[arg(long)]
+    rabbitmq_uri: Option<String>,
+
+    #[arg(long, default_value = "video-sentinel.frame-results")]
+    rabbitmq_exchange: String,
+
+    #[arg(long)]
+    rabbitmq_routing_key: Option<String>,
 
     #[arg(long = "ice-server")]
     ice_servers: Vec<String>,
@@ -75,24 +98,60 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let mut service = Service::new();
     config.configure_service(&mut service)?;
     let service = Arc::new(Mutex::new(service));
-    let graphql_state = GraphqlAppState::with_service(service.clone());
-    let schema = create_schema_with_state(graphql_state.clone());
 
-    let server = tokio::spawn(run_graphql_server(schema, args.graphql_port));
-    tokio::select! {
-        stream_result = whep_receiver::run_forever(
-            whep_url,
-            args.ice_servers,
-            args.turn_username.unwrap_or_default(),
-            args.turn_credential.unwrap_or_default(),
-            service,
-            graphql_state,
-            session_id,
-        ) => stream_result.map_err(Into::into),
-        server_result = server => match server_result {
-            Ok(Ok(())) => Err("GraphQL server stopped unexpectedly".into()),
-            Ok(Err(error)) => Err(error),
-            Err(error) => Err(format!("GraphQL server task failed: {error}").into()),
+    let common = (
+        whep_url,
+        args.ice_servers,
+        args.turn_username.unwrap_or_default(),
+        args.turn_credential.unwrap_or_default(),
+        service,
+        session_id,
+    );
+
+    match args.output {
+        OutputMode::Graphql => {
+            let graphql_state = GraphqlAppState::with_service(common.4.clone());
+            let schema = create_schema_with_state(graphql_state.clone());
+            let publisher = FrameResultPublisher::Graphql(graphql_state);
+            let server = tokio::spawn(run_graphql_server(schema, args.graphql_port));
+            tokio::select! {
+                stream_result = whep_receiver::run_forever(
+                    common.0,
+                    common.1,
+                    common.2,
+                    common.3,
+                    common.4,
+                    publisher,
+                    common.5,
+                ) => stream_result.map_err(Into::into),
+                server_result = server => match server_result {
+                    Ok(Ok(())) => Err("GraphQL server stopped unexpectedly".into()),
+                    Ok(Err(error)) => Err(error),
+                    Err(error) => Err(format!("GraphQL server task failed: {error}").into()),
+                }
+            }
+        }
+        OutputMode::Rabbitmq => {
+            let uri = args
+                .rabbitmq_uri
+                .or_else(|| std::env::var("RABBITMQ_URI").ok())
+                .ok_or("RabbitMQ output requires --rabbitmq-uri or RABBITMQ_URI")?;
+            let routing_key = args
+                .rabbitmq_routing_key
+                .unwrap_or_else(|| format!("frame-results.{}", common.5));
+            let rabbitmq_publisher =
+                RabbitMqFramePublisher::new(uri, args.rabbitmq_exchange, routing_key)?;
+            whep_receiver::run_forever(
+                common.0,
+                common.1,
+                common.2,
+                common.3,
+                common.4,
+                FrameResultPublisher::RabbitMq(rabbitmq_publisher),
+                common.5,
+            )
+            .await
+            .map_err(Into::into)
         }
     }
 }
@@ -136,4 +195,40 @@ async fn graphql_playground() -> Html<String> {
     Html(playground_source(
         GraphQLPlaygroundConfig::new("/graphql").subscription_endpoint("/graphql/ws"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CliArgs, OutputMode};
+    use clap::Parser;
+
+    #[test]
+    fn graphql_remains_the_default_output() {
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+        ])
+        .unwrap();
+        assert_eq!(args.output, OutputMode::Graphql);
+    }
+
+    #[test]
+    fn rabbitmq_can_be_selected_as_the_output() {
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--output",
+            "rabbitmq",
+            "--rabbitmq-uri",
+            "amqp://guest:guest@localhost:5672/%2f",
+        ])
+        .unwrap();
+        assert_eq!(args.output, OutputMode::Rabbitmq);
+    }
 }

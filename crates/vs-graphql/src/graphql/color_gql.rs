@@ -9,7 +9,8 @@
 use crate::slices::Color;
 use async_graphql::Enum;
 
-#[derive(Enum, Copy, Clone, Eq, PartialEq)]
+#[derive(Enum, Copy, Clone, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ColorGql {
     Red,
     Green,

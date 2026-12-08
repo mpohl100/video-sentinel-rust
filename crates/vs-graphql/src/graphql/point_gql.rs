@@ -6,7 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PointGql {
     x: f64,
     y: f64,

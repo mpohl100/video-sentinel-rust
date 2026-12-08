@@ -10,7 +10,8 @@ use crate::slices::Rectangle;
 
 use super::Vec3Gql;
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RectangleGql {
     top_left: Vec3Gql,
     bottom_right: Vec3Gql,

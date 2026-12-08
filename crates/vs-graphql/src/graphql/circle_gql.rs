@@ -10,7 +10,8 @@ use crate::service::Circle;
 
 use super::Vec3Gql;
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CircleGql {
     center: Vec3Gql,
     radius: f64,

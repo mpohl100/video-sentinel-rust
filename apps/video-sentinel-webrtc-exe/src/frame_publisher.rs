@@ -1,0 +1,31 @@
+use crate::rabbitmq_publisher::RabbitMqFramePublisher;
+use vs_graphql::graphql::GraphqlAppState;
+use vs_service::service::EnrichedMosaic;
+
+pub struct FrameResult {
+    pub session_id: String,
+    pub frame_timestamp_ms: i64,
+    pub mosaics: Vec<EnrichedMosaic>,
+}
+
+#[derive(Clone)]
+pub enum FrameResultPublisher {
+    Graphql(GraphqlAppState),
+    RabbitMq(RabbitMqFramePublisher),
+}
+
+impl FrameResultPublisher {
+    pub async fn publish(&self, frame: FrameResult) -> Result<(), String> {
+        match self {
+            Self::Graphql(state) => {
+                state.publish_frame_results(
+                    &frame.session_id,
+                    frame.frame_timestamp_ms,
+                    frame.mosaics,
+                );
+                Ok(())
+            }
+            Self::RabbitMq(publisher) => publisher.publish(frame).await,
+        }
+    }
+}
