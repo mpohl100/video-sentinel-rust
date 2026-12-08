@@ -14,7 +14,7 @@ use opencv::prelude::*;
 use tokio::runtime::{Builder, Runtime};
 use video_rs::{Decoder, Frame};
 use vs_core::eye::{EyeParams, TileParams, deduce_bucketed_mosaics, deduce_rectangles};
-use vs_core::math::{Rectangle2D as MathRectangle};
+use vs_core::math::Rectangle2D as MathRectangle;
 use vs_core::mosaics::{AnonymizedMosaic, Results, WrappedMosaic, deduce_mosaics};
 use vs_core::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
 use vs_core::slices::{
