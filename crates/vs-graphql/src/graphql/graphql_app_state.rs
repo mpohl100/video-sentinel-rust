@@ -36,6 +36,7 @@ impl GraphqlAppState {
         }
     }
 
+    #[must_use = "use the subscriber count or explicitly discard it"]
     pub fn publish_frame_results(
         &self,
         session_id: &str,

@@ -319,7 +319,7 @@ async fn process_remote_track(
         let (packet, _) = track.read_rtp().await.map_err(|error| {
             ReceiverError::Retryable(format!("remote WebRTC video track ended: {error}"))
         })?;
-        let Some((frame_timestamp_ms, access_unit)) = assembler.push(packet) else {
+        let Some((frame_timestamp_ms, access_unit)) = assembler.push(&packet) else {
             continue;
         };
         if access_unit.is_empty() {
@@ -328,10 +328,10 @@ async fn process_remote_track(
 
         let mut decoded_image = None;
         for nal_unit in openh264::nal_units(&access_unit) {
-            let decoded = decoder.decode(nal_unit).map_err(|error| {
+            let decoded_picture = decoder.decode(nal_unit).map_err(|error| {
                 ReceiverError::Retryable(format!("failed to decode H.264 frame: {error}"))
             })?;
-            if let Some(yuv) = decoded {
+            if let Some(yuv) = decoded_picture {
                 let (width, height) = yuv.dimensions();
                 let mut rgb_data = vec![0; yuv.rgb8_len()];
                 yuv.write_rgb8(&mut rgb_data);
@@ -404,7 +404,7 @@ impl H264FrameAssembler {
         }
     }
 
-    fn push(&mut self, packet: rtp::packet::Packet) -> Option<(i64, Bytes)> {
+    fn push(&mut self, packet: &rtp::packet::Packet) -> Option<(i64, Bytes)> {
         let timestamp = packet.header.timestamp;
         if self.current_timestamp != Some(timestamp) {
             self.current_timestamp = Some(timestamp);
@@ -513,13 +513,13 @@ mod tests {
         let mut first = Packet::default();
         first.header.timestamp = 90_000;
         first.payload = Bytes::from_static(&[0x65, 0x11, 0x22]);
-        assert!(assembler.push(first).is_none());
+        assert!(assembler.push(&first).is_none());
 
         let mut last = Packet::default();
         last.header.timestamp = 90_000;
         last.header.marker = true;
         last.payload = Bytes::from_static(&[0x61, 0x33, 0x44]);
-        let (timestamp_ms, access_unit) = assembler.push(last).unwrap();
+        let (timestamp_ms, access_unit) = assembler.push(&last).unwrap();
         assert_eq!(timestamp_ms, 0);
         assert_eq!(
             access_unit.as_ref(),
