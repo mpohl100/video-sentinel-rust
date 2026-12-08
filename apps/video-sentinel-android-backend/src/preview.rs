@@ -259,17 +259,21 @@ struct PreviewCore {
     session_id: String,
     /// Local lifecycle and service result snapshot.
     state: Arc<Mutex<PreviewState>>,
-    /// Positioned scanner rectangle, when this preview supports scanning.
+    /// Configured scanner rectangle, when this preview supports scanning.
     red_rectangle: Mutex<Option<PreviewRectangle>>,
 }
 impl PreviewCore {
     /// Creates the common implementation for one configured service session.
-    fn new(service: Arc<Mutex<Service>>, session_id: String) -> Self {
+    fn new(
+        service: Arc<Mutex<Service>>,
+        session_id: String,
+        red_rectangle: Option<PreviewRectangle>,
+    ) -> Self {
         Self {
             service,
             session_id,
             state: Arc::new(Mutex::new(PreviewState::default())),
-            red_rectangle: Mutex::new(None),
+            red_rectangle: Mutex::new(red_rectangle),
         }
     }
     /// Converts admitted RGB data and submits it to the service session.
@@ -385,7 +389,7 @@ impl PreviewCore {
             .status = status;
         Ok(status)
     }
-    /// Marks results requested and returns the latest completed rectangle list.
+    /// Marks results requested and appends the configured scanner rectangle when present.
     fn get_all_rectangles(&self) -> Result<Vec<PreviewRectangle>, PreviewError> {
         let mut state = self
             .state
@@ -395,7 +399,12 @@ impl PreviewCore {
         if state.error.is_some() {
             return Err(PreviewError::CalculationFailed);
         }
-        Ok(state.rectangles.clone())
+        let mut rectangles = state.rectangles.clone();
+        drop(state);
+        if let Some(red_rectangle) = self.configured_red_rectangle() {
+            rectangles.push(red_rectangle);
+        }
+        Ok(rectangles)
     }
     /// Reads the local rectangles-query transition.
     fn query_status(&self) -> Result<RectanglesQueryStatus, PreviewError> {
@@ -411,8 +420,8 @@ impl PreviewCore {
             .map(|state| state.error.clone())
             .map_err(|_| PreviewError::ServiceLockPoisoned)
     }
-    /// Returns a scanner rectangle only after one has been positioned.
-    fn positioned_red_rectangle(&self) -> Option<PreviewRectangle> {
+    /// Returns the configured scanner rectangle, when present.
+    fn configured_red_rectangle(&self) -> Option<PreviewRectangle> {
         match self.red_rectangle.lock() {
             Ok(rectangle) => rectangle.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
@@ -426,23 +435,6 @@ impl PreviewCore {
                 .into_inner()
                 .clone()
                 .unwrap_or_else(default_red_rectangle),
-        }
-    }
-    /// Positions the default scanner rectangle at the first frame center.
-    fn position_red_rectangle(&self, width: u32, height: u32) {
-        let mut rect = match self.red_rectangle.lock() {
-            Ok(rect) => rect,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if rect.is_none() {
-            *rect = Some(PreviewRectangle {
-                x: f64::from(width.saturating_sub(1) / 2),
-                y: f64::from(height.saturating_sub(1) / 2),
-                width: 1.0,
-                height: 1.0,
-                label: String::new(),
-                color: PreviewColor::Red,
-            });
         }
     }
 }
@@ -644,7 +636,7 @@ impl VideoPreview {
         let service = service.into_shared_service();
         let id = create_ordinary(&service, basic)?;
         Ok(Self {
-            core: PreviewCore::new(service, id),
+            core: PreviewCore::new(service, id, None),
         })
     }
 }
@@ -667,7 +659,7 @@ impl EyePreview {
         let service = service.into_shared_service();
         let id = create_eye(&service, basic, eye)?;
         Ok(Self {
-            core: PreviewCore::new(service, id),
+            core: PreviewCore::new(service, id, None),
         })
     }
     /// Updates the supported eye-session parameters in Service.
@@ -689,14 +681,14 @@ impl EyePreview {
         }
     }
 }
-/// Eye preview that also returns and positions the default red scanning rectangle.
+/// Eye preview that also returns its configured red scanning rectangle.
 pub struct ScanningPreview {
     /// Shared calculation core.
     core: PreviewCore,
 }
 impl ScanningPreview {
     #[allow(clippy::needless_pass_by_value)]
-    /// Creates one eye session for scanning.
+    /// Creates one eye session for scanning with the supplied red rectangle.
     ///
     /// # Errors
     /// Returns `PreviewError` if this operation cannot be completed.
@@ -704,20 +696,20 @@ impl ScanningPreview {
         service: impl IntoSharedService,
         basic: BasicPreviewParams,
         eye: EyePreviewParams,
+        red_rectangle: PreviewRectangle,
     ) -> Result<Self, PreviewError> {
         let service = service.into_shared_service();
         let id = create_eye(&service, basic, eye)?;
         Ok(Self {
-            core: PreviewCore::new(service, id),
+            core: PreviewCore::new(service, id, Some(red_rectangle)),
         })
     }
     #[allow(clippy::needless_pass_by_value)]
-    /// Submits an RGB frame and positions the default rectangle on its first frame.
+    /// Submits an RGB frame while preserving the configured red rectangle.
     ///
     /// # Errors
     /// Returns `PreviewError` if this operation cannot be completed.
     pub fn set_mat(&self, width: u32, height: u32, data: Vec<u8>) -> Result<(), PreviewError> {
-        self.core.position_red_rectangle(width, height);
         self.core.set_mat(width, height, data)
     }
     /// Updates the supported eye-session parameters in Service.
@@ -738,16 +730,12 @@ impl ScanningPreview {
             Err(PreviewError::SessionConfigurationFailed)
         }
     }
-    /// Returns eye rectangles and the red scanning rectangle.
+    /// Returns eye rectangles and the configured red scanning rectangle.
     ///
     /// # Errors
     /// Returns `PreviewError` if this operation cannot be completed.
     pub fn get_all_rectangles(&self) -> Result<Vec<PreviewRectangle>, PreviewError> {
-        let mut result = self.core.get_all_rectangles()?;
-        if let Some(rectangle) = self.core.positioned_red_rectangle() {
-            result.push(rectangle);
-        }
-        Ok(result)
+        self.core.get_all_rectangles()
     }
     /// Returns the current red rectangle, or its unpositioned default.
     pub fn get_red_rectangle(&self) -> PreviewRectangle {
@@ -768,23 +756,23 @@ impl SingleShapePreview {
     ) -> Result<Self, PreviewError> {
         let id = create_object(&service, basic, params)?;
         Ok(Self {
-            core: PreviewCore::new(service, id),
+            core: PreviewCore::new(service, id, None),
         })
     }
-    /// Replaces the scanned reference with the last RGB frame and positioned region through Service.
+    /// Replaces the scanned reference with the last RGB frame and red rectangle through Service.
     fn set_scanned_reference(
         &self,
         width: u32,
         height: u32,
         data: &[u8],
-        reference_region: &PreviewRectangle,
+        red_rectangle: &PreviewRectangle,
     ) -> Result<(), PreviewError> {
         let image = WrappedRgbImage::from_rgb_data(width, height, data)
             .map_err(|_| PreviewError::InvalidFrame)?;
         let rect = Rectangle::new_from_dims(
-            Vec2D::new(reference_region.x, reference_region.y),
-            reference_region.width,
-            reference_region.height,
+            Vec2D::new(red_rectangle.x, red_rectangle.y),
+            red_rectangle.width,
+            red_rectangle.height,
         );
         let mut service = self
             .core
@@ -825,7 +813,7 @@ impl SingleShapePreview {
             return Err(error);
         }
         Ok(Self {
-            core: PreviewCore::new(service, id),
+            core: PreviewCore::new(service, id, None),
         })
     }
 }
@@ -855,7 +843,7 @@ impl MultipleObjectPreview {
             }
         }
         Ok(Self {
-            core: PreviewCore::new(service, id),
+            core: PreviewCore::new(service, id, None),
         })
     }
 }
@@ -987,10 +975,12 @@ pub struct ScannedObjectPreview {
     basic: BasicPreviewParams,
     /// Eye settings retained for fresh scanning sessions.
     eye: EyePreviewParams,
+    /// Red rectangle retained for scanning and scanned-reference setup.
+    red_rectangle: PreviewRectangle,
 }
 impl ScannedObjectPreview {
     #[allow(clippy::needless_pass_by_value)]
-    /// Creates both eye and object sessions with the same service instance.
+    /// Creates both sessions with the same service instance and supplied red rectangle.
     ///
     /// # Errors
     /// Returns `PreviewError` if this operation cannot be completed.
@@ -999,9 +989,15 @@ impl ScannedObjectPreview {
         basic: BasicPreviewParams,
         eye: EyePreviewParams,
         object: ObjectPreviewParams,
+        red_rectangle: PreviewRectangle,
     ) -> Result<Self, PreviewError> {
         let service = service.into_shared_service();
-        let scanning = Arc::new(ScanningPreview::new(Arc::clone(&service), basic, eye)?);
+        let scanning = Arc::new(ScanningPreview::new(
+            Arc::clone(&service),
+            basic,
+            eye,
+            red_rectangle.clone(),
+        )?);
         let single = Arc::new(SingleShapePreview::new_empty(
             Arc::clone(&service),
             basic,
@@ -1015,6 +1011,7 @@ impl ScannedObjectPreview {
             service,
             basic,
             eye,
+            red_rectangle,
         })
     }
     /// Submits to only the selected preview.
@@ -1060,7 +1057,7 @@ impl ScannedObjectPreview {
     }
     /// Returns the red rectangle used by the scanning view.
     pub fn get_red_rectangle(&self) -> PreviewRectangle {
-        default_red_rectangle()
+        self.red_rectangle.clone()
     }
     /// Queries the service status for the selected preview.
     ///
@@ -1109,7 +1106,7 @@ impl ScannedObjectPreview {
     ///
     /// The scanning-to-shape transition uses the scanner's positioned red rectangle as the
     /// image-backed reference region. Returning to scanning creates a new eye session, resetting
-    /// its status, query results, and positioned rectangle just as the C++ implementation does.
+    /// its status and query results while preserving the configured red rectangle.
     ///
     /// # Errors
     /// Returns `PreviewError` if this operation cannot be completed.
@@ -1125,13 +1122,8 @@ impl ScannedObjectPreview {
                 .map_err(|_| PreviewError::ServiceLockPoisoned)?
                 .clone();
             if let Some((width, height, data)) = frame {
-                let scanning = self
-                    .scanning
-                    .lock()
-                    .map_err(|_| PreviewError::ServiceLockPoisoned)?;
-                let positioned_rectangle = scanning.get_red_rectangle();
                 self.single
-                    .set_scanned_reference(width, height, &data, &positioned_rectangle)?;
+                    .set_scanned_reference(width, height, &data, &self.red_rectangle)?;
             }
             *active = false;
         } else {
@@ -1139,6 +1131,7 @@ impl ScannedObjectPreview {
                 Arc::clone(&self.service),
                 self.basic,
                 self.eye,
+                self.red_rectangle.clone(),
             )?);
             *self
                 .scanning
@@ -1202,6 +1195,24 @@ mod tests {
             target_similarity: 0.9,
         }
     }
+    fn red_rectangle() -> PreviewRectangle {
+        PreviewRectangle {
+            x: 8.0,
+            y: 9.0,
+            width: 7.0,
+            height: 6.0,
+            label: "scanner".to_owned(),
+            color: PreviewColor::Red,
+        }
+    }
+    fn matches_rectangle(actual: &PreviewRectangle, expected: &PreviewRectangle) -> bool {
+        actual.x.to_bits() == expected.x.to_bits()
+            && actual.y.to_bits() == expected.y.to_bits()
+            && actual.width.to_bits() == expected.width.to_bits()
+            && actual.height.to_bits() == expected.height.to_bits()
+            && actual.label == expected.label
+            && actual.color == expected.color
+    }
     fn reference() -> ReferenceObjectInput {
         ReferenceObjectInput {
             object_id: "target".to_owned(),
@@ -1242,10 +1253,25 @@ mod tests {
         let service = service();
         let preview = EyePreview::new(Arc::clone(&service), basic(), eye()).unwrap();
         preview.update_eye_params(eye()).unwrap();
-        let scanning = ScanningPreview::new(service, basic(), eye()).unwrap();
+        let configured_rectangle = red_rectangle();
+        let scanning =
+            ScanningPreview::new(service, basic(), eye(), configured_rectangle.clone()).unwrap();
+        let rectangles = scanning.get_all_rectangles().unwrap();
+        assert_eq!(rectangles.len(), 1);
+        assert!(matches_rectangle(&rectangles[0], &configured_rectangle));
         scanning.set_mat(4, 4, vec![255; 48]).unwrap();
-        assert_eq!(scanning.get_red_rectangle().x, 1.0);
-        assert_eq!(scanning.get_red_rectangle().color, PreviewColor::Red);
+        assert!(matches_rectangle(
+            &scanning.get_red_rectangle(),
+            &configured_rectangle
+        ));
+        let rectangles = scanning.get_all_rectangles().unwrap();
+        assert_eq!(
+            rectangles
+                .iter()
+                .filter(|rectangle| matches_rectangle(rectangle, &configured_rectangle))
+                .count(),
+            1
+        );
     }
     #[test]
     fn object_previews_and_dual_preview_share_the_service_instance() {
@@ -1255,8 +1281,14 @@ mod tests {
         let multiple =
             MultipleObjectPreview::new(Arc::clone(&service), basic(), object(), vec![reference()])
                 .unwrap();
-        let scanned =
-            ScannedObjectPreview::new(Arc::clone(&service), basic(), eye(), object()).unwrap();
+        let scanned = ScannedObjectPreview::new(
+            Arc::clone(&service),
+            basic(),
+            eye(),
+            object(),
+            red_rectangle(),
+        )
+        .unwrap();
         scanned.toggle_view().unwrap();
         assert_eq!(
             scanned.get_frame_calculation_status().unwrap(),
@@ -1298,8 +1330,15 @@ mod tests {
     #[test]
     fn scanned_object_switch_uses_the_last_scanning_frame_as_reference() {
         let service = service();
-        let preview =
-            ScannedObjectPreview::new(Arc::clone(&service), basic(), eye(), object()).unwrap();
+        let configured_rectangle = red_rectangle();
+        let preview = ScannedObjectPreview::new(
+            Arc::clone(&service),
+            basic(),
+            eye(),
+            object(),
+            configured_rectangle.clone(),
+        )
+        .unwrap();
         let mut frame = vec![255; 32 * 32 * 3];
         for y in 8..24 {
             for x in 8..24 {
@@ -1315,6 +1354,10 @@ mod tests {
         }
         preview.set_mat(32, 32, frame.clone()).unwrap();
         let scanning_rectangle = preview.scanning.lock().unwrap().get_red_rectangle();
+        assert!(matches_rectangle(
+            &scanning_rectangle,
+            &configured_rectangle
+        ));
         preview.toggle_view().unwrap();
         let object_session = service
             .lock()
@@ -1325,7 +1368,10 @@ mod tests {
         let positioned_reference_count = object_session.objects_to_be_detected[0]
             .get_mosaics(usize::MAX)
             .len();
-        assert_eq!(scanning_rectangle.x, 15.0);
+        assert!(matches_rectangle(
+            &preview.get_red_rectangle(),
+            &configured_rectangle
+        ));
 
         let mut service_guard = service.lock().unwrap();
         assert!(matches!(
@@ -1372,9 +1418,15 @@ mod tests {
             preview.get_rectangles_query_status().unwrap(),
             RectanglesQueryStatus::NotRequested
         );
-        assert_eq!(preview.scanning.lock().unwrap().get_red_rectangle().x, 0.0);
+        assert!(matches_rectangle(
+            &preview.scanning.lock().unwrap().get_red_rectangle(),
+            &configured_rectangle
+        ));
         preview.set_mat(20, 10, vec![255; 20 * 10 * 3]).unwrap();
-        assert_eq!(preview.scanning.lock().unwrap().get_red_rectangle().x, 9.0);
+        assert!(matches_rectangle(
+            &preview.scanning.lock().unwrap().get_red_rectangle(),
+            &configured_rectangle
+        ));
     }
 
     #[test]

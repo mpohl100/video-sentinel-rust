@@ -75,7 +75,7 @@ interface EyePreview {
     [Throws=PreviewError] string? get_last_error();
 };
 interface ScanningPreview {
-    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params);
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params, PreviewRectangle red_rectangle);
     [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
@@ -112,7 +112,7 @@ interface MultipleObjectPreview {
     [Throws=PreviewError] string? get_last_error();
 };
 interface ScannedObjectPreview {
-    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params, ObjectPreviewParams object_params);
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params, ObjectPreviewParams object_params, PreviewRectangle red_rectangle);
     [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
