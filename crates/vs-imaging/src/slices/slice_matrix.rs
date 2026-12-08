@@ -350,14 +350,11 @@ impl SliceMatrix {
         let line = &self.lines[usize_from_f64(global_y - first_line_number)];
         for slice in line.get_slices() {
             let rect = slice.slice().get_global_rectangle().get_local_rectangle();
-            if global_x >= rect.get_top_left().x
-                && global_x <= rect.get_bottom_right().x
-            {
+            if global_x >= rect.get_top_left().x && global_x <= rect.get_bottom_right().x {
                 return true;
             }
         }
         false
-       
     }
 
     #[must_use]

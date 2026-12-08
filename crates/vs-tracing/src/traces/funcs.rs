@@ -11,9 +11,9 @@ use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedLine2D;
 use crate::math::CoordinatedPoint2D;
 use crate::math::CoordinatedRegionedAngle2D;
+use crate::math::Point2D;
 use crate::math::PolarCoordinates2D;
 use crate::math::Rectangle2D;
-use crate::math::Point2D;
 use crate::mosaics::WrappedMosaic;
 use crate::ring::Pizza;
 use crate::traces::Skeleton;
@@ -226,8 +226,15 @@ pub(super) fn deduce_slices_from_mosaic(
         ));
         let current_polar_coordinates =
             PolarCoordinates2D::new(x, coordinated_regioned_angle.clone());
-        let global_point = Point2D::new(current_polar_coordinates.to_cartesian().to_global_point().get_local_point());
-        let contains_point = mosaics.iter().any(|mosaic| mosaic.contains_global_point_fast(&global_point));
+        let global_point = Point2D::new(
+            current_polar_coordinates
+                .to_cartesian()
+                .to_global_point()
+                .get_local_point(),
+        );
+        let contains_point = mosaics
+            .iter()
+            .any(|mosaic| mosaic.contains_global_point_fast(&global_point));
         if contains_point {
             let tl = Vec2D::new(
                 (global_point.get_x()).floor(),
