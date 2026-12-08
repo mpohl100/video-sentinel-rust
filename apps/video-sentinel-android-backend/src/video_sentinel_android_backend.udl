@@ -36,6 +36,7 @@ dictionary ReferenceObjectInput {
     f64 rectangle_y;
     f64 rectangle_width;
     f64 rectangle_height;
+    u32? include_biggest_mosaics_number;
 };
 dictionary PreviewRectangle {
     f64 x;
@@ -114,7 +115,7 @@ interface MultipleObjectPreview {
 };
 interface ScannedObjectPreview {
     // red_rectangle x/width and y/height are fractions of frame width and height, respectively.
-    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params, ObjectPreviewParams object_params, PreviewRectangle red_rectangle);
+    [Throws=PreviewError] constructor(VideoSentinelService service, BasicPreviewParams basic_params, EyePreviewParams eye_params, ObjectPreviewParams object_params, PreviewRectangle red_rectangle, u32? include_biggest_mosaics_number);
     [Throws=PreviewError] void set_mat(u32 width, u32 height, sequence<u8> rgb_data);
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();

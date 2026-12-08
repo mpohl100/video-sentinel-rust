@@ -263,10 +263,14 @@ pub enum ReferenceObjectYaml {
         object_id: String,
         image_path: PathBuf,
         surrounding_rectangle: RectangleYaml,
+        #[serde(default)]
+        include_biggest_mosaics_number: Option<usize>,
     },
     AsciiArt {
         object_id: String,
         ascii_art: String,
+        #[serde(default)]
+        include_biggest_mosaics_number: Option<usize>,
     },
 }
 
@@ -374,6 +378,7 @@ impl SessionConfig {
                     ReferenceObjectYaml::AsciiArt {
                         object_id,
                         ascii_art,
+                        ..
                     } => {
                         if ascii_art.trim().is_empty() {
                             return Err(format!(
@@ -500,6 +505,7 @@ fn add_reference_object(
             object_id,
             image_path,
             surrounding_rectangle,
+            include_biggest_mosaics_number,
         } => {
             let path = image_path.to_str().ok_or_else(|| {
                 format!(
@@ -513,12 +519,19 @@ fn add_reference_object(
                 object_id,
                 &image,
                 surrounding_rectangle.into_rectangle(),
+                *include_biggest_mosaics_number,
             )
         }
         ReferenceObjectYaml::AsciiArt {
             object_id,
             ascii_art,
-        } => service.add_object_to_be_detected_as_ascii_art(session_id, object_id, ascii_art),
+            include_biggest_mosaics_number,
+        } => service.add_object_to_be_detected_as_ascii_art(
+            session_id,
+            object_id,
+            ascii_art,
+            *include_biggest_mosaics_number,
+        ),
     };
 
     match result {
@@ -593,6 +606,41 @@ mod tests {
             panic!("expected image reference");
         };
         assert_eq!(image_path, Path::new("/tmp/config/refs/target.png"));
+    }
+
+    #[test]
+    fn reference_mosaic_limit_is_optional_per_reference_source() {
+        let session: SessionConfig = serde_yaml::from_str(
+            "type: object\nid: objects\nreference_objects:\n  - source: image_path\n    object_id: image\n    image_path: image.png\n    surrounding_rectangle:\n      top_left: { x: 0.0, y: 0.0 }\n      bottom_right: { x: 10.0, y: 10.0 }\n    include_biggest_mosaics_number: 3\n  - source: ascii_art\n    object_id: limited-ascii\n    ascii_art: '###'\n    include_biggest_mosaics_number: 5\n  - source: ascii_art\n    object_id: unlimited-ascii\n    ascii_art: '###'\n",
+        )
+        .unwrap();
+        let SessionConfig::Object {
+            reference_objects, ..
+        } = session
+        else {
+            panic!("expected object session");
+        };
+        assert!(matches!(
+            &reference_objects[0],
+            ReferenceObjectYaml::ImagePath {
+                include_biggest_mosaics_number: Some(3),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &reference_objects[1],
+            ReferenceObjectYaml::AsciiArt {
+                include_biggest_mosaics_number: Some(5),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &reference_objects[2],
+            ReferenceObjectYaml::AsciiArt {
+                include_biggest_mosaics_number: None,
+                ..
+            }
+        ));
     }
 
     #[test]

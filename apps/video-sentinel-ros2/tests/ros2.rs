@@ -758,6 +758,7 @@ async fn expected_detection_signatures(
                     "reference-object",
                     &reference,
                     *reference_rectangle,
+                    None,
                 ),
                 AddObjectToBeDetectedResult::Success
             ));

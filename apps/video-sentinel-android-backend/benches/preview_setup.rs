@@ -19,6 +19,7 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
             rectangle_y: 0.0,
             rectangle_width: 0.0,
             rectangle_height: 0.0,
+            include_biggest_mosaics_number: None,
         })
         .collect::<Vec<_>>();
     let basic = BasicPreviewParams {

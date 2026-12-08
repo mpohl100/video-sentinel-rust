@@ -182,6 +182,14 @@ pub struct ReferenceObjectInput {
     pub rectangle_width: f64,
     /// Rectangle height.
     pub rectangle_height: f64,
+    /// Optional maximum number of comparison mosaics; zero or absent includes all.
+    pub include_biggest_mosaics_number: Option<u32>,
+}
+
+fn service_mosaic_limit(limit: Option<u32>) -> Result<Option<usize>, PreviewError> {
+    limit
+        .map(|number| usize::try_from(number).map_err(|_| PreviewError::SessionConfigurationFailed))
+        .transpose()
 }
 /// Rectangle and color record returned to Kotlin.
 #[derive(Clone, Debug)]
@@ -621,6 +629,8 @@ fn add_reference(
     id: &str,
     reference: &ReferenceObjectInput,
 ) -> Result<(), PreviewError> {
+    let include_biggest_mosaics_number =
+        service_mosaic_limit(reference.include_biggest_mosaics_number)?;
     let mut service = service
         .lock()
         .map_err(|_| PreviewError::ServiceLockPoisoned)?;
@@ -636,12 +646,19 @@ fn add_reference(
             reference.rectangle_width,
             reference.rectangle_height,
         );
-        service.add_object_to_be_detected_as_image(id, &reference.object_id, &image, rect)
+        service.add_object_to_be_detected_as_image(
+            id,
+            &reference.object_id,
+            &image,
+            rect,
+            include_biggest_mosaics_number,
+        )
     } else {
         service.add_object_to_be_detected_as_ascii_art(
             id,
             &reference.object_id,
             &reference.ascii_art,
+            include_biggest_mosaics_number,
         )
     };
     if matches!(result, AddObjectToBeDetectedResult::Success) {
@@ -802,6 +819,7 @@ impl SingleShapePreview {
         height: u32,
         data: &[u8],
         red_rectangle: &PreviewRectangle,
+        include_biggest_mosaics_number: Option<usize>,
     ) -> Result<(), PreviewError> {
         let image = WrappedRgbImage::from_rgb_data(width, height, data)
             .map_err(|_| PreviewError::InvalidFrame)?;
@@ -826,6 +844,7 @@ impl SingleShapePreview {
             "scanned-target",
             &image,
             rect,
+            include_biggest_mosaics_number,
         ) {
             AddObjectToBeDetectedResult::Success
             | AddObjectToBeDetectedResult::NoReferenceMosaicsDetected => Ok(()),
@@ -1014,6 +1033,8 @@ pub struct ScannedObjectPreview {
     eye: EyePreviewParams,
     /// Red rectangle retained for scanning and scanned-reference setup.
     red_rectangle: PreviewRectangle,
+    /// Optional maximum number of comparison mosaics for the generated reference.
+    include_biggest_mosaics_number: Option<usize>,
 }
 impl ScannedObjectPreview {
     #[allow(clippy::needless_pass_by_value)]
@@ -1029,8 +1050,10 @@ impl ScannedObjectPreview {
         eye: EyePreviewParams,
         object: ObjectPreviewParams,
         red_rectangle: PreviewRectangle,
+        include_biggest_mosaics_number: Option<u32>,
     ) -> Result<Self, PreviewError> {
         let service = service.into_shared_service();
+        let include_biggest_mosaics_number = service_mosaic_limit(include_biggest_mosaics_number)?;
         let scanning = Arc::new(ScanningPreview::new(
             Arc::clone(&service),
             basic,
@@ -1051,6 +1074,7 @@ impl ScannedObjectPreview {
             basic,
             eye,
             red_rectangle,
+            include_biggest_mosaics_number,
         })
     }
     /// Submits to only the selected preview.
@@ -1164,8 +1188,13 @@ impl ScannedObjectPreview {
                 .map_err(|_| PreviewError::ServiceLockPoisoned)?
                 .clone();
             if let Some((width, height, data)) = frame {
-                self.single
-                    .set_scanned_reference(width, height, &data, &self.red_rectangle)?;
+                self.single.set_scanned_reference(
+                    width,
+                    height,
+                    &data,
+                    &self.red_rectangle,
+                    self.include_biggest_mosaics_number,
+                )?;
             }
             *active = false;
         } else {
@@ -1280,6 +1309,7 @@ mod tests {
             rectangle_y: 0.0,
             rectangle_width: 0.0,
             rectangle_height: 0.0,
+            include_biggest_mosaics_number: None,
         }
     }
     #[test]
@@ -1337,6 +1367,7 @@ mod tests {
             eye(),
             object(),
             red_rectangle(),
+            None,
         )
         .unwrap();
         scanned.toggle_view().unwrap();
@@ -1387,6 +1418,7 @@ mod tests {
             eye(),
             object(),
             configured_rectangle.clone(),
+            Some(1),
         )
         .unwrap();
         let mut frame = vec![255; 32 * 32 * 3];
@@ -1416,6 +1448,13 @@ mod tests {
         let positioned_reference_count = object_session.objects_to_be_detected[0]
             .get_mosaics(usize::MAX)
             .len();
+        assert_eq!(
+            object_session.objects_to_be_detected[0]
+                .get_mosaics_for_comparison()
+                .len(),
+            1
+        );
+        assert!(positioned_reference_count > 1);
         assert!(matches_rectangle(
             &preview.get_red_rectangle(),
             &pixel_rectangle
@@ -1438,6 +1477,7 @@ mod tests {
                 "full-frame-target",
                 &image,
                 Rectangle::new_from_dims(Vec2D::new(0.0, 0.0), 32.0, 32.0),
+                None,
             ),
             AddObjectToBeDetectedResult::Success
         ));

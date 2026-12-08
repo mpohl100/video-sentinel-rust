@@ -17,11 +17,21 @@ use super::combine_boxes;
 pub struct ReferenceObject {
     object_id: String,
     mosaics: Vec<TracedRelativeMosaic>,
+    include_biggest_mosaics_number: Option<usize>,
 }
 
 impl ReferenceObject {
     #[must_use]
     pub fn new(object_id: String, mosaics: Vec<TracedRelativeMosaic>) -> Self {
+        Self::new_with_include_biggest_mosaics_number(object_id, mosaics, None)
+    }
+
+    #[must_use]
+    pub fn new_with_include_biggest_mosaics_number(
+        object_id: String,
+        mosaics: Vec<TracedRelativeMosaic>,
+        include_biggest_mosaics_number: Option<usize>,
+    ) -> Self {
         let mut mosaics = mosaics;
         mosaics.sort_by(|a, b| {
             a.get_relative_mosaic()
@@ -37,12 +47,22 @@ impl ReferenceObject {
                 .unwrap()
         });
         mosaics.reverse();
-        ReferenceObject { object_id, mosaics }
+        ReferenceObject {
+            object_id,
+            mosaics,
+            include_biggest_mosaics_number: include_biggest_mosaics_number
+                .filter(|&number| number > 0),
+        }
     }
 
     #[must_use]
     pub fn get_mosaics(&self, until_index: usize) -> Vec<TracedRelativeMosaic> {
         self.mosaics[..until_index.min(self.mosaics.len())].to_vec()
+    }
+
+    #[must_use]
+    pub fn get_mosaics_for_comparison(&self) -> Vec<TracedRelativeMosaic> {
+        self.get_mosaics(self.include_biggest_mosaics_number.unwrap_or(usize::MAX))
     }
 
     #[must_use]
@@ -246,9 +266,10 @@ mod tests {
         position: Vec2D,
     ) -> Option<TracedRelativeMosaic> {
         deduce_all_mosaics(image).into_iter().find(|mosaic| {
-            mosaic.get_relative_mosaic().get_mosaic().contains_global_point_fast(
-                &crate::math::Point2D::new(position),
-            )
+            mosaic
+                .get_relative_mosaic()
+                .get_mosaic()
+                .contains_global_point_fast(&crate::math::Point2D::new(position))
         })
     }
 
@@ -327,6 +348,30 @@ mod tests {
             reference.get_mosaics(1)[0].get_relative_mosaic().get_area(),
             large.get_relative_mosaic().get_area(),
         );
+
+        let limited = ReferenceObject::new_with_include_biggest_mosaics_number(
+            "limited".to_string(),
+            vec![small.clone(), large.clone(), medium.clone()],
+            Some(2),
+        );
+        assert_eq!(limited.get_mosaics(usize::MAX).len(), 3);
+        let comparison_mosaics = limited.get_mosaics_for_comparison();
+        assert_eq!(comparison_mosaics.len(), 2);
+        assert_float_eq(
+            comparison_mosaics[0].get_relative_mosaic().get_area(),
+            large.get_relative_mosaic().get_area(),
+        );
+        assert_float_eq(
+            comparison_mosaics[1].get_relative_mosaic().get_area(),
+            medium.get_relative_mosaic().get_area(),
+        );
+
+        let zero_is_unlimited = ReferenceObject::new_with_include_biggest_mosaics_number(
+            "unlimited".to_string(),
+            vec![small, large, medium],
+            Some(0),
+        );
+        assert_eq!(zero_is_unlimited.get_mosaics_for_comparison().len(), 3);
     }
 
     #[test]

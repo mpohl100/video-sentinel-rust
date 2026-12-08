@@ -2,7 +2,7 @@ use std::hint::black_box;
 use std::path::PathBuf;
 use std::sync::{Arc, Once, OnceLock};
 use std::time::{Duration, Instant};
-use vs_core::math::Vec2D;
+use vs_core::math::{Point2D, Vec2D};
 
 use criterion::measurement::WallTime;
 use criterion::{BenchmarkGroup, Criterion};
@@ -246,6 +246,7 @@ pub fn object_service() -> Service {
             "billard-reference",
             &frames[0].image,
             reference_rectangle,
+            None,
         ),
         AddObjectToBeDetectedResult::Success
     ));
@@ -658,9 +659,10 @@ fn deduce_mosaic_at_position(
         Vec2D::new(0.0, 1.0),
     ));
     deduce_all_mosaics(image).into_iter().find(|mosaic| {
-        mosaic.get_relative_mosaic().get_mosaic().contains_global_point_fast(
-            &Point2D::new(position),
-        )
+        mosaic
+            .get_relative_mosaic()
+            .get_mosaic()
+            .contains_global_point_fast(&Point2D::new(position))
     })
 }
 

@@ -81,7 +81,13 @@ fn reference_filters_select_alternatives_and_reject_empty_references() {
     let image = shapes();
     let mut unfiltered = new_service();
     assert!(matches!(
-        unfiltered.add_object_to_be_detected_as_image("object", "all", &image, full_rectangle()),
+        unfiltered.add_object_to_be_detected_as_image(
+            "object",
+            "all",
+            &image,
+            full_rectangle(),
+            None,
+        ),
         AddObjectToBeDetectedResult::Success
     ));
     let unfiltered_colors = reference_colors(&unfiltered);
@@ -91,7 +97,8 @@ fn reference_filters_select_alternatives_and_reject_empty_references() {
     let mut service = new_service();
     add_filter(&mut service, rgb(255, 0, 0));
     assert!(matches!(
-        service.add_object_to_be_detected_as_image("object", "red", &image, full_rectangle()),
+        service
+            .add_object_to_be_detected_as_image("object", "red", &image, full_rectangle(), None,),
         AddObjectToBeDetectedResult::Success
     ));
     let colors = reference_colors(&service);
@@ -100,7 +107,13 @@ fn reference_filters_select_alternatives_and_reject_empty_references() {
 
     add_filter(&mut service, rgb(0, 255, 0));
     assert!(matches!(
-        service.add_object_to_be_detected_as_image("object", "both", &image, full_rectangle()),
+        service.add_object_to_be_detected_as_image(
+            "object",
+            "both",
+            &image,
+            full_rectangle(),
+            None,
+        ),
         AddObjectToBeDetectedResult::Success
     ));
     let refs = service
@@ -114,7 +127,13 @@ fn reference_filters_select_alternatives_and_reject_empty_references() {
     let mut no_match = new_service();
     add_filter(&mut no_match, rgb(0, 0, 255));
     assert!(matches!(
-        no_match.add_object_to_be_detected_as_image("object", "missing", &image, full_rectangle()),
+        no_match.add_object_to_be_detected_as_image(
+            "object",
+            "missing",
+            &image,
+            full_rectangle(),
+            None,
+        ),
         AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
     ));
     assert!(
@@ -123,6 +142,50 @@ fn reference_filters_select_alternatives_and_reject_empty_references() {
             .unwrap()
             .objects_to_be_detected
             .is_empty()
+    );
+}
+
+#[test]
+fn reference_limit_keeps_all_mosaics_but_caps_the_comparison_view() {
+    let image = shapes();
+    let mut service = new_service();
+    assert!(matches!(
+        service.add_object_to_be_detected_as_image(
+            "object",
+            "limited",
+            &image,
+            full_rectangle(),
+            Some(1),
+        ),
+        AddObjectToBeDetectedResult::Success
+    ));
+
+    let reference = &service
+        .get_object_session("object")
+        .unwrap()
+        .objects_to_be_detected[0];
+    let all_mosaics = reference.get_mosaics(usize::MAX);
+    assert!(all_mosaics.len() > 1);
+    assert_eq!(reference.get_mosaics_for_comparison().len(), 1);
+
+    let mut unlimited_service = new_service();
+    assert!(matches!(
+        unlimited_service.add_object_to_be_detected_as_image(
+            "object",
+            "unlimited",
+            &image,
+            full_rectangle(),
+            Some(0),
+        ),
+        AddObjectToBeDetectedResult::Success
+    ));
+    let unlimited_reference = &unlimited_service
+        .get_object_session("object")
+        .unwrap()
+        .objects_to_be_detected[0];
+    assert_eq!(
+        unlimited_reference.get_mosaics_for_comparison().len(),
+        unlimited_reference.get_mosaics(usize::MAX).len()
     );
 }
 
@@ -151,7 +214,8 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
             "object",
             "pair",
             &reference,
-            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(80.0, 50.0))
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(80.0, 50.0)),
+            None,
         ),
         AddObjectToBeDetectedResult::Success
     ));
@@ -187,7 +251,13 @@ async fn object_candidates_are_filtered_before_detection() {
     let mut service = new_service();
     add_filter(&mut service, rgb(255, 0, 0));
     assert!(matches!(
-        service.add_object_to_be_detected_as_image("object", "square", &image, full_rectangle()),
+        service.add_object_to_be_detected_as_image(
+            "object",
+            "square",
+            &image,
+            full_rectangle(),
+            None,
+        ),
         AddObjectToBeDetectedResult::Success
     ));
     let red = rectangles(&service, image.clone()).await;
@@ -230,7 +300,8 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
     add_filter(&mut service, rgb(255, 0, 0));
     let image = shapes();
     assert!(matches!(
-        service.add_object_to_be_detected_as_image("object", "red", &image, full_rectangle()),
+        service
+            .add_object_to_be_detected_as_image("object", "red", &image, full_rectangle(), None,),
         AddObjectToBeDetectedResult::Success
     ));
     let detected = rectangles(&service, image).await;
