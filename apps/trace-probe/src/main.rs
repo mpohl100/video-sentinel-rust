@@ -378,7 +378,7 @@ fn deduce_mosaic_at_position(
             traced_relative
                 .get_relative_mosaic()
                 .get_mosaic()
-                .contains_point(&Point2D::new(
+                .contains_global_point_fast(&Point2D::new(
                     position,
                 ))
         })
