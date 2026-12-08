@@ -23,7 +23,7 @@ The applications are:
 - `video-sentinel-exe`: processes a video file and writes an annotated video.
 - `video-sentinel-webrtc-exe`: receives an H.264 WHEP stream, processes one
   YAML-configured RGB session, and publishes frame results over GraphQL
-  subscriptions.
+  subscriptions or RabbitMQ.
 
 ## Usage: GraphQL
 
@@ -152,9 +152,10 @@ geometry and image statistics. Use `getOrdinarySession`, `getEyeSession`, or
 
 ### WebRTC frame-result subscriptions
 
-The WHEP executable receives an H.264 video stream and hosts its own GraphQL
-API. It loads exactly one ordinary, eye, or object RGB session from YAML. Start
-it with the stream's WHEP receiver URL and a session config:
+The WHEP executable receives an H.264 video stream and loads exactly one
+ordinary, eye, or object RGB session from YAML. By default, it hosts its own
+GraphQL API and publishes frame results to GraphQL subscriptions. Start it with
+the stream's WHEP receiver URL and a session config:
 
 ```sh
 cargo run -p video-sentinel-webrtc-exe -- \
@@ -197,6 +198,55 @@ subscription {
 frame's RTP timestamp clock (the first received timestamp is zero); it is not
 wall-clock time. Each event contains every enriched mosaic produced for that
 single video frame.
+
+### RabbitMQ frame-result publishing
+
+Select RabbitMQ instead of GraphQL with `--output rabbitmq`. Supply the broker
+URI using `RABBITMQ_URI` (recommended so credentials are not exposed in process
+arguments) or `--rabbitmq-uri`:
+
+```sh
+export RABBITMQ_URI='amqp://user:password@localhost:5672/%2f'
+cargo run -p video-sentinel-webrtc-exe -- \
+  --whep-url 'https://media.example/whep/camera-1' \
+  --config apps/video-sentinel-webrtc-exe/config/session.example.yaml \
+  --output rabbitmq \
+  --rabbitmq-exchange video-sentinel.frame-results \
+  --rabbitmq-routing-key frame-results.webrtc-eye
+```
+
+RabbitMQ mode does not start the GraphQL server; WHEP remains the receive-only
+video input. The publisher declares a durable topic exchange and publishes one
+persistent JSON message per processed frame with publisher confirms. Consumers
+declare durable queues and bind them to a routing key such as
+`frame-results.webrtc-eye`; bind to `frame-results.*` to receive all
+single-segment session keys, or `frame-results.#` to receive sessions whose IDs
+contain periods as well.
+
+The default routing key is `frame-results.<session-id>`; override it with
+`--rabbitmq-routing-key` when consumers use a different binding convention.
+
+Each message has this shape; `mosaics` contains the complete enriched result
+list for exactly one frame (including an empty list when no mosaics were
+detected):
+
+```json
+{
+  "schemaVersion": 1,
+  "messageId": "c1b02a7e-...",
+  "sessionId": "webrtc-eye",
+  "frameTimestampMs": 0,
+  "mosaics": []
+}
+```
+
+The timestamp has the same stream-relative RTP-clock semantics as the GraphQL
+event. A bounded publisher queue absorbs short broker outages and applies
+backpressure when full; an indefinite outage cannot be retained in memory.
+Publish/connection errors are retried with bounded exponential delay, and
+publisher confirms provide at-least-once delivery. A message may be delivered
+more than once if a connection is lost before its confirm arrives; consumers
+should deduplicate using `messageId`.
 
 **3D triangle session** — create the session, then send an RGB JPEG and a tightly
 packed raw depth buffer. The API accepts `UINT16_MM` (`16UC1`, little-endian by

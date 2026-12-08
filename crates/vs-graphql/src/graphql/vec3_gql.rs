@@ -9,7 +9,8 @@
 use rs_math3d::Vec3d;
 use vs_core::math::Vec2D;
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Vec3Gql {
     x: f64,
     y: f64,

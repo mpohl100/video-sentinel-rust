@@ -10,7 +10,8 @@ use crate::service::SliceLine;
 
 use super::SliceGql;
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SliceLineGql {
     slices: Vec<SliceGql>,
     line_number: usize,

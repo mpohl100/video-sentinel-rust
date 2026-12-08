@@ -8,7 +8,8 @@
 
 use super::PointGql;
 
-#[derive(async_graphql::SimpleObject, Clone)]
+#[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SliceGql {
     start: PointGql,
     end: PointGql,
