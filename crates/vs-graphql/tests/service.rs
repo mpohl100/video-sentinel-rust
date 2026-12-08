@@ -9,7 +9,6 @@
 use std::path::PathBuf;
 use std::sync::{Once, OnceLock};
 
-use async_graphql::EmptySubscription;
 use async_graphql::Schema;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::Router;
@@ -28,9 +27,9 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use video_rs::{Decoder, Frame};
 use vs_core::slices::WrappedRgbImage;
-use vs_graphql::graphql::{MutationRoot, QueryRoot};
+use vs_graphql::graphql::{MutationRoot, QueryRoot, SubscriptionRoot};
 
-type TestSchema = Schema<QueryRoot, MutationRoot, EmptySubscription>;
+type TestSchema = Schema<QueryRoot, MutationRoot, SubscriptionRoot>;
 
 fn u32_from_usize(value: usize) -> u32 {
     value

@@ -10,7 +10,7 @@ use std::error::Error;
 use std::net::SocketAddr;
 
 use async_graphql::http::{GraphQLPlaygroundConfig, playground_source};
-use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
+use async_graphql_axum::{GraphQLRequest, GraphQLResponse, GraphQLSubscription};
 use axum::Router;
 use axum::extract::State;
 use axum::response::Html;
@@ -43,6 +43,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let app = Router::new()
         .route("/graphql", post(graphql_handler).get(graphql_playground))
+        .route_service("/graphql/ws", GraphQLSubscription::new(schema.clone()))
         .with_state(schema);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], args.port));
@@ -74,5 +75,7 @@ async fn graphql_handler(
 }
 
 async fn graphql_playground() -> Html<String> {
-    Html(playground_source(GraphQLPlaygroundConfig::new("/graphql")))
+    Html(playground_source(
+        GraphQLPlaygroundConfig::new("/graphql").subscription_endpoint("/graphql/ws"),
+    ))
 }

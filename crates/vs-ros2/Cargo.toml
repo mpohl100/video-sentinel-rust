@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 vs-core.workspace = true
 vs-service.workspace = true
+vs-session-config.workspace = true
 rs-math3d.workspace = true
 opencv.workspace = true
 num-traits.workspace = true

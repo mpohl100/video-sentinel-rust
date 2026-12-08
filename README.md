@@ -21,6 +21,9 @@ The applications are:
 - `video-sentinel-ros2-node`: subscribes to compressed ROS 2 images and
   publishes `vision_msgs/Detection2DArray`.
 - `video-sentinel-exe`: processes a video file and writes an annotated video.
+- `video-sentinel-webrtc-exe`: receives an H.264 WHEP stream, processes one
+  YAML-configured RGB session, and publishes frame results over GraphQL
+  subscriptions.
 
 ## Usage: GraphQL
 
@@ -146,6 +149,54 @@ The result includes each detected region's bounding box, color, area, and other
 geometry and image statistics. Use `getOrdinarySession`, `getEyeSession`, or
 `getObjectSession` to retrieve session state; the corresponding query takes a
 `sessionId`. For example:
+
+### WebRTC frame-result subscriptions
+
+The WHEP executable receives an H.264 video stream and hosts its own GraphQL
+API. It loads exactly one ordinary, eye, or object RGB session from YAML. Start
+it with the stream's WHEP receiver URL and a session config:
+
+```sh
+cargo run -p video-sentinel-webrtc-exe -- \
+  --whep-url 'https://media.example/whep/camera-1' \
+  --config apps/video-sentinel-webrtc-exe/config/session.example.yaml \
+  --graphql-port 8081 \
+  --ice-server 'stun:stun.example:3478'
+```
+
+For TURN, supply an ICE server URL and both `--turn-username` and
+`--turn-credential`. The executable retries stream failures with bounded
+exponential backoff. It currently negotiates H.264 constrained-baseline (`profile-level-id=42001f`,
+packetization-mode 1) only; streams negotiating another profile or video codec
+fail explicitly. Reference image paths in object-session
+YAML are relative to the YAML file.
+
+The GraphQL API is available at `https://localhost:8081/graphql`; its
+WebSocket subscription endpoint is `wss://localhost:8081/graphql/ws`. For local
+development the HTTPS certificate is self-signed, as with
+`video-sentinel-service`. Subscribe to one frame event at a time:
+
+```graphql
+subscription {
+  frameResults(sessionId: "webrtc-eye") {
+    sessionId
+    frameTimestampMs
+    mosaics {
+      label
+      area
+      boundingBox {
+        topLeft { x y }
+        bottomRight { x y }
+      }
+    }
+  }
+}
+```
+
+`frameTimestampMs` is the stream-relative media timestamp derived from the
+frame's RTP timestamp clock (the first received timestamp is zero); it is not
+wall-clock time. Each event contains every enriched mosaic produced for that
+single video frame.
 
 **3D triangle session** — create the session, then send an RGB JPEG and a tightly
 packed raw depth buffer. The API accepts `UINT16_MM` (`16UC1`, little-endian by
