@@ -327,6 +327,25 @@ For object references from an image instead, use
 with a JPEG upload and a rectangle containing `topLeft` and `bottomRight`
 points.
 
+## Usage: video-sentinel-exe
+
+The video-file processor accepts object-specific mosaic limits with the
+`OBJECT_ID=COUNT` option. Object IDs are derived from each reference image's
+filename without its extension; repeat the option for additional references.
+Omitting the option or setting a count to `0` keeps all reference mosaics.
+
+```sh
+cargo run -p video-sentinel-exe -- \
+  --input-video input.mp4 \
+  --output-video output.mp4 \
+  object \
+  --object-file target.png \
+  --object-rectangle 0,0,1,1 \
+  --include-biggest-mosaics-number target=3
+```
+
+Mosaics are ranked by bounding-box area, largest first.
+
 ## Usage: ROS 2
 
 The ROS 2 node loads one YAML configuration at startup. ROS 2 must be installed
@@ -457,6 +476,7 @@ session:
   reference_objects:
     - source: ascii_art
       object_id: target
+      include_biggest_mosaics_number: 3
       ascii_art: |
         .##.
         ####
@@ -465,6 +485,8 @@ session:
 
 Object references can also use `source: image_path` with an `image_path` and
 `surrounding_rectangle`; relative image paths are resolved from the YAML file.
+`include_biggest_mosaics_number` is per reference, ranks by bounding-box area,
+and defaults to unlimited when omitted or set to `0`.
 The node rejects missing reference images and empty ASCII-art references.
 
 ## Methodology
@@ -507,6 +529,7 @@ ROS 2 YAML applies these defaults when fields are omitted.
 | `num_skeleton` | `18` | Eye and object | Number of radial directions sampled to form a shape trace for matching. |
 | `target_similarity` | `0.7` | Eye and object | Minimum trace similarity required to consider two regions a match. |
 | `reference_objects` | None | Object | Reference shapes used for detection. Provide one or more image-path or ASCII-art references. The video CLI requires at least one object reference. |
+| `include_biggest_mosaics_number` | `0` (unlimited) | Each object reference | Maximum number of largest reference mosaics used in comparisons; `0` or omission includes all. |
 
 Ordinary sessions use only the common image and result parameters; eye sessions
 use the tracking parameters to compare regions in consecutive frames, and

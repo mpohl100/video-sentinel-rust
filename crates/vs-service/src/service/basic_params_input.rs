@@ -316,12 +316,18 @@ mod tests {
                 "ref-0",
                 &object_image(),
                 tiny_surrounding_rectangle(),
+                None,
             ),
             AddObjectToBeDetectedResult::Success
         ));
 
         assert!(matches!(
-            service.add_object_to_be_detected_as_ascii_art("object", "ref-1", &object_ascii_art(),),
+            service.add_object_to_be_detected_as_ascii_art(
+                "object",
+                "ref-1",
+                &object_ascii_art(),
+                None,
+            ),
             AddObjectToBeDetectedResult::Success
         ));
         assert_eq!(
@@ -338,6 +344,7 @@ mod tests {
                 "object",
                 "empty-ref",
                 &empty_object_ascii_art(),
+                None,
             ),
             AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
         ));
@@ -347,6 +354,7 @@ mod tests {
                 "ordinary",
                 "ref-2",
                 &object_ascii_art(),
+                None,
             ),
             AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected
         ));

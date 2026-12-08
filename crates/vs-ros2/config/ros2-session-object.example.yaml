@@ -35,8 +35,11 @@ session:
       surrounding_rectangle:
         top_left: { x: 0.0, y: 0.0 }
         bottom_right: { x: 8.0, y: 8.0 }
+      include_biggest_mosaics_number: 3
     - source: ascii_art
       object_id: reference-from-ascii
+      # 0 (or omitting this field) includes all reference mosaics.
+      include_biggest_mosaics_number: 0
       ascii_art: |
         ..####..
         .######.

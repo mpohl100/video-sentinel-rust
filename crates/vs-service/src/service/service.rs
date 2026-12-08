@@ -438,6 +438,7 @@ impl Service {
         object_id: &str,
         image: &WrappedRgbImage,
         surrounding_rectangle: Rectangle,
+        include_biggest_mosaics_number: Option<usize>,
     ) -> AddObjectToBeDetectedResult {
         if let Some(session) = self.sessions.get_mut(session_id) {
             match session {
@@ -471,7 +472,11 @@ impl Service {
                     }
                     object_session
                         .objects_to_be_detected
-                        .push(ReferenceObject::new(object_id.to_owned(), reference_mosaics));
+                        .push(ReferenceObject::new_with_include_biggest_mosaics_number(
+                            object_id.to_owned(),
+                            reference_mosaics,
+                            include_biggest_mosaics_number,
+                        ));
                 }
                 _ => return AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected,
             }
@@ -486,6 +491,7 @@ impl Service {
         session_id: &str,
         object_id: &str,
         ascii_art: &str,
+        include_biggest_mosaics_number: Option<usize>,
     ) -> AddObjectToBeDetectedResult {
         if let Some(session) = self.sessions.get_mut(session_id) {
             match session {
@@ -500,6 +506,7 @@ impl Service {
                         object_id,
                         &image,
                         surrounding_rectangle,
+                        include_biggest_mosaics_number,
                     )
                 }
                 _ => AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected,

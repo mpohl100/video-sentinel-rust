@@ -35,11 +35,11 @@ pub fn detect_objects(
     surrounding_rectangle: Rectangle,
     results: Results,
 ) -> Vec<ColoredRectangle> {
-    let first_reference_mosaic = reference_object.get_mosaics(1);
-    if first_reference_mosaic.is_empty() {
+    let comparison_mosaics = reference_object.get_mosaics_for_comparison();
+    if comparison_mosaics.is_empty() {
         return Vec::new();
     }
-    let traced_biggest_mosaic = first_reference_mosaic[0].clone();
+    let traced_biggest_mosaic = comparison_mosaics[0].clone();
     let biggest_trace = traced_biggest_mosaic.get_trace();
     let biggest_candidates = bucketed_mosaics.get_all_similar_mosaics(&traced_biggest_mosaic);
     let mut candidates = biggest_candidates
@@ -51,12 +51,12 @@ pub fn detect_objects(
         })
         .map(|candidate| ReferenceObject::new("dummy_id".to_string(), vec![candidate]))
         .collect::<Vec<_>>();
-    for i in 1..reference_object.get_mosaics(usize::MAX).len() {
+    for i in 1..comparison_mosaics.len() {
         if candidates.is_empty() {
             break;
         }
         let current_reference_object =
-            ReferenceObject::new("dummy_id".to_string(), reference_object.get_mosaics(i + 1));
+            ReferenceObject::new("dummy_id".to_string(), comparison_mosaics[..=i].to_vec());
         let relative_rectangle = current_reference_object.get_relative_rectangle_to_smallest();
         let inverted_relative_rectangle = relative_rectangle.invert();
         let mut new_candidate_reference_objects = Vec::new();

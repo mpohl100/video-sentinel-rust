@@ -6,8 +6,9 @@
     clippy::unused_async_trait_impl
 )]
 
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use num_traits::ToPrimitive;
@@ -115,6 +116,12 @@ struct ObjectDetectionArgs {
 
     #[arg(long = "object-rectangle", required = true, value_name = "x1,y1,x2,y2")]
     object_rectangles: Vec<String>,
+
+    #[arg(
+        long = "include-biggest-mosaics-number",
+        value_name = "OBJECT_ID=COUNT"
+    )]
+    include_biggest_mosaics_numbers: Vec<String>,
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 4)]
@@ -229,6 +236,17 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
                 .into());
             }
 
+            let object_ids = object_args
+                .object_files
+                .iter()
+                .enumerate()
+                .map(|(index, file)| reference_object_id(file, index))
+                .collect::<Vec<_>>();
+            let include_biggest_mosaics_numbers = parse_reference_mosaic_limits(
+                &object_args.include_biggest_mosaics_numbers,
+                &object_ids,
+            )?;
+
             let object_params = to_object_params_input(&object_args.tracking);
             match service.create_object_session(
                 &args.session_id,
@@ -242,27 +260,26 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
                 }
             }
 
-            for (index, (file, rectangle)) in object_args
+            for ((file, rectangle), object_id) in object_args
                 .object_files
                 .iter()
                 .zip(object_args.object_rectangles.iter())
-                .enumerate()
+                .zip(object_ids)
             {
                 let wrapped_image = WrappedRgbImage::from_file(
                     file.to_str()
                         .ok_or_else(|| format!("non-utf8 path: {}", file.display()))?,
                 )?;
                 let surrounding_rectangle = parse_rectangle(rectangle)?;
-                let object_id = file
-                    .file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .map_or_else(|| format!("object-{index}"), ToOwned::to_owned);
+                let include_biggest_mosaics_number =
+                    include_biggest_mosaics_numbers.get(&object_id).copied();
 
                 match service.add_object_to_be_detected_as_image(
                     &args.session_id,
                     &object_id,
                     &wrapped_image,
                     surrounding_rectangle,
+                    include_biggest_mosaics_number,
                 ) {
                     AddObjectToBeDetectedResult::Success => {}
                     AddObjectToBeDetectedResult::SessionNotFound => {
@@ -280,6 +297,45 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
             Ok(())
         }
     }
+}
+
+fn reference_object_id(file: &Path, index: usize) -> String {
+    file.file_stem()
+        .and_then(|stem| stem.to_str())
+        .map_or_else(|| format!("object-{index}"), ToOwned::to_owned)
+}
+
+fn parse_reference_mosaic_limits(
+    entries: &[String],
+    object_ids: &[String],
+) -> Result<HashMap<String, usize>, Box<dyn Error>> {
+    let valid_object_ids = object_ids
+        .iter()
+        .map(String::as_str)
+        .collect::<HashSet<_>>();
+    let mut limits = HashMap::new();
+
+    for entry in entries {
+        let (object_id, count) = entry
+            .split_once('=')
+            .ok_or_else(|| format!("invalid mosaic limit {entry:?}; expected OBJECT_ID=COUNT"))?;
+        if object_id.is_empty() || count.is_empty() {
+            return Err(format!("invalid mosaic limit {entry:?}; expected OBJECT_ID=COUNT").into());
+        }
+        if !valid_object_ids.contains(object_id) {
+            return Err(format!("unknown reference object ID in mosaic limit: {object_id}").into());
+        }
+        let count = count
+            .parse::<usize>()
+            .map_err(|error| format!("invalid mosaic count for reference {object_id}: {error}"))?;
+        if limits.insert(object_id.to_owned(), count).is_some() {
+            return Err(
+                format!("duplicate mosaic limit for reference object ID: {object_id}").into(),
+            );
+        }
+    }
+
+    Ok(limits)
 }
 
 fn to_eye_params_input(args: &TrackingParamsArgs) -> EyeParamsInput {
@@ -388,8 +444,9 @@ fn rgb_image_to_frame(image: &WrappedRgbImage) -> Result<Frame, Box<dyn Error>> 
 
 #[cfg(test)]
 mod tests {
-    use super::{CliArgs, SessionArgs};
+    use super::{CliArgs, SessionArgs, parse_reference_mosaic_limits};
     use clap::Parser;
+    use std::collections::HashMap;
 
     #[test]
     fn eye_session_bucket_delta_defaults_to_point_zero_five() {
@@ -407,5 +464,59 @@ mod tests {
             panic!("expected eye session");
         };
         assert!((params.bucket_delta - 0.05).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn object_cli_accepts_reference_id_mosaic_limits() {
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "object",
+            "--object-file",
+            "target.png",
+            "--object-rectangle",
+            "0,0,1,1",
+            "--include-biggest-mosaics-number",
+            "target=3",
+        ])
+        .expect("object CLI args with a reference limit should parse");
+
+        let SessionArgs::Object(params) = args.session else {
+            panic!("expected object session");
+        };
+        assert_eq!(
+            params.include_biggest_mosaics_numbers,
+            vec!["target=3".to_owned()]
+        );
+    }
+
+    #[test]
+    fn reference_mosaic_limit_map_validates_ids_duplicates_and_counts() {
+        let ids = vec!["target".to_owned(), "other".to_owned()];
+        assert_eq!(
+            parse_reference_mosaic_limits(&["target=3".to_owned(), "other=0".to_owned()], &ids,)
+                .unwrap(),
+            HashMap::from([("target".to_owned(), 3), ("other".to_owned(), 0)])
+        );
+        let invalid_mappings = [
+            vec!["missing=3"],
+            vec!["target=1", "target=2"],
+            vec!["target=-1"],
+            vec!["target="],
+            vec!["not-a-mapping"],
+        ];
+        for invalid in invalid_mappings {
+            let entries = invalid
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect::<Vec<_>>();
+            assert!(
+                parse_reference_mosaic_limits(&entries, &ids).is_err(),
+                "expected invalid mappings {invalid:?} to be rejected"
+            );
+        }
     }
 }

@@ -343,7 +343,10 @@ impl MutationRoot {
         object_id: String,
         image: Upload,
         surrounding_rectangle: RectangleInputGql,
+        include_biggest_mosaics_number: Option<i32>,
     ) -> Result<bool> {
+        let include_biggest_mosaics_number =
+            include_biggest_mosaics_number_to_usize(include_biggest_mosaics_number)?;
         let image_bytes = read_upload_bytes(ctx, image)?;
         let wrapped_image = wrapped_rgb_image_from_jpeg(&image_bytes)?;
 
@@ -354,6 +357,7 @@ impl MutationRoot {
             &object_id,
             &wrapped_image,
             surrounding_rectangle.into(),
+            include_biggest_mosaics_number,
         ) {
             AddObjectToBeDetectedResult::Success => Ok(true),
             AddObjectToBeDetectedResult::SessionNotFound => Err(message_error("Session not found")),
@@ -372,10 +376,18 @@ impl MutationRoot {
         session_id: String,
         object_id: String,
         ascii_art: String,
+        include_biggest_mosaics_number: Option<i32>,
     ) -> Result<bool> {
+        let include_biggest_mosaics_number =
+            include_biggest_mosaics_number_to_usize(include_biggest_mosaics_number)?;
         let service = app_state(ctx)?.service;
         let mut service = service.lock().await;
-        match service.add_object_to_be_detected_as_ascii_art(&session_id, &object_id, &ascii_art) {
+        match service.add_object_to_be_detected_as_ascii_art(
+            &session_id,
+            &object_id,
+            &ascii_art,
+            include_biggest_mosaics_number,
+        ) {
             AddObjectToBeDetectedResult::Success => Ok(true),
             AddObjectToBeDetectedResult::SessionNotFound => Err(message_error("Session not found")),
             AddObjectToBeDetectedResult::NoReferenceMosaicsDetected => {
@@ -415,4 +427,16 @@ impl MutationRoot {
             }
         }
     }
+}
+
+fn include_biggest_mosaics_number_to_usize(
+    include_biggest_mosaics_number: Option<i32>,
+) -> Result<Option<usize>> {
+    include_biggest_mosaics_number
+        .map(|number| {
+            usize::try_from(number).map_err(|_| {
+                message_error("includeBiggestMosaicsNumber must be a non-negative integer")
+            })
+        })
+        .transpose()
 }

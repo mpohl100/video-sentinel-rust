@@ -268,12 +268,14 @@ mutation AddObjectToBeDetectedAsImage(
   $objectId: String!
   $image: Upload!
   $surroundingRectangle: RectangleInputGql!
+  $includeBiggestMosaicsNumber: Int
 ) {
   addObjectToBeDetectedAsImage(
     sessionId: $sessionId
     objectId: $objectId
     image: $image
     surroundingRectangle: $surroundingRectangle
+    includeBiggestMosaicsNumber: $includeBiggestMosaicsNumber
   )
 }
 ";
@@ -283,11 +285,13 @@ mutation AddObjectToBeDetectedAsAsciiArt(
   $sessionId: String!
   $objectId: String!
   $asciiArt: String!
+  $includeBiggestMosaicsNumber: Int
 ) {
   addObjectToBeDetectedAsAsciiArt(
     sessionId: $sessionId
     objectId: $objectId
     asciiArt: $asciiArt
+    includeBiggestMosaicsNumber: $includeBiggestMosaicsNumber
   )
 }
 ";
@@ -677,6 +681,25 @@ async fn add_object_as_image(
     image: &[u8],
     surrounding_rectangle: Value,
 ) -> Value {
+    add_object_as_image_with_limit(
+        server,
+        session_id,
+        object_id,
+        image,
+        surrounding_rectangle,
+        None,
+    )
+    .await
+}
+
+async fn add_object_as_image_with_limit(
+    server: &TestServer,
+    session_id: &str,
+    object_id: &str,
+    image: &[u8],
+    surrounding_rectangle: Value,
+    include_biggest_mosaics_number: Option<i32>,
+) -> Value {
     server
         .graphql_upload(
             ADD_OBJECT_AS_IMAGE,
@@ -686,6 +709,7 @@ async fn add_object_as_image(
                 "objectId": object_id,
                 "image": Value::Null,
                 "surroundingRectangle": surrounding_rectangle,
+                "includeBiggestMosaicsNumber": include_biggest_mosaics_number,
             }),
             &[UploadPart {
                 variable_path: "variables.image",
@@ -1486,10 +1510,26 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
                     "sessionId": session_id,
                     "objectId": "ref-ascii",
                     "asciiArt": "#######\n#######\n#######\n#######\n#######\n#######\n#######",
+                    "includeBiggestMosaicsNumber": 0,
                 }),
             )
             .await,
         "addObjectToBeDetectedAsAsciiArt",
+    );
+    assert_error_message(
+        &server
+            .graphql_json(
+                ADD_OBJECT_AS_ASCII_ART,
+                "AddObjectToBeDetectedAsAsciiArt",
+                json!({
+                    "sessionId": session_id,
+                    "objectId": "invalid-limit",
+                    "asciiArt": "###",
+                    "includeBiggestMosaicsNumber": -1,
+                }),
+            )
+            .await,
+        "includeBiggestMosaicsNumber must be a non-negative integer",
     );
 
     for frame in frames {
@@ -1514,12 +1554,13 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
         get_rectangles(&server, reference_source_session_id, &frames[0]).await;
     let reference_bounding_box = first_bounding_box(&reference_source_rectangles);
     assert_bool_success(
-        &add_object_as_image(
+        &add_object_as_image_with_limit(
             &server,
             session_id,
             "ref-image",
             &frames[0].jpeg,
             reference_bounding_box,
+            Some(3),
         )
         .await,
         "addObjectToBeDetectedAsImage",
