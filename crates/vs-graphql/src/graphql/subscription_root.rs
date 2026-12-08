@@ -22,6 +22,8 @@ impl SubscriptionRoot {
     ) -> Result<impl Stream<Item = Result<FrameResultsGql>>> {
         let state = app_state(ctx)?;
         let receiver = state.subscribe_frame_results();
+        // Register before yielding so frame events stay buffered during setup.
+        tokio::task::yield_now().await;
 
         Ok(stream::unfold(
             (receiver, session_id),

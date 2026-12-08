@@ -195,17 +195,12 @@ impl ObjectDetectionParamsYaml {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResultsModeYaml {
+    #[default]
     Absolute,
     Relative,
-}
-
-impl Default for ResultsModeYaml {
-    fn default() -> Self {
-        Self::Absolute
-    }
 }
 
 impl ResultsModeYaml {

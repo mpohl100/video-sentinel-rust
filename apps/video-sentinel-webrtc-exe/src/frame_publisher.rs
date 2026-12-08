@@ -18,7 +18,7 @@ impl FrameResultPublisher {
     pub async fn publish(&self, frame: FrameResult) -> Result<(), String> {
         match self {
             Self::Graphql(state) => {
-                state.publish_frame_results(
+                let _ = state.publish_frame_results(
                     &frame.session_id,
                     frame.frame_timestamp_ms,
                     frame.mosaics,

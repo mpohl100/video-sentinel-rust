@@ -56,8 +56,8 @@ async fn frame_subscription_keeps_timestamp_and_all_mosaics_together() {
     let publisher_state = state.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(25)).await;
-        publisher_state.publish_frame_results("other-session", 1, Vec::new());
-        publisher_state.publish_frame_results("stream-session", 12_345, mosaics);
+        let _ = publisher_state.publish_frame_results("other-session", 1, Vec::new());
+        let _ = publisher_state.publish_frame_results("stream-session", 12_345, mosaics);
     });
 
     let response = tokio::time::timeout(Duration::from_secs(2), results.next())
