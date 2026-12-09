@@ -1,21 +1,22 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/vs-math2d",
-    "crates/vs-math3d",
-    "crates/vs-imaging",
-    "crates/vs-tracing",
-    "crates/vs-detection",
-    "crates/vs-core",
-    "crates/vs-service",
-    "crates/vs-session-config",
-    "crates/vs-graphql",
-    "crates/vs-ros2",
+    "lib/vs-math2d",
+    "lib/vs-math3d",
+    "lib/vs-imaging",
+    "lib/vs-tracing",
+    "lib/vs-detection",
+    "lib/vs-core",
+    "lib/vs-service",
+    "lib/vs-session-config",
+    "lib/vs-graphql",
+    "lib/vs-ros2",
     "apps/video-sentinel-exe",
     "apps/video-sentinel-webrtc-exe",
     "apps/video-sentinel-service",
     "apps/video-sentinel-ros2",
-    "apps/trace-probe", "apps/video-sentinel-android-backend",
+    "apps/trace-probe", 
+    "apps/video-sentinel-android-backend",
 ]
 
 [workspace.package]
@@ -23,16 +24,16 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
-vs-math2d = { path = "crates/vs-math2d" }
-vs-math3d = { path = "crates/vs-math3d" }
-vs-imaging = { path = "crates/vs-imaging" }
-vs-tracing = { path = "crates/vs-tracing" }
-vs-detection = { path = "crates/vs-detection" }
-vs-core = { path = "crates/vs-core" }
-vs-service = { path = "crates/vs-service" }
-vs-session-config = { path = "crates/vs-session-config" }
-vs-graphql = { path = "crates/vs-graphql" }
-vs-ros2 = { path = "crates/vs-ros2" }
+vs-math2d = { path = "lib/vs-math2d" }
+vs-math3d = { path = "lib/vs-math3d" }
+vs-imaging = { path = "lib/vs-imaging" }
+vs-tracing = { path = "lib/vs-tracing" }
+vs-detection = { path = "lib/vs-detection" }
+vs-core = { path = "lib/vs-core" }
+vs-service = { path = "lib/vs-service" }
+vs-session-config = { path = "lib/vs-session-config" }
+vs-graphql = { path = "lib/vs-graphql" }
+vs-ros2 = { path = "lib/vs-ros2" }
 
 rs-math3d = "0.9.24"
 opencv = { version = "0.101.0", default-features = false, features = ["clang-runtime", "calib3d", "imgcodecs", "imgproc"] }
