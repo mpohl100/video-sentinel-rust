@@ -276,6 +276,11 @@ mod tests {
                 slices: vec![Slice {
                     start: Point { x: 1.0, y: 2.0 },
                     end: Point { x: 3.0, y: 2.0 },
+                    average_color: Some(RgbColor {
+                        red: 12,
+                        green: 34,
+                        blue: 56,
+                    }),
                 }],
                 line_number: 1,
             }],
@@ -296,6 +301,7 @@ mod tests {
                 )]),
             }),
             results: Results::Absolute,
+            sub_mosaics: Vec::new(),
         }
     }
 }

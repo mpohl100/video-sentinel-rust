@@ -112,16 +112,15 @@ fn create_ascii_art(slice_lines: &[SliceLine]) -> AsciiArt {
     let mut glyph_by_color = BTreeMap::new();
     let mut color_map = BTreeMap::new();
     for slice in slice_lines.iter().flat_map(|line| &line.slices) {
-        let color = [
-            slice.average_color.red,
-            slice.average_color.green,
-            slice.average_color.blue,
-        ];
+        let average_color = slice
+            .average_color
+            .expect("ASCII art slices must have their average color calculated");
+        let color = [average_color.red, average_color.green, average_color.blue];
         glyph_by_color.entry(color).or_insert_with(|| {
             let glyph = glyphs
                 .next()
                 .expect("distinct slice colors exceed available Unicode glyphs");
-            color_map.insert(glyph, slice.average_color);
+            color_map.insert(glyph, average_color);
             glyph
         });
     }
@@ -129,11 +128,10 @@ fn create_ascii_art(slice_lines: &[SliceLine]) -> AsciiArt {
     for line in slice_lines.iter().filter(|line| !line.slices.is_empty()) {
         let row = &mut rows[line.line_number - min_y];
         for slice in &line.slices {
-            let color = [
-                slice.average_color.red,
-                slice.average_color.green,
-                slice.average_color.blue,
-            ];
+            let average_color = slice
+                .average_color
+                .expect("ASCII art slices must have their average color calculated");
+            let color = [average_color.red, average_color.green, average_color.blue];
             let glyph = glyph_by_color[&color];
             let start_x = pixel_index(slice.start.x).max(min_x) - min_x;
             let end_x = pixel_index(slice.end.x).min(max_x) - min_x;
@@ -260,6 +258,25 @@ pub(super) fn deduce_enriched_mosaic<S: EnrichmentSource>(
     results: Results,
 ) -> EnrichedMosaic {
     let slice_matrix = source.get_slice_matrix();
+    let calculate_slice_colors = slice_matrix.include_ascii_art();
+    deduce_enriched_mosaic_with_slice_colors(
+        source,
+        &slice_matrix,
+        color,
+        label,
+        results,
+        calculate_slice_colors,
+    )
+}
+
+fn deduce_enriched_mosaic_with_slice_colors<S: EnrichmentSource>(
+    source: &S,
+    slice_matrix: &crate::slices::SliceMatrix,
+    color: Color,
+    label: Option<String>,
+    results: Results,
+    calculate_slice_colors: bool,
+) -> EnrichedMosaic {
     let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec2D::new(0.0, 0.0),
         Vec2D::new(1.0, 0.0),
@@ -294,9 +311,8 @@ pub(super) fn deduce_enriched_mosaic<S: EnrichmentSource>(
                             .convert_to(global_coordinate_system.clone())
                             .get_y(),
                     },
-                    average_color: rgb_from_average(
-                        slice_matrix.get_average_color_for_slice(slice),
-                    ),
+                    average_color: calculate_slice_colors
+                        .then(|| rgb_from_average(slice_matrix.get_average_color_for_slice(slice))),
                 })
                 .collect(),
         })
@@ -341,15 +357,26 @@ pub(super) fn deduce_enriched_object(
     results: Results,
 ) -> Result<EnrichedMosaic, String> {
     let object = WrappedObject::new(mosaics.to_vec())?;
-    let mut enriched = deduce_enriched_mosaic(&object, color.clone(), label.cloned(), results);
+    let object_slice_matrix = object.get_slice_matrix();
+    let mut enriched = deduce_enriched_mosaic_with_slice_colors(
+        &object,
+        &object_slice_matrix,
+        color.clone(),
+        label.cloned(),
+        results,
+        true,
+    );
     enriched.sub_mosaics = mosaics
         .iter()
         .map(|mosaic| {
-            SubEnrichedMosaic::from(deduce_enriched_mosaic(
+            let slice_matrix = mosaic.get_mosaic().get_slice_matrix();
+            SubEnrichedMosaic::from(deduce_enriched_mosaic_with_slice_colors(
                 mosaic,
+                &slice_matrix,
                 color.clone(),
                 label.cloned(),
                 results,
+                true,
             ))
         })
         .collect();
@@ -523,11 +550,11 @@ mod tests {
                     x: f64::from(index * 2),
                     y: 0.0,
                 },
-                average_color: RgbColor {
+                average_color: Some(RgbColor {
                     red: index,
                     green: 0,
                     blue: 0,
-                },
+                }),
             })
             .collect();
         let art = create_ascii_art(&[SliceLine {

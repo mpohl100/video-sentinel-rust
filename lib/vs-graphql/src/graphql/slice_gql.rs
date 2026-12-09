@@ -14,7 +14,7 @@ use super::RgbColorGql;
 pub struct SliceGql {
     start: PointGql,
     end: PointGql,
-    average_color: RgbColorGql,
+    average_color: Option<RgbColorGql>,
 }
 
 impl From<crate::service::Slice> for SliceGql {
@@ -22,7 +22,7 @@ impl From<crate::service::Slice> for SliceGql {
         Self {
             start: value.start.into(),
             end: value.end.into(),
-            average_color: value.average_color.into(),
+            average_color: value.average_color.map(Into::into),
         }
     }
 }
