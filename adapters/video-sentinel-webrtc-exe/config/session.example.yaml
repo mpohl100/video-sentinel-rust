@@ -4,6 +4,7 @@ basic_params:
   do_grayscale: true
   gradient_threshold: 15
   num_mosaic_expansions: 1
+  include_ascii_art: true
 results: absolute
 eye_params:
   tile_params:

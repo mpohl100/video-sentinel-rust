@@ -6,12 +6,22 @@ enum FrameCalculationStatus { "NotStarted", "InProgress", "Done" };
 enum RectanglesQueryStatus { "NotRequested", "Requested" };
 enum PreviewColor { "Red", "Green", "Blue" };
 [Error]
-enum PreviewError { "InvalidFrame", "ServiceLockPoisoned", "SessionConfigurationFailed", "RuntimeUnavailable", "CalculationFailed" };
+enum PreviewError { "InvalidFrame", "ServiceLockPoisoned", "SessionConfigurationFailed", "InvalidColorMap", "RuntimeUnavailable", "CalculationFailed" };
 
 dictionary BasicPreviewParams {
     boolean do_grayscale;
     u8 gradient_threshold;
     u32 num_mosaic_expansions;
+    boolean? include_ascii_art;
+};
+dictionary PreviewRgbColor {
+    u8 red;
+    u8 green;
+    u8 blue;
+};
+dictionary PreviewAsciiArt {
+    string ascii_str;
+    record<DOMString, PreviewRgbColor> color_map;
 };
 dictionary EyePreviewParams {
     f64 tile_x;
@@ -30,6 +40,7 @@ dictionary ObjectPreviewParams {
 dictionary ReferenceObjectInput {
     string object_id;
     string ascii_art;
+    record<DOMString, PreviewRgbColor> color_map;
     u32 image_width;
     u32 image_height;
     sequence<u8> image_rgb;
@@ -46,6 +57,8 @@ dictionary PreviewRectangle {
     f64 height;
     string label;
     PreviewColor color;
+    PreviewRgbColor? average_color;
+    PreviewAsciiArt? ascii_art;
 };
 
 interface VideoSentinelService {

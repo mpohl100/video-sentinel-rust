@@ -44,6 +44,9 @@ struct CliArgs {
     #[arg(long, default_value_t = 1)]
     num_mosaic_expansions: u32,
 
+    #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+    include_ascii_art: bool,
+
     #[arg(long, value_enum, default_value_t = ResultModeArg::Absolute)]
     results: ResultModeArg,
 
@@ -205,6 +208,7 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
         do_grayscale: args.do_grayscale,
         gradient_threshold: args.gradient_threshold,
         num_mosaic_expansions: args.num_mosaic_expansions,
+        include_ascii_art: args.include_ascii_art,
     };
 
     let results = match args.results {
@@ -482,6 +486,7 @@ mod tests {
         ])
         .expect("default CLI args should parse");
         assert_eq!(default_args.num_mosaic_expansions, 1);
+        assert!(default_args.include_ascii_art);
 
         let explicit_args = CliArgs::try_parse_from([
             "video-sentinel-exe",

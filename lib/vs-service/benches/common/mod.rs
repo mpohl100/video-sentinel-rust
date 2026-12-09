@@ -294,6 +294,7 @@ pub fn basic_params_input() -> BasicParamsInput {
         do_grayscale: false,
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
+        include_ascii_art: true,
     }
 }
 

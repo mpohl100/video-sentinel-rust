@@ -11,6 +11,7 @@ pub struct BasicParams {
     do_grayscale: bool,
     gradient_threshold: u8,
     num_mosaic_expansions: u32,
+    include_ascii_art: bool,
 }
 
 impl BasicParams {
@@ -25,10 +26,26 @@ impl BasicParams {
         gradient_threshold: u8,
         num_mosaic_expansions: u32,
     ) -> Self {
+        Self::new_with_options(
+            do_grayscale,
+            gradient_threshold,
+            num_mosaic_expansions,
+            false,
+        )
+    }
+
+    #[must_use]
+    pub fn new_with_options(
+        do_grayscale: bool,
+        gradient_threshold: u8,
+        num_mosaic_expansions: u32,
+        include_ascii_art: bool,
+    ) -> Self {
         Self {
             do_grayscale,
             gradient_threshold,
             num_mosaic_expansions,
+            include_ascii_art,
         }
     }
 
@@ -45,5 +62,10 @@ impl BasicParams {
     #[must_use]
     pub fn num_mosaic_expansions(&self) -> u32 {
         self.num_mosaic_expansions
+    }
+
+    #[must_use]
+    pub fn include_ascii_art(&self) -> bool {
+        self.include_ascii_art
     }
 }

@@ -976,6 +976,7 @@ fn basic_params() -> BasicParamsInput {
         do_grayscale: false,
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
+        include_ascii_art: true,
     }
 }
 

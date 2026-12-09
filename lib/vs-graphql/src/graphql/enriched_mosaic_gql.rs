@@ -8,7 +8,9 @@
 
 use crate::service::EnrichedMosaic;
 
-use super::{CircleGql, ColorGql, RectangleGql, ResultsGql, RgbColorGql, SliceLineGql, Vec3Gql};
+use super::{
+    AsciiArtGql, CircleGql, ColorGql, RectangleGql, ResultsGql, RgbColorGql, SliceLineGql, Vec3Gql,
+};
 
 #[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +23,7 @@ pub struct EnrichedMosaicGql {
     center_of_mass: Vec3Gql,
     slice_matrix: Vec<SliceLineGql>,
     average_color: RgbColorGql,
+    ascii_art: Option<AsciiArtGql>,
     results: ResultsGql,
 }
 
@@ -35,6 +38,7 @@ impl From<EnrichedMosaic> for EnrichedMosaicGql {
             center_of_mass: value.center_of_mass.into(),
             slice_matrix: value.slice_matrix.into_iter().map(Into::into).collect(),
             average_color: value.average_color.into(),
+            ascii_art: value.ascii_art.map(Into::into),
             results: value.results.into(),
         }
     }
