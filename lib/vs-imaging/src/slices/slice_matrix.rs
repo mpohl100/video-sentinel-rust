@@ -14,8 +14,8 @@ use crate::math::CoordinatedRectangle2D;
 use crate::math::Point2D;
 use crate::math::Rectangle2D as MathRectangle;
 use num_traits::ToPrimitive;
-use vs_math3d::math::Vec3d;
 use vs_math2d::math::Vec2D;
+use vs_math3d::math::Vec3d;
 
 use super::{
     AnnotatedSlice, CachedData, Rectangle, RgbPixelReader, Slice, SliceLine, WrappedRgbImage,

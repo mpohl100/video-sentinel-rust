@@ -1,7 +1,7 @@
-use vs_math3d::math::Vec3d;
 use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
 use vs_core::slices::{Rectangle, WrappedRgbImage};
+use vs_math3d::math::Vec3d;
 use vs_service::service::{
     AddColorFilterResult, AddObjectToBeDetectedResult, BasicParamsInput, EnrichedMosaic,
     GetRectanglesResult, ObjectDetectionParamsInput, RgbColor, Service, TileParamsInput,
