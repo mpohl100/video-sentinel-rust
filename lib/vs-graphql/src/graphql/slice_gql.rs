@@ -7,12 +7,14 @@
 )]
 
 use super::PointGql;
+use super::RgbColorGql;
 
 #[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SliceGql {
     start: PointGql,
     end: PointGql,
+    average_color: RgbColorGql,
 }
 
 impl From<crate::service::Slice> for SliceGql {
@@ -20,6 +22,7 @@ impl From<crate::service::Slice> for SliceGql {
         Self {
             start: value.start.into(),
             end: value.end.into(),
+            average_color: value.average_color.into(),
         }
     }
 }

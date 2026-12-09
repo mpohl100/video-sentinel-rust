@@ -81,6 +81,59 @@ impl SliceMatrix {
         self.lines.push(line);
     }
 
+    pub fn merge_slice_matrix(&mut self, other: SliceMatrix) -> Result<(), String> {
+        if !self.image.shares_identity_with(&other.image) {
+            return Err("slice matrices must reference the same source image".to_owned());
+        }
+        if self.num_mosaic_expansions != other.num_mosaic_expansions
+            || self.include_ascii_art != other.include_ascii_art
+        {
+            return Err("slice matrices must use identical options".to_owned());
+        }
+
+        self.lines.extend(other.lines);
+        self.lines.sort_by_key(SliceLine::line_number);
+        let mut merged_lines: Vec<SliceLine> = Vec::with_capacity(self.lines.len());
+        for line in self.lines.drain(..) {
+            if let Some(existing) = merged_lines
+                .last_mut()
+                .filter(|existing| existing.line_number() == line.line_number())
+            {
+                existing.slices_mut().extend(line.slices().iter().cloned());
+            } else {
+                merged_lines.push(line);
+            }
+        }
+        self.lines = merged_lines;
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn get_average_color_for_slice(&self, slice: &AnnotatedSlice) -> Vec3d {
+        let start = slice.get_start();
+        let end = slice.get_end();
+        let start_x = usize_from_f64(start.get_x());
+        let end_x = usize_from_f64(end.get_x());
+        let y = usize_from_f64(start.get_y());
+        assert!(
+            start_x <= end_x
+                && end_x < usize_from_u32(self.image.width())
+                && y < usize_from_u32(self.image.height()),
+            "slice coordinates must be within the source image"
+        );
+        let reader = RgbPixelReader::new(&self.image).expect("failed to access RGB image");
+        let mut color = Vec3d::new(0.0, 0.0, 0.0);
+        for x in start_x..=end_x {
+            let pixel = unsafe { reader.pixel_unchecked(x, y) };
+            color += Vec3d::new(
+                f64::from(pixel[0]),
+                f64::from(pixel[1]),
+                f64::from(pixel[2]),
+            );
+        }
+        color / f64_from_usize(end_x - start_x + 1)
+    }
+
     #[must_use]
     pub fn deduce_longest_distance_point(
         &self,

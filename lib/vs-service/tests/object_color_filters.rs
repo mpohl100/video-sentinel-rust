@@ -20,7 +20,7 @@ fn new_service() -> Service {
             do_grayscale: false,
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
-            include_ascii_art: false,
+            include_ascii_art: true,
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -242,6 +242,29 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
         !matches.is_empty(),
         "the two matching shapes should form a candidate"
     );
+    let multi_mosaic_object = matches
+        .iter()
+        .find(|mosaic| mosaic.sub_mosaics.len() > 1)
+        .expect("detected objects should preserve every constituent mosaic");
+    let child_area: f64 = multi_mosaic_object
+        .sub_mosaics
+        .iter()
+        .map(|mosaic| mosaic.area)
+        .sum();
+    assert!((multi_mosaic_object.area - child_area).abs() < 1e-6);
+    let child_center = multi_mosaic_object
+        .sub_mosaics
+        .iter()
+        .fold(Vec2D::new(0.0, 0.0), |sum, mosaic| {
+            sum + mosaic.center_of_mass * mosaic.area
+        })
+        / child_area;
+    assert!((multi_mosaic_object.center_of_mass - child_center).norm() < 1e-6);
+    let ascii_art = multi_mosaic_object
+        .ascii_art
+        .as_ref()
+        .expect("object ASCII art should include slice colors");
+    assert!(ascii_art.color_map.len() > 1);
     assert!(rectangles(&service, scene([0, 0, 255])).await.is_empty());
     add_filter(&mut service, rgb(0, 0, 255));
     assert!(!rectangles(&service, scene([0, 0, 255])).await.is_empty());
@@ -265,6 +288,7 @@ async fn object_candidates_are_filtered_before_detection() {
     let red = rectangles(&service, image.clone()).await;
     assert_eq!(red.len(), 1);
     assert_eq!(red[0].average_color, rgb(255, 0, 0));
+    assert!(!red[0].sub_mosaics.is_empty());
 
     add_filter(&mut service, rgb(0, 255, 0));
     let both = rectangles(&service, image).await;
@@ -311,4 +335,11 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
     let detected = rectangles(&service, image).await;
     assert_eq!(detected.len(), 1);
     assert_eq!(detected[0].average_color, rgb(255, 0, 0));
+    assert!(!detected[0].sub_mosaics.is_empty());
+    let child_area: f64 = detected[0]
+        .sub_mosaics
+        .iter()
+        .map(|mosaic| mosaic.area)
+        .sum();
+    assert!((detected[0].area - child_area).abs() < 1e-6);
 }

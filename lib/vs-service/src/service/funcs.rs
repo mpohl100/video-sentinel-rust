@@ -13,6 +13,7 @@ use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::mosaics::AnonymizedMosaic;
 use crate::mosaics::Results;
+use crate::mosaics::WrappedObject;
 use crate::mosaics::deduce_mosaics;
 use crate::object_detection::detect_objects;
 use crate::slices;
@@ -31,7 +32,7 @@ use vs_math3d::math::Vec3d;
 
 use super::{
     AsciiArt, Circle, ColorFilter, ColoredAnonymizedMosaic, EnrichedMosaic, EyeSession,
-    ObjectSession, OrdinarySession, Point, RgbColor, Slice, SliceLine,
+    ObjectSession, OrdinarySession, Point, RgbColor, Slice, SliceLine, SubEnrichedMosaic,
 };
 
 pub(super) fn usize_from_u32(value: u32) -> usize {
@@ -68,7 +69,19 @@ fn pixel_index(coordinate: f64) -> usize {
         .expect("slice coordinate should be a non-negative pixel index")
 }
 
-fn create_ascii_art(slice_lines: &[SliceLine], average_color: RgbColor) -> AsciiArt {
+fn ascii_glyphs() -> impl Iterator<Item = char> {
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{};:'\",.<>/?\\|`~"
+        .chars()
+        .chain((0x00a1..=0xd7ff).filter_map(char::from_u32))
+        .chain((0xe000..=0x0010_ffff).filter_map(char::from_u32))
+        .filter(|glyph| {
+            !glyph.is_control()
+                && !glyph.is_whitespace()
+                && !matches!(*glyph as u32, 0x0300..=0x036f | 0xfe00..=0xfe0f)
+        })
+}
+
+fn create_ascii_art(slice_lines: &[SliceLine]) -> AsciiArt {
     let min_x = slice_lines
         .iter()
         .flat_map(|line| line.slices.iter().map(|slice| pixel_index(slice.start.x)))
@@ -95,13 +108,37 @@ fn create_ascii_art(slice_lines: &[SliceLine], average_color: RgbColor) -> Ascii
     let height = max_y - min_y + 1;
     let mut rows = vec![vec![' '; width]; height];
 
+    let mut glyphs = ascii_glyphs();
+    let mut glyph_by_color = BTreeMap::new();
+    let mut color_map = BTreeMap::new();
+    for slice in slice_lines.iter().flat_map(|line| &line.slices) {
+        let color = [
+            slice.average_color.red,
+            slice.average_color.green,
+            slice.average_color.blue,
+        ];
+        glyph_by_color.entry(color).or_insert_with(|| {
+            let glyph = glyphs
+                .next()
+                .expect("distinct slice colors exceed available Unicode glyphs");
+            color_map.insert(glyph, slice.average_color);
+            glyph
+        });
+    }
+
     for line in slice_lines.iter().filter(|line| !line.slices.is_empty()) {
         let row = &mut rows[line.line_number - min_y];
         for slice in &line.slices {
+            let color = [
+                slice.average_color.red,
+                slice.average_color.green,
+                slice.average_color.blue,
+            ];
+            let glyph = glyph_by_color[&color];
             let start_x = pixel_index(slice.start.x).max(min_x) - min_x;
             let end_x = pixel_index(slice.end.x).min(max_x) - min_x;
             for pixel in &mut row[start_x..=end_x] {
-                *pixel = 'a';
+                *pixel = glyph;
             }
         }
     }
@@ -112,7 +149,7 @@ fn create_ascii_art(slice_lines: &[SliceLine], average_color: RgbColor) -> Ascii
             .map(String::from_iter)
             .collect::<Vec<_>>()
             .join("\n"),
-        color_map: BTreeMap::from([('a', average_color)]),
+        color_map,
     }
 }
 
@@ -155,14 +192,74 @@ pub(super) fn calculate_ordinary_mosaics(
     .collect()
 }
 
-pub(super) fn deduce_enriched_mosaic(
-    anonymized_mosaic: &AnonymizedMosaic,
+pub(super) trait EnrichmentSource {
+    fn get_bounding_box(&self) -> crate::math::CoordinatedRectangle2D;
+    fn get_bounding_circle(&self) -> crate::math::CoordinatedCircle2D;
+    fn get_center_of_mass(&self) -> crate::math::CoordinatedPoint2D;
+    fn get_area(&self) -> f64;
+    fn get_slice_matrix(&self) -> crate::slices::SliceMatrix;
+    fn get_average_color(&self) -> Vec3d;
+}
+
+impl EnrichmentSource for AnonymizedMosaic {
+    fn get_bounding_box(&self) -> crate::math::CoordinatedRectangle2D {
+        AnonymizedMosaic::get_bounding_box(self)
+    }
+
+    fn get_bounding_circle(&self) -> crate::math::CoordinatedCircle2D {
+        AnonymizedMosaic::get_bounding_circle(self)
+    }
+
+    fn get_center_of_mass(&self) -> crate::math::CoordinatedPoint2D {
+        AnonymizedMosaic::get_center_of_mass(self)
+    }
+
+    fn get_area(&self) -> f64 {
+        AnonymizedMosaic::get_area(self)
+    }
+
+    fn get_slice_matrix(&self) -> crate::slices::SliceMatrix {
+        self.get_mosaic().get_slice_matrix()
+    }
+
+    fn get_average_color(&self) -> Vec3d {
+        AnonymizedMosaic::get_average_color(self)
+    }
+}
+
+impl EnrichmentSource for WrappedObject {
+    fn get_bounding_box(&self) -> crate::math::CoordinatedRectangle2D {
+        WrappedObject::get_bounding_box(self)
+    }
+
+    fn get_bounding_circle(&self) -> crate::math::CoordinatedCircle2D {
+        WrappedObject::get_bounding_circle(self)
+    }
+
+    fn get_center_of_mass(&self) -> crate::math::CoordinatedPoint2D {
+        WrappedObject::get_center_of_mass(self)
+    }
+
+    fn get_area(&self) -> f64 {
+        WrappedObject::get_area(self)
+    }
+
+    fn get_slice_matrix(&self) -> crate::slices::SliceMatrix {
+        WrappedObject::get_slice_matrix(self)
+    }
+
+    fn get_average_color(&self) -> Vec3d {
+        WrappedObject::get_average_color(self)
+    }
+}
+
+pub(super) fn deduce_enriched_mosaic<S: EnrichmentSource>(
+    source: &S,
     color: Color,
     label: Option<String>,
     results: Results,
 ) -> EnrichedMosaic {
-    let mosaic = anonymized_mosaic.get_mosaic();
-    let slice_matrix = mosaic.get_slice_matrix();
+    let slice_matrix = source.get_slice_matrix();
     let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
         Vec2D::new(0.0, 0.0),
         Vec2D::new(1.0, 0.0),
@@ -197,23 +294,26 @@ pub(super) fn deduce_enriched_mosaic(
                             .convert_to(global_coordinate_system.clone())
                             .get_y(),
                     },
+                    average_color: rgb_from_average(
+                        slice_matrix.get_average_color_for_slice(slice),
+                    ),
                 })
                 .collect(),
         })
         .collect();
-    let bounding_box = anonymized_mosaic.get_bounding_box();
-    let bounding_circle = anonymized_mosaic.get_bounding_circle();
-    let area = anonymized_mosaic.get_area();
-    let average_color = rgb_from_average(mosaic.get_average_color());
+    let bounding_box = source.get_bounding_box();
+    let bounding_circle = source.get_bounding_circle();
+    let area = source.get_area();
+    let average_color = rgb_from_average(source.get_average_color());
     let ascii_art = slice_matrix
         .include_ascii_art()
-        .then(|| create_ascii_art(&slice_matrix_output, average_color));
+        .then(|| create_ascii_art(&slice_matrix_output));
     let global_bounding_box = bounding_box.to_global_rectangle();
     let global_bounding_circle_center = bounding_circle
         .get_center()
         .convert_to(global_coordinate_system.clone())
         .get_local_point();
-    let global_center_of_mass = anonymized_mosaic
+    let global_center_of_mass = source
         .get_center_of_mass()
         .convert_to(global_coordinate_system.clone());
     EnrichedMosaic {
@@ -230,7 +330,30 @@ pub(super) fn deduce_enriched_mosaic(
         average_color,
         ascii_art,
         results,
+        sub_mosaics: Vec::new(),
     }
+}
+
+pub(super) fn deduce_enriched_object(
+    mosaics: &[AnonymizedMosaic],
+    color: &Color,
+    label: Option<&String>,
+    results: Results,
+) -> Result<EnrichedMosaic, String> {
+    let object = WrappedObject::new(mosaics.to_vec())?;
+    let mut enriched = deduce_enriched_mosaic(&object, color.clone(), label.cloned(), results);
+    enriched.sub_mosaics = mosaics
+        .iter()
+        .map(|mosaic| {
+            SubEnrichedMosaic::from(deduce_enriched_mosaic(
+                mosaic,
+                color.clone(),
+                label.cloned(),
+                results,
+            ))
+        })
+        .collect();
+    Ok(enriched)
 }
 
 pub(super) fn calculate_ordinary(
@@ -375,11 +498,45 @@ pub(super) async fn calculate_object(
     Ok(rectangles
         .into_iter()
         .map(|(object_id, colored_rectangle)| {
-            ColoredAnonymizedMosaic::new(
+            ColoredAnonymizedMosaic::with_mosaics(
                 colored_rectangle.get_color(),
                 Some(object_id),
-                colored_rectangle.get_mosaics()[0].clone(),
+                colored_rectangle.get_mosaics(),
             )
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ascii_art_assigns_distinct_unicode_glyphs_when_ascii_palette_is_exhausted() {
+        let slices = (0..100)
+            .map(|index| Slice {
+                start: Point {
+                    x: f64::from(index * 2),
+                    y: 0.0,
+                },
+                end: Point {
+                    x: f64::from(index * 2),
+                    y: 0.0,
+                },
+                average_color: RgbColor {
+                    red: index,
+                    green: 0,
+                    blue: 0,
+                },
+            })
+            .collect();
+        let art = create_ascii_art(&[SliceLine {
+            line_number: 0,
+            slices,
+        }]);
+
+        assert_eq!(art.color_map.len(), 100);
+        assert!(art.color_map.keys().any(|glyph| !glyph.is_ascii()));
+        assert!(!art.ascii_str.is_ascii());
+    }
 }
