@@ -214,7 +214,8 @@ pub fn calculate_slices(
         panic!("Rectangle is out of bounds of the image");
     }
 
-    let mut slice_matrix = SliceMatrix::new(image.clone());
+    let mut slice_matrix =
+        SliceMatrix::new_with_mosaic_expansions(image.clone(), params.num_mosaic_expansions());
 
     if params.do_grayscale() {
         let gray_image = image
@@ -412,7 +413,10 @@ pub(super) fn go_direction(
 pub(super) fn find_next_connected_slice_matrix(
     slice_matrix: &mut SliceMatrix,
 ) -> Option<SliceMatrix> {
-    let mut connected_matrix = SliceMatrix::new(slice_matrix.image().clone());
+    let mut connected_matrix = SliceMatrix::new_with_mosaic_expansions(
+        slice_matrix.image().clone(),
+        slice_matrix.num_mosaic_expansions(),
+    );
     let mut direction = -1; // -1 = go top to bottom, 1 = go bottom to top
     let mut found_nothing_counter = 0;
     loop {

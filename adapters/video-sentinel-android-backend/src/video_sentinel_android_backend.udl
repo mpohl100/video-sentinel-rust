@@ -11,6 +11,7 @@ enum PreviewError { "InvalidFrame", "ServiceLockPoisoned", "SessionConfiguration
 dictionary BasicPreviewParams {
     boolean do_grayscale;
     u8 gradient_threshold;
+    u32 num_mosaic_expansions;
 };
 dictionary EyePreviewParams {
     f64 tile_x;

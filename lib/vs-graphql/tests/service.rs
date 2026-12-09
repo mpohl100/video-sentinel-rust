@@ -43,6 +43,7 @@ query FetchSessionState($sessionId: String!) {
     basicParams {
       doGrayscale
       gradientThreshold
+      numMosaicExpansions
     }
     results
   }
@@ -50,6 +51,7 @@ query FetchSessionState($sessionId: String!) {
     basicParams {
       doGrayscale
       gradientThreshold
+      numMosaicExpansions
     }
     eyeParams {
       tileParams {
@@ -68,6 +70,7 @@ query FetchSessionState($sessionId: String!) {
     basicParams {
       doGrayscale
       gradientThreshold
+      numMosaicExpansions
     }
     objectDetectionParams {
       tileParams {
@@ -100,6 +103,7 @@ query FetchSessionState($sessionId: String!) {
   getBasicParams(sessionId: $sessionId) {
     doGrayscale
     gradientThreshold
+    numMosaicExpansions
   }
   getTileParams(sessionId: $sessionId) {
     tileX
@@ -524,9 +528,18 @@ async fn parse_json_response(response: reqwest::Response) -> Value {
 }
 
 fn basic_params_json(do_grayscale: bool, gradient_threshold: u8) -> Value {
+    basic_params_json_with_expansions(do_grayscale, gradient_threshold, 1)
+}
+
+fn basic_params_json_with_expansions(
+    do_grayscale: bool,
+    gradient_threshold: u8,
+    num_mosaic_expansions: u32,
+) -> Value {
     json!({
         "doGrayscale": do_grayscale,
         "gradientThreshold": gradient_threshold,
+        "numMosaicExpansions": num_mosaic_expansions,
     })
 }
 
@@ -939,6 +952,11 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
     let frames = example_frames();
     let server = TestServer::spawn().await;
     let session_id = "ordinary-session";
+    let mut basic_params = basic_params_json(false, 15);
+    basic_params
+        .as_object_mut()
+        .unwrap()
+        .remove("numMosaicExpansions");
 
     assert_bool_success(
         &server
@@ -947,12 +965,24 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
                 "CreateOrdinarySession",
                 json!({
                     "sessionId": session_id,
-                    "basicParams": basic_params_json(false, 15),
+                    "basicParams": basic_params,
                     "results": "ABSOLUTE",
                 }),
             )
             .await,
         "createOrdinarySession",
+    );
+    let created_state = server
+        .graphql_json(
+            FETCH_SESSION_STATE,
+            "FetchSessionState",
+            json!({ "sessionId": session_id }),
+        )
+        .await;
+    assert_no_errors(&created_state);
+    assert_eq!(
+        data(&created_state, "getBasicParams")["numMosaicExpansions"],
+        Value::from(1)
     );
     assert_error_message(
         &server
@@ -976,7 +1006,7 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
                 "UpdateBasicParams",
                 json!({
                     "sessionId": session_id,
-                    "basicParams": basic_params_json(true, 12),
+                    "basicParams": basic_params_json_with_expansions(true, 12, 3),
                 }),
             )
             .await,
@@ -1013,6 +1043,10 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
     assert_eq!(
         data(&session_state, "getBasicParams")["gradientThreshold"],
         Value::from(12)
+    );
+    assert_eq!(
+        data(&session_state, "getBasicParams")["numMosaicExpansions"],
+        Value::from(3)
     );
     assert!(data(&session_state, "getTileParams").is_null());
     assert!(data(&session_state, "getTraceParams").is_null());

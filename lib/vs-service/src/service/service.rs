@@ -106,9 +106,10 @@ impl Service {
         basic_params_input: BasicParamsInput,
         results: Results,
     ) -> CreateOrdinarySessionResult {
-        let basic_params = BasicParams::new(
+        let basic_params = BasicParams::new_with_mosaic_expansions(
             basic_params_input.do_grayscale,
             basic_params_input.gradient_threshold,
+            basic_params_input.num_mosaic_expansions,
         );
         if self.session_id_exists(session_id) {
             return CreateOrdinarySessionResult::SessionAlreadyExists;
@@ -164,9 +165,10 @@ impl Service {
         eye_params_input: EyeParamsInput,
         results: Results,
     ) -> CreateEyeSessionResult {
-        let basic_params = BasicParams::new(
+        let basic_params = BasicParams::new_with_mosaic_expansions(
             basic_params_input.do_grayscale,
             basic_params_input.gradient_threshold,
+            basic_params_input.num_mosaic_expansions,
         );
         let tile_params = TileParams::new(
             eye_params_input.tile_params.tile_x,
@@ -209,9 +211,10 @@ impl Service {
         if self.session_id_exists(session_id) {
             return CreateObjectSessionResult::SessionAlreadyExists;
         }
-        let basic_params = BasicParams::new(
+        let basic_params = BasicParams::new_with_mosaic_expansions(
             basic_params_input.do_grayscale,
             basic_params_input.gradient_threshold,
+            basic_params_input.num_mosaic_expansions,
         );
         let tile_params = TileParams::new(
             object_detection_params_input.tile_params.tile_x,
@@ -249,22 +252,25 @@ impl Service {
         if let Some(session) = self.sessions.get_mut(session_id) {
             match session {
                 Session::Ordinary(ordinary_session) => {
-                    ordinary_session.basic_params = BasicParams::new(
+                    ordinary_session.basic_params = BasicParams::new_with_mosaic_expansions(
                         basic_params_input.do_grayscale,
                         basic_params_input.gradient_threshold,
+                        basic_params_input.num_mosaic_expansions,
                     );
                 }
                 Session::Eye(eye_session) => {
-                    eye_session.basic_params = BasicParams::new(
+                    eye_session.basic_params = BasicParams::new_with_mosaic_expansions(
                         basic_params_input.do_grayscale,
                         basic_params_input.gradient_threshold,
+                        basic_params_input.num_mosaic_expansions,
                     );
                     reset_eye_cache(eye_session);
                 }
                 Session::Object(object_session) => {
-                    object_session.basic_params = BasicParams::new(
+                    object_session.basic_params = BasicParams::new_with_mosaic_expansions(
                         basic_params_input.do_grayscale,
                         basic_params_input.gradient_threshold,
+                        basic_params_input.num_mosaic_expansions,
                     );
                 }
             }

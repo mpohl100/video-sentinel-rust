@@ -10,6 +10,7 @@
 pub struct BasicParamsGql {
     do_grayscale: bool,
     gradient_threshold: u8,
+    num_mosaic_expansions: u32,
 }
 
 impl From<crate::slices::BasicParams> for BasicParamsGql {
@@ -17,6 +18,7 @@ impl From<crate::slices::BasicParams> for BasicParamsGql {
         Self {
             do_grayscale: value.do_grayscale(),
             gradient_threshold: value.gradient_threshold(),
+            num_mosaic_expansions: value.num_mosaic_expansions(),
         }
     }
 }

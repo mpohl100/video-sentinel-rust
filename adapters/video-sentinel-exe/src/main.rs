@@ -41,6 +41,9 @@ struct CliArgs {
     #[arg(long, default_value_t = 15)]
     gradient_threshold: u8,
 
+    #[arg(long, default_value_t = 1)]
+    num_mosaic_expansions: u32,
+
     #[arg(long, value_enum, default_value_t = ResultModeArg::Absolute)]
     results: ResultModeArg,
 
@@ -201,6 +204,7 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
     let basic_params = BasicParamsInput {
         do_grayscale: args.do_grayscale,
         gradient_threshold: args.gradient_threshold,
+        num_mosaic_expansions: args.num_mosaic_expansions,
     };
 
     let results = match args.results {
@@ -464,6 +468,33 @@ mod tests {
             panic!("expected eye session");
         };
         assert!((params.bucket_delta - 0.05).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn mosaic_expansions_default_to_one_and_accept_an_explicit_value() {
+        let default_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "ordinary",
+        ])
+        .expect("default CLI args should parse");
+        assert_eq!(default_args.num_mosaic_expansions, 1);
+
+        let explicit_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "--num-mosaic-expansions",
+            "3",
+            "ordinary",
+        ])
+        .expect("CLI args with explicit expansions should parse");
+        assert_eq!(explicit_args.num_mosaic_expansions, 3);
     }
 
     #[test]

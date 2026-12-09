@@ -10,6 +10,7 @@
 pub struct BasicParamsInput {
     pub do_grayscale: bool,
     pub gradient_threshold: u8,
+    pub num_mosaic_expansions: u32,
 }
 
 #[cfg(test)]
@@ -40,6 +41,7 @@ mod tests {
         BasicParamsInput {
             do_grayscale: false,
             gradient_threshold: 15,
+            num_mosaic_expansions: 1,
         }
     }
 
@@ -176,6 +178,7 @@ mod tests {
                 BasicParamsInput {
                     do_grayscale: true,
                     gradient_threshold: 7,
+                    num_mosaic_expansions: 3,
                 },
             ),
             UpdateBasicParamsResult::Success
@@ -187,6 +190,13 @@ mod tests {
                 .unwrap()
                 .gradient_threshold(),
             7
+        );
+        assert_eq!(
+            service
+                .get_basic_params("ordinary")
+                .unwrap()
+                .num_mosaic_expansions(),
+            3
         );
 
         assert!(matches!(
@@ -465,5 +475,40 @@ mod tests {
         assert!(enriched_relative.center_of_mass.x <= 1.0);
         assert!(enriched_relative.center_of_mass.y >= 0.0);
         assert!(enriched_relative.center_of_mass.y <= 1.0);
+    }
+
+    #[tokio::test]
+    async fn service_applies_configured_expansion_count_to_mosaic_matrices() {
+        let mut service = Service::new();
+        service.create_ordinary_session(
+            "expanded",
+            BasicParamsInput {
+                do_grayscale: true,
+                gradient_threshold: 0,
+                num_mosaic_expansions: 2,
+            },
+            Results::Absolute,
+        );
+
+        let mosaics = match service
+            .get_rectangles(
+                "expanded",
+                WrappedRgbImage::new_with_color(16, 16, [255, 255, 255]),
+            )
+            .await
+        {
+            GetRectanglesResult::Success(mosaics) => mosaics,
+            GetRectanglesResult::SessionNotFound => panic!("configured session should exist"),
+            GetRectanglesResult::ComputationFailed(error) => {
+                panic!("expanded mosaic calculation should succeed: {error}")
+            }
+        };
+
+        assert_eq!(mosaics.len(), 1);
+        assert_eq!(mosaics[0].slice_matrix.len(), 16);
+        assert_eq!(mosaics[0].slice_matrix.first().unwrap().line_number, 0);
+        assert_eq!(mosaics[0].slice_matrix.last().unwrap().line_number, 15);
+        assert_eq!(mosaics[0].slice_matrix[0].slices[0].start.x, 0.0);
+        assert_eq!(mosaics[0].slice_matrix[0].slices[0].end.x, 15.0);
     }
 }

@@ -30,6 +30,10 @@ fn default_gradient_threshold() -> u8 {
     15
 }
 
+fn default_num_mosaic_expansions() -> u32 {
+    1
+}
+
 fn default_tile_fraction() -> f64 {
     0.1
 }
@@ -60,6 +64,8 @@ pub struct BasicParamsYaml {
     pub do_grayscale: bool,
     #[serde(default = "default_gradient_threshold")]
     pub gradient_threshold: u8,
+    #[serde(default = "default_num_mosaic_expansions")]
+    pub num_mosaic_expansions: u32,
 }
 
 impl Default for BasicParamsYaml {
@@ -67,6 +73,7 @@ impl Default for BasicParamsYaml {
         Self {
             do_grayscale: default_do_grayscale(),
             gradient_threshold: default_gradient_threshold(),
+            num_mosaic_expansions: default_num_mosaic_expansions(),
         }
     }
 }
@@ -76,6 +83,7 @@ impl BasicParamsYaml {
         BasicParamsInput {
             do_grayscale: self.do_grayscale,
             gradient_threshold: self.gradient_threshold,
+            num_mosaic_expansions: self.num_mosaic_expansions,
         }
     }
 }
@@ -614,10 +622,28 @@ mod tests {
 
         assert!(basic_params.do_grayscale);
         assert_eq!(basic_params.gradient_threshold, 15);
+        assert_eq!(basic_params.num_mosaic_expansions, 1);
         assert!((eye_params.tile_params.tile_x - 0.1).abs() < f64::EPSILON);
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);
         assert!((eye_params.target_similarity - 0.7).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn basic_params_yaml_explicit_mosaic_expansion_count_reaches_service() {
+        let session: SessionConfig = serde_yaml::from_str(
+            "type: ordinary\nid: ordinary-session\nbasic_params:\n  num_mosaic_expansions: 3\n",
+        )
+        .unwrap();
+        let mut service = Service::new();
+        session.configure_service(&mut service).unwrap();
+        assert_eq!(
+            service
+                .get_basic_params("ordinary-session")
+                .unwrap()
+                .num_mosaic_expansions(),
+            3
+        );
     }
 
     #[test]
