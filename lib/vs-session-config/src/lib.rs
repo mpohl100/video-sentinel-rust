@@ -34,6 +34,10 @@ fn default_num_mosaic_expansions() -> u32 {
     1
 }
 
+fn default_include_ascii_art() -> bool {
+    true
+}
+
 fn default_tile_fraction() -> f64 {
     0.1
 }
@@ -66,6 +70,8 @@ pub struct BasicParamsYaml {
     pub gradient_threshold: u8,
     #[serde(default = "default_num_mosaic_expansions")]
     pub num_mosaic_expansions: u32,
+    #[serde(default = "default_include_ascii_art")]
+    pub include_ascii_art: bool,
 }
 
 impl Default for BasicParamsYaml {
@@ -74,6 +80,7 @@ impl Default for BasicParamsYaml {
             do_grayscale: default_do_grayscale(),
             gradient_threshold: default_gradient_threshold(),
             num_mosaic_expansions: default_num_mosaic_expansions(),
+            include_ascii_art: default_include_ascii_art(),
         }
     }
 }
@@ -84,6 +91,7 @@ impl BasicParamsYaml {
             do_grayscale: self.do_grayscale,
             gradient_threshold: self.gradient_threshold,
             num_mosaic_expansions: self.num_mosaic_expansions,
+            include_ascii_art: self.include_ascii_art,
         }
     }
 }
@@ -623,6 +631,7 @@ mod tests {
         assert!(basic_params.do_grayscale);
         assert_eq!(basic_params.gradient_threshold, 15);
         assert_eq!(basic_params.num_mosaic_expansions, 1);
+        assert!(basic_params.include_ascii_art);
         assert!((eye_params.tile_params.tile_x - 0.1).abs() < f64::EPSILON);
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);

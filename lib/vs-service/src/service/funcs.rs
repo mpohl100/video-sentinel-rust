@@ -23,14 +23,15 @@ use crate::slices::WrappedRgbImage;
 use crate::slices::calculate_slices;
 use crate::slices::find_connected_slices;
 use num_traits::ToPrimitive;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use vs_core::math::Vec2D;
 use vs_math3d::math::Vec3d;
 
 use super::{
-    Circle, ColorFilter, ColoredAnonymizedMosaic, EnrichedMosaic, EyeSession, ObjectSession,
-    OrdinarySession, Point, RgbColor, Slice, SliceLine,
+    AsciiArt, Circle, ColorFilter, ColoredAnonymizedMosaic, EnrichedMosaic, EyeSession,
+    ObjectSession, OrdinarySession, Point, RgbColor, Slice, SliceLine,
 };
 
 pub(super) fn usize_from_u32(value: u32) -> usize {
@@ -57,6 +58,61 @@ fn rgb_from_average(average: Vec3d) -> RgbColor {
         red: u8_from_f64(average.x),
         green: u8_from_f64(average.y),
         blue: u8_from_f64(average.z),
+    }
+}
+
+fn pixel_index(coordinate: f64) -> usize {
+    coordinate
+        .floor()
+        .to_usize()
+        .expect("slice coordinate should be a non-negative pixel index")
+}
+
+fn create_ascii_art(slice_lines: &[SliceLine], average_color: RgbColor) -> AsciiArt {
+    let min_x = slice_lines
+        .iter()
+        .flat_map(|line| line.slices.iter().map(|slice| pixel_index(slice.start.x)))
+        .min()
+        .expect("a mosaic should contain at least one slice");
+    let max_x = slice_lines
+        .iter()
+        .flat_map(|line| line.slices.iter().map(|slice| pixel_index(slice.end.x)))
+        .max()
+        .expect("a mosaic should contain at least one slice");
+    let min_y = slice_lines
+        .iter()
+        .filter(|line| !line.slices.is_empty())
+        .map(|line| line.line_number)
+        .min()
+        .expect("a mosaic should contain at least one slice");
+    let max_y = slice_lines
+        .iter()
+        .filter(|line| !line.slices.is_empty())
+        .map(|line| line.line_number)
+        .max()
+        .expect("a mosaic should contain at least one slice");
+    let width = max_x - min_x + 1;
+    let height = max_y - min_y + 1;
+    let mut rows = vec![vec![' '; width]; height];
+
+    for line in slice_lines.iter().filter(|line| !line.slices.is_empty()) {
+        let row = &mut rows[line.line_number - min_y];
+        for slice in &line.slices {
+            let start_x = pixel_index(slice.start.x).max(min_x) - min_x;
+            let end_x = pixel_index(slice.end.x).min(max_x) - min_x;
+            for pixel in &mut row[start_x..=end_x] {
+                *pixel = 'a';
+            }
+        }
+    }
+
+    AsciiArt {
+        ascii_str: rows
+            .into_iter()
+            .map(String::from_iter)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        color_map: BTreeMap::from([('a', average_color)]),
     }
 }
 
@@ -112,7 +168,7 @@ pub(super) fn deduce_enriched_mosaic(
         Vec2D::new(1.0, 0.0),
         Vec2D::new(0.0, 1.0),
     ));
-    let slice_matrix_output = slice_matrix
+    let slice_matrix_output: Vec<SliceLine> = slice_matrix
         .get_slice_lines()
         .into_iter()
         .map(|slice_line| SliceLine {
@@ -148,6 +204,10 @@ pub(super) fn deduce_enriched_mosaic(
     let bounding_box = anonymized_mosaic.get_bounding_box();
     let bounding_circle = anonymized_mosaic.get_bounding_circle();
     let area = anonymized_mosaic.get_area();
+    let average_color = rgb_from_average(mosaic.get_average_color());
+    let ascii_art = slice_matrix
+        .include_ascii_art()
+        .then(|| create_ascii_art(&slice_matrix_output, average_color));
     let global_bounding_box = bounding_box.to_global_rectangle();
     let global_bounding_circle_center = bounding_circle
         .get_center()
@@ -167,7 +227,8 @@ pub(super) fn deduce_enriched_mosaic(
         area,
         center_of_mass: global_center_of_mass.get_local_point(),
         slice_matrix: slice_matrix_output,
-        average_color: rgb_from_average(mosaic.get_average_color()),
+        average_color,
+        ascii_art,
         results,
     }
 }

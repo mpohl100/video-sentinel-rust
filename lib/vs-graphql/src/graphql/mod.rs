@@ -1,3 +1,4 @@
+mod ascii_art_gql;
 mod basic_params_gql;
 mod basic_params_input_gql;
 mod camera_intrinsics_input_gql;
@@ -36,6 +37,7 @@ mod triangle_gql;
 mod vec3_gql;
 mod vec3_input_gql;
 
+pub use ascii_art_gql::AsciiArtGql;
 pub use basic_params_gql::BasicParamsGql;
 pub use basic_params_input_gql::BasicParamsInputGql;
 pub use camera_intrinsics_input_gql::CameraIntrinsicsInputGql;

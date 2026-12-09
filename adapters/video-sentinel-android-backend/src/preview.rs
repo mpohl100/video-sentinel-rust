@@ -1,4 +1,5 @@
 //! Preview-class implementations backed by the Rust service.
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::runtime::Runtime;
@@ -55,6 +56,8 @@ pub enum PreviewError {
     ServiceLockPoisoned,
     /// The requested service session could not be configured.
     SessionConfigurationFailed,
+    /// An ASCII-art color-map key is not exactly one character.
+    InvalidColorMap,
     /// The Tokio runtime could not be created.
     RuntimeUnavailable,
     /// The service reported a computation failure.
@@ -92,6 +95,8 @@ pub struct BasicPreviewParams {
     pub gradient_threshold: u8,
     /// Number of slice-matrix expansions applied when constructing mosaics.
     pub num_mosaic_expansions: u32,
+    /// Include generated mosaic ASCII art in service results.
+    pub include_ascii_art: Option<bool>,
 }
 impl From<BasicPreviewParams> for BasicParamsInput {
     fn from(p: BasicPreviewParams) -> Self {
@@ -99,6 +104,7 @@ impl From<BasicPreviewParams> for BasicParamsInput {
             do_grayscale: p.do_grayscale,
             gradient_threshold: p.gradient_threshold,
             num_mosaic_expansions: p.num_mosaic_expansions,
+            include_ascii_art: p.include_ascii_art.unwrap_or(true),
         }
     }
 }
@@ -171,6 +177,8 @@ pub struct ReferenceObjectInput {
     pub object_id: String,
     /// ASCII-art reference accepted by Service.
     pub ascii_art: String,
+    /// Optional per-character RGB colors for ASCII-art references.
+    pub color_map: HashMap<String, PreviewRgbColor>,
     /// RGB image width.
     pub image_width: u32,
     /// RGB image height.
@@ -194,6 +202,27 @@ fn service_mosaic_limit(limit: Option<u32>) -> Result<Option<usize>, PreviewErro
         .map(|number| usize::try_from(number).map_err(|_| PreviewError::SessionConfigurationFailed))
         .transpose()
 }
+
+/// RGB color exposed in preview mosaic metadata.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PreviewRgbColor {
+    /// Red channel.
+    pub red: u8,
+    /// Green channel.
+    pub green: u8,
+    /// Blue channel.
+    pub blue: u8,
+}
+
+/// ASCII-art representation of a mosaic and its character colors.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PreviewAsciiArt {
+    /// Newline-separated ASCII pixel rows.
+    pub ascii_str: String,
+    /// RGB colors keyed by ASCII character.
+    pub color_map: HashMap<String, PreviewRgbColor>,
+}
+
 /// Rectangle and color record returned to Kotlin.
 #[derive(Clone, Debug)]
 pub struct PreviewRectangle {
@@ -209,6 +238,10 @@ pub struct PreviewRectangle {
     pub label: String,
     /// Service mosaic color.
     pub color: PreviewColor,
+    /// Average RGB color of the mosaic, absent for the scanning rectangle.
+    pub average_color: Option<PreviewRgbColor>,
+    /// Optional ASCII mosaic metadata.
+    pub ascii_art: Option<PreviewAsciiArt>,
 }
 /// Shared service handle; preview classes use the same Arc<Mutex<Service>>.
 pub struct VideoSentinelService {
@@ -500,6 +533,8 @@ fn default_red_rectangle() -> PreviewRectangle {
         height: 1.0,
         label: String::new(),
         color: PreviewColor::Red,
+        average_color: None,
+        ascii_art: None,
     }
 }
 /// Converts a normalized rectangle into image-pixel coordinates.
@@ -515,6 +550,8 @@ fn scale_relative_rectangle(
         height: rectangle.height * f64::from(frame_height),
         label: rectangle.label.clone(),
         color: rectangle.color,
+        average_color: rectangle.average_color,
+        ascii_art: rectangle.ascii_art.clone(),
     }
 }
 /// Converts enriched service mosaics into their public rectangle records.
@@ -535,6 +572,28 @@ fn convert_rectangles(mosaics: Vec<vs_service::service::EnrichedMosaic>) -> Vec<
                 height: mosaic.bounding_box.get_height(),
                 label: mosaic.label.unwrap_or_default(),
                 color,
+                average_color: Some(PreviewRgbColor {
+                    red: mosaic.average_color.red,
+                    green: mosaic.average_color.green,
+                    blue: mosaic.average_color.blue,
+                }),
+                ascii_art: mosaic.ascii_art.map(|ascii_art| PreviewAsciiArt {
+                    ascii_str: ascii_art.ascii_str,
+                    color_map: ascii_art
+                        .color_map
+                        .into_iter()
+                        .map(|(key, color)| {
+                            (
+                                key.to_string(),
+                                PreviewRgbColor {
+                                    red: color.red,
+                                    green: color.green,
+                                    blue: color.blue,
+                                },
+                            )
+                        })
+                        .collect(),
+                }),
             }
         })
         .collect()
@@ -657,10 +716,23 @@ fn add_reference(
             include_biggest_mosaics_number,
         )
     } else {
-        service.add_object_to_be_detected_as_ascii_art(
+        let colors = reference
+            .color_map
+            .iter()
+            .map(|(key, color)| {
+                let mut characters = key.chars();
+                let character = characters
+                    .next()
+                    .filter(|_| characters.next().is_none())
+                    .ok_or(PreviewError::InvalidColorMap)?;
+                Ok((character, [color.red, color.green, color.blue]))
+            })
+            .collect::<Result<BTreeMap<_, _>, PreviewError>>()?;
+        service.add_object_to_be_detected_as_ascii_art_with_colors(
             id,
             &reference.object_id,
             &reference.ascii_art,
+            &colors,
             include_biggest_mosaics_number,
         )
     };
@@ -1242,6 +1314,8 @@ impl ScannedObjectPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
     fn service() -> Arc<Mutex<Service>> {
         Arc::new(Mutex::new(Service::new()))
     }
@@ -1250,6 +1324,7 @@ mod tests {
             do_grayscale: false,
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
+            include_ascii_art: Some(true),
         }
     }
     fn eye() -> EyePreviewParams {
@@ -1278,6 +1353,8 @@ mod tests {
             height: 0.5,
             label: "scanner".to_owned(),
             color: PreviewColor::Red,
+            average_color: None,
+            ascii_art: None,
         }
     }
     fn scaled_rectangle(
@@ -1294,6 +1371,64 @@ mod tests {
             && actual.height.to_bits() == expected.height.to_bits()
             && actual.label == expected.label
             && actual.color == expected.color
+            && actual.average_color == expected.average_color
+            && actual.ascii_art == expected.ascii_art
+    }
+
+    #[test]
+    fn enriched_mosaic_conversion_preserves_average_color_and_ascii_art() {
+        let color = vs_service::service::RgbColor {
+            red: 12,
+            green: 34,
+            blue: 56,
+        };
+        let mosaics = convert_rectangles(vec![vs_service::service::EnrichedMosaic {
+            bounding_box: Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(3.0, 4.0)),
+            bounding_circle: vs_service::service::Circle {
+                center: Vec2D::new(2.0, 3.0),
+                radius: 2.0,
+            },
+            color: Color::Green,
+            label: Some("target".to_owned()),
+            area: 1.0,
+            center_of_mass: Vec2D::new(2.0, 3.0),
+            slice_matrix: Vec::new(),
+            average_color: color,
+            ascii_art: Some(vs_service::service::AsciiArt {
+                ascii_str: "a".to_owned(),
+                color_map: BTreeMap::from([('a', color)]),
+            }),
+            results: Results::Absolute,
+        }]);
+
+        assert_eq!(
+            mosaics[0].average_color,
+            Some(PreviewRgbColor {
+                red: 12,
+                green: 34,
+                blue: 56,
+            })
+        );
+        assert_eq!(mosaics[0].ascii_art.as_ref().unwrap().ascii_str, "a");
+        assert_eq!(
+            mosaics[0].ascii_art.as_ref().unwrap().color_map.get("a"),
+            Some(&PreviewRgbColor {
+                red: 12,
+                green: 34,
+                blue: 56,
+            })
+        );
+    }
+
+    #[test]
+    fn omitted_android_ascii_setting_defaults_to_enabled() {
+        let input: BasicParamsInput = BasicPreviewParams {
+            include_ascii_art: None,
+            ..basic()
+        }
+        .into();
+
+        assert!(input.include_ascii_art);
     }
     fn reference() -> ReferenceObjectInput {
         ReferenceObjectInput {
@@ -1306,6 +1441,7 @@ mod tests {
 #######
 #######"
                 .to_owned(),
+            color_map: HashMap::new(),
             image_width: 0,
             image_height: 0,
             image_rgb: Vec::new(),

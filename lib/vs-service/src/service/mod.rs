@@ -48,7 +48,7 @@ pub use create_ordinary_session_result::CreateOrdinarySessionResult;
 pub use create_three_d_triangle_session_result::CreateThreeDTriangleSessionResult;
 pub use delete_reference_object_result::DeleteReferenceObjectResult;
 pub use delete_session_result::DeleteSessionResult;
-pub use enriched_mosaic::EnrichedMosaic;
+pub use enriched_mosaic::{AsciiArt, EnrichedMosaic};
 pub use eye_params_input::EyeParamsInput;
 pub use eye_params_update_result::EyeParamsUpdateResult;
 pub use eye_session::EyeSession;

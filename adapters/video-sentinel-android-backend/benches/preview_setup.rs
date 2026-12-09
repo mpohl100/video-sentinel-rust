@@ -12,6 +12,7 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
         .map(|index| ReferenceObjectInput {
             object_id: format!("object-{index}"),
             ascii_art: "#######\n#######\n#######\n#######\n#######\n#######\n#######".to_owned(),
+            color_map: std::collections::HashMap::new(),
             image_width: 0,
             image_height: 0,
             image_rgb: Vec::new(),
@@ -26,6 +27,7 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
         do_grayscale: false,
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
+        include_ascii_art: Some(true),
     };
     let params = ObjectPreviewParams {
         tile_x: 0.5,

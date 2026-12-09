@@ -27,6 +27,7 @@ pub struct SliceMatrix {
     lines: Vec<SliceLine>,
     image: WrappedRgbImage,
     num_mosaic_expansions: u32,
+    include_ascii_art: bool,
 }
 
 impl SliceMatrix {
@@ -41,6 +42,11 @@ impl SliceMatrix {
     pub(crate) fn num_mosaic_expansions(&self) -> u32 {
         self.num_mosaic_expansions
     }
+
+    #[must_use]
+    pub fn include_ascii_art(&self) -> bool {
+        self.include_ascii_art
+    }
 }
 
 impl SliceMatrix {
@@ -54,10 +60,20 @@ impl SliceMatrix {
         image: WrappedRgbImage,
         num_mosaic_expansions: u32,
     ) -> Self {
+        Self::new_with_options(image, num_mosaic_expansions, false)
+    }
+
+    #[must_use]
+    pub(crate) fn new_with_options(
+        image: WrappedRgbImage,
+        num_mosaic_expansions: u32,
+        include_ascii_art: bool,
+    ) -> Self {
         Self {
             lines: Vec::new(),
             image,
             num_mosaic_expansions,
+            include_ascii_art,
         }
     }
 

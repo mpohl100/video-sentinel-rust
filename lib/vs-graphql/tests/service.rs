@@ -44,6 +44,7 @@ query FetchSessionState($sessionId: String!) {
       doGrayscale
       gradientThreshold
       numMosaicExpansions
+      includeAsciiArt
     }
     results
   }
@@ -52,6 +53,7 @@ query FetchSessionState($sessionId: String!) {
       doGrayscale
       gradientThreshold
       numMosaicExpansions
+      includeAsciiArt
     }
     eyeParams {
       tileParams {
@@ -71,6 +73,7 @@ query FetchSessionState($sessionId: String!) {
       doGrayscale
       gradientThreshold
       numMosaicExpansions
+      includeAsciiArt
     }
     objectDetectionParams {
       tileParams {
@@ -104,6 +107,7 @@ query FetchSessionState($sessionId: String!) {
     doGrayscale
     gradientThreshold
     numMosaicExpansions
+    includeAsciiArt
   }
   getTileParams(sessionId: $sessionId) {
     tileX
@@ -164,6 +168,10 @@ mutation GetRectangles($sessionId: String!, $image: Upload!) {
       red
       green
       blue
+    }
+    asciiArt {
+      asciiStr
+      colorMap
     }
     results
   }
@@ -540,6 +548,7 @@ fn basic_params_json_with_expansions(
         "doGrayscale": do_grayscale,
         "gradientThreshold": gradient_threshold,
         "numMosaicExpansions": num_mosaic_expansions,
+        "includeAsciiArt": true,
     })
 }
 
@@ -754,6 +763,10 @@ async fn ordinary_color_filters_select_colored_shapes() {
     let before = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&before);
     let baseline = data(&before, "getRectangles").as_array().unwrap();
+    assert!(baseline.iter().all(|mosaic| {
+        mosaic["asciiArt"]["asciiStr"].is_string()
+            && mosaic["asciiArt"]["colorMap"]["a"].is_object()
+    }));
     let is_red = |mosaic: &&Value| {
         let color = &mosaic["averageColor"];
         color["red"].as_u64().unwrap() >= 200
@@ -957,6 +970,10 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
         .as_object_mut()
         .unwrap()
         .remove("numMosaicExpansions");
+    basic_params
+        .as_object_mut()
+        .unwrap()
+        .remove("includeAsciiArt");
 
     assert_bool_success(
         &server
@@ -983,6 +1000,10 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
     assert_eq!(
         data(&created_state, "getBasicParams")["numMosaicExpansions"],
         Value::from(1)
+    );
+    assert_eq!(
+        data(&created_state, "getBasicParams")["includeAsciiArt"],
+        Value::Bool(true)
     );
     assert_error_message(
         &server

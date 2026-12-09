@@ -11,6 +11,7 @@ pub struct BasicParamsInput {
     pub do_grayscale: bool,
     pub gradient_threshold: u8,
     pub num_mosaic_expansions: u32,
+    pub include_ascii_art: bool,
 }
 
 #[cfg(test)]
@@ -42,6 +43,7 @@ mod tests {
             do_grayscale: false,
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
+            include_ascii_art: true,
         }
     }
 
@@ -179,6 +181,7 @@ mod tests {
                     do_grayscale: true,
                     gradient_threshold: 7,
                     num_mosaic_expansions: 3,
+                    include_ascii_art: false,
                 },
             ),
             UpdateBasicParamsResult::Success
@@ -197,6 +200,12 @@ mod tests {
                 .unwrap()
                 .num_mosaic_expansions(),
             3
+        );
+        assert!(
+            !service
+                .get_basic_params("ordinary")
+                .unwrap()
+                .include_ascii_art()
         );
 
         assert!(matches!(
@@ -486,6 +495,7 @@ mod tests {
                 do_grayscale: true,
                 gradient_threshold: 0,
                 num_mosaic_expansions: 2,
+                include_ascii_art: true,
             },
             Results::Absolute,
         );
@@ -510,5 +520,56 @@ mod tests {
         assert_eq!(mosaics[0].slice_matrix.last().unwrap().line_number, 15);
         assert_eq!(mosaics[0].slice_matrix[0].slices[0].start.x, 0.0);
         assert_eq!(mosaics[0].slice_matrix[0].slices[0].end.x, 15.0);
+        let ascii_art = mosaics[0]
+            .ascii_art
+            .as_ref()
+            .expect("ASCII art should be enabled");
+        assert_eq!(ascii_art.ascii_str.lines().count(), 16);
+        assert!(
+            ascii_art
+                .ascii_str
+                .lines()
+                .all(|row| row == "aaaaaaaaaaaaaaaa")
+        );
+        assert_eq!(
+            ascii_art.color_map.get(&'a'),
+            Some(&crate::service::RgbColor {
+                red: 255,
+                green: 255,
+                blue: 255,
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn service_omits_ascii_art_when_disabled() {
+        let mut service = Service::new();
+        service.create_ordinary_session(
+            "ascii-disabled",
+            BasicParamsInput {
+                do_grayscale: true,
+                gradient_threshold: 0,
+                num_mosaic_expansions: 1,
+                include_ascii_art: false,
+            },
+            Results::Absolute,
+        );
+
+        let mosaics = match service
+            .get_rectangles(
+                "ascii-disabled",
+                WrappedRgbImage::new_with_color(8, 8, [255, 255, 255]),
+            )
+            .await
+        {
+            GetRectanglesResult::Success(mosaics) => mosaics,
+            GetRectanglesResult::SessionNotFound => panic!("configured session should exist"),
+            GetRectanglesResult::ComputationFailed(error) => {
+                panic!("disabled ASCII-art calculation should succeed: {error}")
+            }
+        };
+
+        assert_eq!(mosaics.len(), 1);
+        assert!(mosaics[0].ascii_art.is_none());
     }
 }

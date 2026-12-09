@@ -193,11 +193,14 @@ async fn publish_confirmed(
 #[cfg(test)]
 mod tests {
     use super::{RabbitMqFramePublisher, serialize_frame_result};
+    use std::collections::BTreeMap;
     use vs_core::math::Vec2D;
     use vs_core::mosaics::Results;
     use vs_core::slices::{Color, Rectangle};
     use vs_graphql::graphql::EnrichedMosaicGql;
-    use vs_service::service::{Circle, EnrichedMosaic, Point, RgbColor, Slice, SliceLine};
+    use vs_service::service::{
+        AsciiArt, Circle, EnrichedMosaic, Point, RgbColor, Slice, SliceLine,
+    };
 
     #[test]
     fn one_envelope_contains_the_timestamp_and_all_enriched_mosaics() {
@@ -230,6 +233,7 @@ mod tests {
             "centerOfMass",
             "sliceMatrix",
             "averageColor",
+            "asciiArt",
             "results",
         ] {
             assert!(first.get(field).is_some(), "missing mosaic field {field}");
@@ -241,6 +245,8 @@ mod tests {
         assert_eq!(first["color"], "RED");
         assert_eq!(first["sliceMatrix"][0]["slices"][0]["start"]["x"], 1.0);
         assert_eq!(first["results"], "ABSOLUTE");
+        assert_eq!(first["asciiArt"]["asciiStr"], "a");
+        assert_eq!(first["asciiArt"]["colorMap"]["a"]["red"], 12);
     }
 
     #[test]
@@ -278,6 +284,17 @@ mod tests {
                 green: 34,
                 blue: 56,
             },
+            ascii_art: Some(AsciiArt {
+                ascii_str: "a".to_owned(),
+                color_map: BTreeMap::from([(
+                    'a',
+                    RgbColor {
+                        red: 12,
+                        green: 34,
+                        blue: 56,
+                    },
+                )]),
+            }),
             results: Results::Absolute,
         }
     }
