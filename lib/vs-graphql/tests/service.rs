@@ -729,7 +729,9 @@ fn assert_rectangles_payload(response: &Value) {
                 && mosaic["sliceMatrix"].as_array().is_some_and(|lines| {
                     lines.iter().all(|line| {
                         line["slices"].as_array().is_some_and(|slices| {
-                            slices.iter().all(|slice| slice["averageColor"].is_object())
+                            slices.iter().all(|slice| {
+                                slice["averageColor"].is_object() || slice["averageColor"].is_null()
+                            })
                         })
                     })
                 })
@@ -827,6 +829,24 @@ async fn ordinary_color_filters_select_colored_shapes() {
         json!({"sessionId": session_id, "basicParams": basic_params_json(false, 15), "results": "ABSOLUTE"}),
     ).await, "createOrdinarySession");
 
+    let no_ascii_session_id = "color-shapes-no-ascii";
+    let mut no_ascii_params = basic_params_json(false, 15);
+    no_ascii_params["includeAsciiArt"] = Value::Bool(false);
+    assert_bool_success(
+        &server
+            .graphql_json(
+                CREATE_ORDINARY_SESSION,
+                "CreateOrdinarySession",
+                json!({
+                    "sessionId": no_ascii_session_id,
+                    "basicParams": no_ascii_params,
+                    "results": "ABSOLUTE",
+                }),
+            )
+            .await,
+        "createOrdinarySession",
+    );
+
     let image = WrappedRgbImage::new_with_color(140, 80, [0, 0, 0]);
     image.fill_polygon(&[(10, 10), (40, 10), (40, 40), (10, 40)], [255, 0, 0]);
     image.fill_circle((90, 35), 18, [0, 255, 0]);
@@ -835,6 +855,25 @@ async fn ordinary_color_filters_select_colored_shapes() {
         width: 140,
         height: 80,
     };
+    let no_ascii = get_rectangles(&server, no_ascii_session_id, &frame).await;
+    assert_no_errors(&no_ascii);
+    let no_ascii_mosaics = data(&no_ascii, "getRectangles").as_array().unwrap();
+    assert_ne!(no_ascii_mosaics.len(), 0);
+    assert!(no_ascii_mosaics.iter().all(|mosaic| {
+        mosaic["asciiArt"].is_null()
+            && mosaic["sliceMatrix"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|line| {
+                    line["slices"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .all(|slice| slice["averageColor"].is_null())
+                })
+    }));
+
     let before = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&before);
     let baseline = data(&before, "getRectangles").as_array().unwrap();
@@ -955,6 +994,8 @@ async fn ordinary_color_filters_select_colored_shapes() {
 async fn object_color_filters_apply_to_reference_and_candidates_via_graphql() {
     let server = TestServer::spawn().await;
     let session_id = "object-colors";
+    let mut basic_params = basic_params_json(false, 15);
+    basic_params["includeAsciiArt"] = Value::Bool(false);
     assert_bool_success(
         &server
             .graphql_json(
@@ -962,7 +1003,7 @@ async fn object_color_filters_apply_to_reference_and_candidates_via_graphql() {
                 "CreateObjectSession",
                 json!({
                     "sessionId": session_id,
-                    "basicParams": basic_params_json(false, 15),
+                    "basicParams": basic_params,
                     "objectDetectionParams": object_detection_params_json(0.2, 0.2, 0.5, 36, 0.8),
                     "results": "ABSOLUTE"
                 }),
@@ -1014,6 +1055,33 @@ async fn object_color_filters_apply_to_reference_and_candidates_via_graphql() {
         red.iter()
             .all(|m| m["averageColor"]["red"].as_u64().unwrap() >= 225)
     );
+    assert!(red.iter().all(|mosaic| {
+        mosaic["asciiArt"].is_null()
+            && mosaic["sliceMatrix"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|line| {
+                    line["slices"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .all(|slice| slice["averageColor"].is_object())
+                })
+            && mosaic["subMosaics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|child| {
+                    child["sliceMatrix"].as_array().unwrap().iter().all(|line| {
+                        line["slices"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .all(|slice| slice["averageColor"].is_object())
+                    })
+                })
+    }));
 
     assert_bool_success(
         &server

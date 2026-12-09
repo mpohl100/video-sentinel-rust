@@ -12,5 +12,5 @@ use super::{Point, RgbColor};
 pub struct Slice {
     pub start: Point,
     pub end: Point,
-    pub average_color: RgbColor,
+    pub average_color: Option<RgbColor>,
 }

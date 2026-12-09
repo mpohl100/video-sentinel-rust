@@ -13,6 +13,10 @@ fn rgb(red: u8, green: u8, blue: u8) -> RgbColor {
 }
 
 fn new_service() -> Service {
+    new_service_with_ascii_art(true)
+}
+
+fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
     let mut service = Service::new();
     service.create_object_session(
         "object",
@@ -20,7 +24,7 @@ fn new_service() -> Service {
             do_grayscale: false,
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
-            include_ascii_art: true,
+            include_ascii_art,
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -342,4 +346,58 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
         .map(|mosaic| mosaic.area)
         .sum();
     assert!((detected[0].area - child_area).abs() < 1e-6);
+}
+
+#[tokio::test]
+async fn slice_colors_are_calculated_only_for_ascii_art_or_object_detection() {
+    let image = shapes();
+    let mut ordinary = Service::new();
+    ordinary.create_ordinary_session(
+        "ordinary",
+        BasicParamsInput {
+            do_grayscale: false,
+            gradient_threshold: 15,
+            num_mosaic_expansions: 0,
+            include_ascii_art: false,
+        },
+        Results::Absolute,
+    );
+    let ordinary_mosaics = match ordinary.get_rectangles("ordinary", image.clone()).await {
+        GetRectanglesResult::Success(mosaics) => mosaics,
+        GetRectanglesResult::SessionNotFound => panic!("missing ordinary session"),
+        GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
+    };
+    assert!(!ordinary_mosaics.is_empty());
+    assert!(ordinary_mosaics.iter().all(|mosaic| {
+        mosaic.ascii_art.is_none()
+            && mosaic
+                .slice_matrix
+                .iter()
+                .flat_map(|line| &line.slices)
+                .all(|slice| slice.average_color.is_none())
+    }));
+
+    let mut object = new_service_with_ascii_art(false);
+    add_filter(&mut object, rgb(255, 0, 0));
+    assert!(matches!(
+        object.add_object_to_be_detected_as_image("object", "red", &image, full_rectangle(), None,),
+        AddObjectToBeDetectedResult::Success
+    ));
+    let object_mosaics = rectangles(&object, image).await;
+    assert!(!object_mosaics.is_empty());
+    assert!(object_mosaics.iter().all(|mosaic| {
+        mosaic.ascii_art.is_none()
+            && mosaic
+                .slice_matrix
+                .iter()
+                .flat_map(|line| &line.slices)
+                .all(|slice| slice.average_color.is_some())
+            && mosaic.sub_mosaics.iter().all(|child| {
+                child
+                    .slice_matrix
+                    .iter()
+                    .flat_map(|line| &line.slices)
+                    .all(|slice| slice.average_color.is_some())
+            })
+    }));
 }
