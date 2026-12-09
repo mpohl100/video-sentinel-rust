@@ -103,7 +103,7 @@ pub struct BasicPreviewParams {
     pub gradient_threshold: u8,
     /// Number of slice-matrix expansions applied when constructing mosaics.
     pub num_mosaic_expansions: u32,
-    /// Include generated mosaic ASCII art in service results.
+    /// Retained for compatibility; Android previews always disable ASCII art.
     pub include_ascii_art: Option<bool>,
 }
 impl From<BasicPreviewParams> for BasicParamsInput {
@@ -112,7 +112,7 @@ impl From<BasicPreviewParams> for BasicParamsInput {
             do_grayscale: p.do_grayscale,
             gradient_threshold: p.gradient_threshold,
             num_mosaic_expansions: p.num_mosaic_expansions,
-            include_ascii_art: p.include_ascii_art.unwrap_or(true),
+            include_ascii_art: false,
         }
     }
 }
@@ -1467,14 +1467,16 @@ mod tests {
     }
 
     #[test]
-    fn omitted_android_ascii_setting_defaults_to_enabled() {
-        let input: BasicParamsInput = BasicPreviewParams {
-            include_ascii_art: None,
-            ..basic()
-        }
-        .into();
+    fn android_previews_always_disable_ascii_art() {
+        for include_ascii_art in [None, Some(true), Some(false)] {
+            let input: BasicParamsInput = BasicPreviewParams {
+                include_ascii_art,
+                ..basic()
+            }
+            .into();
 
-        assert!(input.include_ascii_art);
+            assert!(!input.include_ascii_art);
+        }
     }
     fn reference() -> ReferenceObjectInput {
         ReferenceObjectInput {
