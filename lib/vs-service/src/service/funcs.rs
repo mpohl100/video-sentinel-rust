@@ -23,7 +23,7 @@ use crate::slices::WrappedRgbImage;
 use crate::slices::calculate_slices;
 use crate::slices::find_connected_slices;
 use num_traits::ToPrimitive;
-use rs_math3d::Vec3d;
+use vs_math3d::math::Vec3d;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use vs_core::math::Vec2D;

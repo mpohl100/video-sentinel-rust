@@ -14,7 +14,7 @@ use crate::{
     },
     slices::{Rectangle as SliceRectangle, RelativeRectangle},
 };
-use rs_math3d::Vec3d;
+use vs_math3d::math::Vec3d;
 use vs_math2d::math::Vec2D;
 
 use super::{CachedRelativeData, WrappedMosaic};

@@ -1,4 +1,4 @@
-use rs_math3d::Vec3d;
+use vs_math3d::math::Vec3d;
 use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
 use vs_core::slices::{Rectangle, WrappedRgbImage};

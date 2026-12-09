@@ -5,7 +5,7 @@ edition.workspace = true
 
 [dependencies]
 vs-core.workspace = true
-rs-math3d.workspace = true
+vs-math3d.workspace = true
 num-traits.workspace = true
 opencv.workspace = true
 tokio.workspace = true

@@ -33,7 +33,7 @@ mod tests {
 
     use crate::slices::*;
 
-    use rs_math3d::Vec3d;
+    use vs_math3d::math::Vec3d;
     use vs_math2d::math::Vec2D;
 
     const EPSILON: f64 = 1e-8;

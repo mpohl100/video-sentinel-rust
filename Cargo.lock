@@ -4133,15 +4133,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rs-math3d"
-version = "0.9.24"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41681f1f3c2e9cd761cac6cc7df59376e3053e4baa0cd495d602141265f56a74"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "rtcp"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5720,12 +5711,12 @@ dependencies = [
  "num-traits",
  "opencv",
  "reqwest",
- "rs-math3d",
  "serde",
  "serde_json",
  "tokio",
  "video-rs",
  "vs-core",
+ "vs-math3d",
  "vs-service",
 ]
 
@@ -5735,8 +5726,8 @@ version = "0.1.0"
 dependencies = [
  "num-traits",
  "opencv",
- "rs-math3d",
  "vs-math2d",
+ "vs-math3d",
 ]
 
 [[package]]
@@ -5762,13 +5753,13 @@ dependencies = [
  "num-traits",
  "opencv",
  "ros2-client",
- "rs-math3d",
  "serde",
  "serde-big-array",
  "serde_yaml",
  "tempfile",
  "tokio",
  "vs-core",
+ "vs-math3d",
  "vs-service",
  "vs-session-config",
 ]
@@ -5780,10 +5771,10 @@ dependencies = [
  "criterion",
  "num-traits",
  "opencv",
- "rs-math3d",
  "tokio",
  "video-rs",
  "vs-core",
+ "vs-math3d",
 ]
 
 [[package]]
@@ -5801,10 +5792,10 @@ name = "vs-tracing"
 version = "0.1.0"
 dependencies = [
  "num-traits",
- "rs-math3d",
  "smallvec",
  "vs-imaging",
  "vs-math2d",
+ "vs-math3d",
 ]
 
 [[package]]
