@@ -337,8 +337,9 @@ impl SliceMatrix {
 
     #[must_use]
     pub fn contains_global_point_fast(&self, point: &Point2D) -> bool {
-        let global_x = point.get_x().floor() + 0.5;
-        let global_y = point.get_y().floor() + 0.5;
+        let global_x_start = point.get_x().floor();
+        let global_x_end = (point.get_x() + 1.0).floor();
+        let global_y = point.get_y().floor();
         let first_line_number = f64_from_usize(self.lines.first().unwrap().line_number());
         if global_y < first_line_number {
             return false;
@@ -350,7 +351,8 @@ impl SliceMatrix {
         let line = &self.lines[usize_from_f64(global_y - first_line_number)];
         for slice in line.get_slices() {
             let rect = slice.slice().get_global_rectangle().get_local_rectangle();
-            if global_x >= rect.get_top_left().x && global_x <= rect.get_bottom_right().x {
+            if global_x_end >= rect.get_top_left().x && global_x_start <= rect.get_bottom_right().x
+            {
                 return true;
             }
         }
