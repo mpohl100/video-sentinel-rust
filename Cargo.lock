@@ -5613,10 +5613,14 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "num-traits",
+ "serde",
+ "serde_json",
  "tokio",
  "video-rs",
  "vs-core",
+ "vs-graphql",
  "vs-service",
+ "vs-session-config",
 ]
 
 [[package]]

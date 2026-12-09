@@ -20,7 +20,8 @@ The applications are:
 - `video-sentinel-service`: HTTPS GraphQL API, bound to `127.0.0.1` by default.
 - `video-sentinel-ros2-node`: subscribes to compressed ROS 2 images and
   publishes `vision_msgs/Detection2DArray`.
-- `video-sentinel-exe`: processes a video file and writes an annotated video.
+- `video-sentinel-exe`: processes a video or still image, writing annotations
+  or streaming enriched rectangle results as JSON Lines.
 - `video-sentinel-webrtc-exe`: receives an H.264 WHEP stream, processes one
   YAML-configured RGB session, and publishes frame results over GraphQL
   subscriptions or RabbitMQ.
@@ -329,21 +330,46 @@ points.
 
 ## Usage: video-sentinel-exe
 
-The video-file processor accepts object-specific mosaic limits with the
+Choose exactly one input: `--input-video` or `--image-file`. For annotated
+output, pair video input with `--output-video` or image input with
+`--output-image`. To emit results instead, use `--stream-rectangles` without an
+output path. The stream is newline-delimited JSON (one frame envelope per
+record); stdout contains only JSON, while progress and errors go to stderr.
+Video records include `frameIndex`, `timestampMs`, and `mosaics`; a still-image
+record uses `frameIndex: 0` and `timestampMs: null`. Each mosaic uses the
+GraphQL enriched-mosaic JSON projection.
+
+ASCII art is included by default. Use `--no-ascii` to omit it, or
+`--include-ascii-art false` as an explicit compatibility override. Image input
+and output use OpenCV's available image codecs, selected by the file extension.
+
+```sh
+# Annotate a video
+cargo run --release -p video-sentinel-exe -- \
+  --input-video input.mp4 --output-video output.mp4 ordinary
+
+# Stream enriched rectangles from one image
+cargo run --release -p video-sentinel-exe -- \
+  --image-file input.webp --stream-rectangles --config session.yaml
+
+# Save an annotated still image with an object-detection session
+cargo run --release -p video-sentinel-exe -- \
+  --image-file input.png --output-image annotated.png object \
+  --object-file target.png --object-rectangle 0,0,1,1
+```
+
+`--config` replaces the session subcommand and accepts either a top-level
+session document or the ROS 2-style `session:` wrapper. Object-reference paths
+in the YAML are resolved relative to the YAML file. For example, the executable
+can load either [the WebRTC session example](adapters/video-sentinel-webrtc-exe/config/session.example.yaml)
+or [the ROS 2 ordinary session example](lib/vs-ros2/config/ros2-session.example.yaml).
+The executable supports ordinary, eye, and object RGB sessions; 3D triangle
+sessions are not applicable to its image/video input.
+
+For command-line object sessions, object-specific mosaic limits use the
 `OBJECT_ID=COUNT` option. Object IDs are derived from each reference image's
 filename without its extension; repeat the option for additional references.
 Omitting the option or setting a count to `0` keeps all reference mosaics.
-
-```sh
-cargo run --release -p video-sentinel-exe -- \
-  --input-video input.mp4 \
-  --output-video output.mp4 \
-  object \
-  --object-file target.png \
-  --object-rectangle 0,0,1,1 \
-  --include-biggest-mosaics-number target=3
-```
-
 Mosaics are ranked by bounding-box area, largest first.
 
 ## Usage: ROS 2
