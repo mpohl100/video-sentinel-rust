@@ -258,6 +258,7 @@ fn standard_detection_params(target_similarity: f64) -> ObjectDetectionParams {
         0.1,
         TraceParams::new(36),
         target_similarity,
+        true,
     )
 }
 
@@ -475,7 +476,13 @@ fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(do_
     let results = detect_objects(
         &reference,
         &bucketed,
-        ObjectDetectionParams::new(TileParams::new(0.25, 0.25), 0.5, TraceParams::new(24), 0.8),
+        ObjectDetectionParams::new(
+            TileParams::new(0.25, 0.25),
+            0.5,
+            TraceParams::new(24),
+            0.8,
+            true,
+        ),
         surrounding_rectangle(&scene),
         Results::Absolute,
     );

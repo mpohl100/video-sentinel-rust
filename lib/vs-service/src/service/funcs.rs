@@ -191,6 +191,8 @@ pub(super) fn calculate_ordinary_mosaics(
 }
 
 pub(super) trait EnrichmentSource {
+    fn get_uuid(&self) -> uuid::Uuid;
+    fn get_mosaic_type(&self) -> super::MosaicType;
     fn get_bounding_box(&self) -> crate::math::CoordinatedRectangle2D;
     fn get_bounding_circle(&self) -> crate::math::CoordinatedCircle2D;
     fn get_center_of_mass(&self) -> crate::math::CoordinatedPoint2D;
@@ -200,6 +202,14 @@ pub(super) trait EnrichmentSource {
 }
 
 impl EnrichmentSource for AnonymizedMosaic {
+    fn get_uuid(&self) -> uuid::Uuid {
+        AnonymizedMosaic::get_uuid(self)
+    }
+
+    fn get_mosaic_type(&self) -> super::MosaicType {
+        super::MosaicType::Mosaic
+    }
+
     fn get_bounding_box(&self) -> crate::math::CoordinatedRectangle2D {
         AnonymizedMosaic::get_bounding_box(self)
     }
@@ -226,6 +236,14 @@ impl EnrichmentSource for AnonymizedMosaic {
 }
 
 impl EnrichmentSource for WrappedObject {
+    fn get_uuid(&self) -> uuid::Uuid {
+        WrappedObject::get_uuid(self)
+    }
+
+    fn get_mosaic_type(&self) -> super::MosaicType {
+        super::MosaicType::Object
+    }
+
     fn get_bounding_box(&self) -> crate::math::CoordinatedRectangle2D {
         WrappedObject::get_bounding_box(self)
     }
@@ -333,6 +351,8 @@ fn deduce_enriched_mosaic_with_slice_colors<S: EnrichmentSource>(
         .get_center_of_mass()
         .convert_to(global_coordinate_system.clone());
     EnrichedMosaic {
+        uuid: source.get_uuid(),
+        mosaic_type: source.get_mosaic_type(),
         bounding_box: slices::Rectangle::new_from_math_rectangle(&global_bounding_box),
         bounding_circle: Circle {
             center: global_bounding_circle_center,
@@ -352,35 +372,46 @@ fn deduce_enriched_mosaic_with_slice_colors<S: EnrichmentSource>(
 
 pub(super) fn deduce_enriched_object(
     mosaics: &[AnonymizedMosaic],
-    color: &Color,
+    _color: &Color,
     label: Option<&String>,
     results: Results,
-) -> Result<EnrichedMosaic, String> {
+    show_sub_mosaics: bool,
+) -> Result<Vec<EnrichedMosaic>, String> {
     let object = WrappedObject::new(mosaics.to_vec())?;
     let object_slice_matrix = object.get_slice_matrix();
     let mut enriched = deduce_enriched_mosaic_with_slice_colors(
         &object,
         &object_slice_matrix,
-        color.clone(),
+        Color::Green,
         label.cloned(),
         results,
         true,
     );
-    enriched.sub_mosaics = mosaics
+    let child_mosaics = mosaics
         .iter()
         .map(|mosaic| {
             let slice_matrix = mosaic.get_mosaic().get_slice_matrix();
-            SubEnrichedMosaic::from(deduce_enriched_mosaic_with_slice_colors(
+            deduce_enriched_mosaic_with_slice_colors(
                 mosaic,
                 &slice_matrix,
-                color.clone(),
+                Color::Blue,
                 label.cloned(),
                 results,
                 true,
-            ))
+            )
         })
+        .collect::<Vec<_>>();
+    enriched.sub_mosaics = child_mosaics
+        .iter()
+        .cloned()
+        .map(SubEnrichedMosaic::from)
         .collect();
-    Ok(enriched)
+
+    let mut enriched_mosaics = vec![enriched];
+    if show_sub_mosaics {
+        enriched_mosaics.extend(child_mosaics);
+    }
+    Ok(enriched_mosaics)
 }
 
 pub(super) fn calculate_ordinary(

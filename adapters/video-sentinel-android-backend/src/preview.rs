@@ -47,6 +47,14 @@ pub enum PreviewColor {
     /// Blue mosaic color.
     Blue,
 }
+/// Enriched result type exposed to Kotlin.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PreviewMosaicType {
+    /// One detected mosaic.
+    Mosaic,
+    /// One aggregate object detection.
+    Object,
+}
 /// Preview operation failures exposed over the FFI.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PreviewError {
@@ -152,6 +160,8 @@ pub struct ObjectPreviewParams {
     pub num_skeleton: u64,
     /// Target similarity threshold.
     pub target_similarity: f64,
+    /// Include detected child mosaics as top-level rectangles.
+    pub show_sub_mosaics: Option<bool>,
 }
 impl TryFrom<ObjectPreviewParams> for ObjectDetectionParamsInput {
     type Error = PreviewError;
@@ -167,6 +177,7 @@ impl TryFrom<ObjectPreviewParams> for ObjectDetectionParamsInput {
                     .map_err(|_| PreviewError::SessionConfigurationFailed)?,
             },
             target_similarity: p.target_similarity,
+            show_sub_mosaics: p.show_sub_mosaics.unwrap_or(true),
         })
     }
 }
@@ -238,6 +249,10 @@ pub struct PreviewRectangle {
     pub label: String,
     /// Service mosaic color.
     pub color: PreviewColor,
+    /// Enriched result type; absent for synthetic scanner rectangles.
+    pub mosaic_type: Option<PreviewMosaicType>,
+    /// Per-instance enriched result identity; absent for synthetic scanner rectangles.
+    pub uuid: Option<String>,
     /// Average RGB color of the mosaic, absent for the scanning rectangle.
     pub average_color: Option<PreviewRgbColor>,
     /// Optional ASCII mosaic metadata.
@@ -533,6 +548,8 @@ fn default_red_rectangle() -> PreviewRectangle {
         height: 1.0,
         label: String::new(),
         color: PreviewColor::Red,
+        mosaic_type: None,
+        uuid: None,
         average_color: None,
         ascii_art: None,
     }
@@ -550,6 +567,8 @@ fn scale_relative_rectangle(
         height: rectangle.height * f64::from(frame_height),
         label: rectangle.label.clone(),
         color: rectangle.color,
+        mosaic_type: rectangle.mosaic_type,
+        uuid: rectangle.uuid.clone(),
         average_color: rectangle.average_color,
         ascii_art: rectangle.ascii_art.clone(),
     }
@@ -572,6 +591,11 @@ fn convert_rectangles(mosaics: Vec<vs_service::service::EnrichedMosaic>) -> Vec<
                 height: mosaic.bounding_box.get_height(),
                 label: mosaic.label.unwrap_or_default(),
                 color,
+                mosaic_type: Some(match mosaic.mosaic_type {
+                    vs_service::service::MosaicType::Mosaic => PreviewMosaicType::Mosaic,
+                    vs_service::service::MosaicType::Object => PreviewMosaicType::Object,
+                }),
+                uuid: Some(mosaic.uuid.to_string()),
                 average_color: Some(PreviewRgbColor {
                     red: mosaic.average_color.red,
                     green: mosaic.average_color.green,
@@ -1343,6 +1367,7 @@ mod tests {
             bucket_delta: 0.25,
             num_skeleton: 12,
             target_similarity: 0.9,
+            show_sub_mosaics: Some(true),
         }
     }
     fn red_rectangle() -> PreviewRectangle {
@@ -1353,6 +1378,8 @@ mod tests {
             height: 0.5,
             label: "scanner".to_owned(),
             color: PreviewColor::Red,
+            mosaic_type: None,
+            uuid: None,
             average_color: None,
             ascii_art: None,
         }
@@ -1371,6 +1398,8 @@ mod tests {
             && actual.height.to_bits() == expected.height.to_bits()
             && actual.label == expected.label
             && actual.color == expected.color
+            && actual.mosaic_type == expected.mosaic_type
+            && actual.uuid == expected.uuid
             && actual.average_color == expected.average_color
             && actual.ascii_art == expected.ascii_art
     }
@@ -1382,7 +1411,11 @@ mod tests {
             green: 34,
             blue: 56,
         };
+        let uuid = uuid::Uuid::new_v4();
+        let uuid_string = uuid.to_string();
         let mosaics = convert_rectangles(vec![vs_service::service::EnrichedMosaic {
+            uuid,
+            mosaic_type: vs_service::service::MosaicType::Object,
             bounding_box: Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(3.0, 4.0)),
             bounding_circle: vs_service::service::Circle {
                 center: Vec2D::new(2.0, 3.0),
@@ -1402,6 +1435,8 @@ mod tests {
             sub_mosaics: Vec::new(),
         }]);
 
+        assert_eq!(mosaics[0].mosaic_type, Some(PreviewMosaicType::Object));
+        assert_eq!(mosaics[0].uuid.as_deref(), Some(uuid_string.as_str()));
         assert_eq!(
             mosaics[0].average_color,
             Some(PreviewRgbColor {
@@ -1419,6 +1454,16 @@ mod tests {
                 blue: 56,
             })
         );
+    }
+
+    #[test]
+    fn object_preview_params_default_sub_mosaics_to_enabled() {
+        let params = ObjectPreviewParams {
+            show_sub_mosaics: None,
+            ..object()
+        };
+        let input = ObjectDetectionParamsInput::try_from(params).unwrap();
+        assert!(input.show_sub_mosaics);
     }
 
     #[test]

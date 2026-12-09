@@ -10,15 +10,21 @@ use crate::{
     math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D, Point2D},
     slices::{CachedData, SliceMatrix},
 };
+use uuid::Uuid;
 use vs_math3d::math::Vec3d;
 
 #[derive(Clone)]
 pub(super) struct Mosaic {
+    uuid: Uuid,
     slice_matrix: SliceMatrix,
     cached_data: Option<CachedData>,
 }
 
 impl Mosaic {
+    pub(super) fn uuid(&self) -> Uuid {
+        self.uuid
+    }
+
     pub(super) fn slice_matrix(&self) -> &SliceMatrix {
         &self.slice_matrix
     }
@@ -31,6 +37,7 @@ impl Mosaic {
             slice_matrix.clip_to_image_bounds();
         }
         Self {
+            uuid: Uuid::new_v4(),
             slice_matrix,
             cached_data: None,
         }

@@ -11,6 +11,7 @@ use crate::{
     slices::SliceMatrix,
 };
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 use vs_math3d::math::Vec3d;
 
 use super::Mosaic;
@@ -26,6 +27,11 @@ impl WrappedMosaic {
         Self {
             mosaic: Arc::new(Mutex::new(Mosaic::new(slice_matrix))),
         }
+    }
+
+    #[must_use]
+    pub fn get_uuid(&self) -> Uuid {
+        self.mosaic.lock().unwrap().uuid()
     }
 
     #[must_use]
@@ -82,5 +88,40 @@ impl WrappedMosaic {
     pub fn get_average_color(&self) -> Vec3d {
         let mut mosaic = self.mosaic.lock().unwrap();
         mosaic.get_average_color()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WrappedMosaic;
+    use crate::mosaics::{AnonymizedMosaic, Results};
+    use crate::slices::{SliceMatrix, WrappedRgbImage};
+
+    #[test]
+    fn wrapped_and_anonymized_clones_preserve_mosaic_uuid() {
+        let image = WrappedRgbImage::new_with_color(1, 1, [0, 0, 0]);
+        let mosaic = WrappedMosaic::new(SliceMatrix::new(image));
+        let uuid = mosaic.get_uuid();
+        let clone = mosaic.clone();
+        let anonymized = AnonymizedMosaic::new(Results::Absolute, mosaic, None);
+
+        assert_eq!(clone.get_uuid(), uuid);
+        assert_eq!(anonymized.get_uuid(), uuid);
+    }
+
+    #[test]
+    fn each_wrapped_mosaic_gets_a_distinct_uuid() {
+        let first = WrappedMosaic::new(SliceMatrix::new(WrappedRgbImage::new_with_color(
+            1,
+            1,
+            [0, 0, 0],
+        )));
+        let second = WrappedMosaic::new(SliceMatrix::new(WrappedRgbImage::new_with_color(
+            1,
+            1,
+            [0, 0, 0],
+        )));
+
+        assert_ne!(first.get_uuid(), second.get_uuid());
     }
 }

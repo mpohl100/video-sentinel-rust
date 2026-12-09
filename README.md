@@ -371,6 +371,9 @@ For command-line object sessions, object-specific mosaic limits use the
 filename without its extension; repeat the option for additional references.
 Omitting the option or setting a count to `0` keeps all reference mosaics.
 Mosaics are ranked by bounding-box area, largest first.
+Object sessions include each detected object and its child mosaics in the
+top-level results by default; pass `--show-sub-mosaics false` to return only
+the objects.
 
 ## Usage: ROS 2
 
@@ -499,6 +502,7 @@ session:
     bucket_delta: 0.05
     trace_params: { num_skeleton: 18 }
     target_similarity: 0.7
+    show_sub_mosaics: true
   reference_objects:
     - source: ascii_art
       object_id: target
@@ -542,15 +546,18 @@ The pipeline processes each frame in stages:
    and return matching object labels.
 5. **Return enriched results.** Results include region geometry and image
    statistics in absolute image coordinates or relative coordinates, according
-   to the session's `results` mode. The GraphQL API returns these values
-   directly, while the ROS 2 adapter publishes detection arrays.
+   to the session's `results` mode. Each record includes its UUID and type.
+   Object sessions include child mosaics in the top-level list by default and
+   also retain them nested under their object; object entries are green and
+   child mosaics blue. The GraphQL API returns these values directly, while the
+   ROS 2 adapter publishes detection arrays.
 
 ## Session parameters
 
-The values below are the generic session defaults, matching the video-file
-command-line program. GraphQL create-session mutations require parameter
-inputs explicitly, so supply these values when you want the defaults there.
-ROS 2 YAML applies these defaults when fields are omitted.
+The values below are the generic session defaults. GraphQL create-session
+mutations require parameter inputs explicitly, except that
+`show_sub_mosaics` defaults to `true`. ROS 2 YAML applies these defaults when
+fields are omitted.
 
 | Parameter | Default | Applies to | What it configures |
 | --- | --- | --- | --- |
@@ -562,6 +569,7 @@ ROS 2 YAML applies these defaults when fields are omitted.
 | `bucket_delta` | `0.05` | Eye and object | Granularity for grouping mosaics by their area-to-bounding-circle-area ratio. |
 | `num_skeleton` | `18` | Eye and object | Number of radial directions sampled to form a shape trace for matching. |
 | `target_similarity` | `0.7` | Eye and object | Minimum trace similarity required to consider two regions a match. |
+| `show_sub_mosaics` | `true` | Object | Also return each object's child mosaics in the top-level results. Nested child results remain available. |
 | `reference_objects` | None | Object | Reference shapes used for detection. Provide one or more image-path or ASCII-art references. The video CLI requires at least one object reference. |
 | `include_biggest_mosaics_number` | `0` (unlimited) | Each object reference | Maximum number of largest reference mosaics used in comparisons; `0` or omission includes all. |
 

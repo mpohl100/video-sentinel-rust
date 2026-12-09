@@ -13,6 +13,7 @@ use crate::{
     },
     slices::SliceMatrix,
 };
+use uuid::Uuid;
 use vs_math2d::math::Vec2D;
 use vs_math3d::math::Vec3d;
 
@@ -20,6 +21,7 @@ use super::AnonymizedMosaic;
 
 #[derive(Clone)]
 pub struct Object {
+    uuid: Uuid,
     mosaics: Vec<AnonymizedMosaic>,
     slice_matrix: SliceMatrix,
 }
@@ -50,9 +52,15 @@ impl Object {
             slice_matrix.merge_slice_matrix(mosaic.get_mosaic().get_slice_matrix())?;
         }
         Ok(Self {
+            uuid: Uuid::new_v4(),
             mosaics,
             slice_matrix,
         })
+    }
+
+    #[must_use]
+    pub fn get_uuid(&self) -> Uuid {
+        self.uuid
     }
 
     #[must_use]
@@ -214,6 +222,18 @@ mod tests {
         assert_eq!(bounds.get_bottom_right(), Vec2D::new(3.0, 0.0));
         let average = object.get_average_color();
         assert_eq!(average, Vec3d::new(127.5, 0.0, 127.5));
+    }
+
+    #[test]
+    fn object_uuid_is_unique_and_preserved_by_clone() {
+        let image = WrappedRgbImage::new_with_color(2, 1, [10, 20, 30]);
+        let first = Object::new(vec![mosaic(image.clone(), 0.0, 1.0)]).unwrap();
+        let first_uuid = first.get_uuid();
+        let clone = first.clone();
+        let second = Object::new(vec![mosaic(image, 0.0, 1.0)]).unwrap();
+
+        assert_eq!(clone.get_uuid(), first_uuid);
+        assert_ne!(second.get_uuid(), first_uuid);
     }
 
     #[test]

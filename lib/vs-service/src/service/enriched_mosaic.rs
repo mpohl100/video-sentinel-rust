@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use crate::mosaics::Results;
 use crate::slices::Color;
 use crate::slices::Rectangle;
+use uuid::Uuid;
 use vs_core::math::Vec2D;
 
 use super::{Circle, RgbColor, SliceLine};
@@ -21,8 +22,16 @@ pub struct AsciiArt {
     pub color_map: BTreeMap<char, RgbColor>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MosaicType {
+    Mosaic,
+    Object,
+}
+
 #[derive(Clone)]
 pub struct EnrichedMosaic {
+    pub uuid: Uuid,
+    pub mosaic_type: MosaicType,
     pub bounding_box: Rectangle,
     pub bounding_circle: Circle,
     pub color: Color,
@@ -38,6 +47,7 @@ pub struct EnrichedMosaic {
 
 #[derive(Clone)]
 pub struct SubEnrichedMosaic {
+    pub uuid: Uuid,
     pub bounding_box: Rectangle,
     pub bounding_circle: Circle,
     pub color: Color,
@@ -53,6 +63,7 @@ pub struct SubEnrichedMosaic {
 impl From<EnrichedMosaic> for SubEnrichedMosaic {
     fn from(value: EnrichedMosaic) -> Self {
         Self {
+            uuid: value.uuid,
             bounding_box: value.bounding_box,
             bounding_circle: value.bounding_circle,
             color: value.color,

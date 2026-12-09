@@ -7,6 +7,7 @@
 )]
 
 use crate::math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D};
+use uuid::Uuid;
 use vs_math3d::math::Vec3d;
 
 use super::{Results, WrappedMosaic, WrappedRelativeMosaic};
@@ -37,6 +38,14 @@ impl AnonymizedMosaic {
         match self {
             AnonymizedMosaic::Absolute(mosaic) => mosaic.clone(),
             AnonymizedMosaic::Relative(relative_mosaic) => relative_mosaic.get_mosaic(),
+        }
+    }
+
+    #[must_use]
+    pub fn get_uuid(&self) -> Uuid {
+        match self {
+            AnonymizedMosaic::Absolute(mosaic) => mosaic.get_uuid(),
+            AnonymizedMosaic::Relative(relative_mosaic) => relative_mosaic.get_mosaic().get_uuid(),
         }
     }
 

@@ -314,6 +314,7 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
         Session::Object(object_session) => match calculate_object(&object_session, image).await {
             Ok(mosaics) => {
                 let result_mode = object_session.results;
+                let show_sub_mosaics = object_session.object_detection_params.show_sub_mosaics;
                 let result = tokio::task::spawn_blocking(move || {
                     mosaics
                         .into_iter()
@@ -323,9 +324,11 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
                                 mosaic.color(),
                                 mosaic.label(),
                                 result_mode,
+                                show_sub_mosaics,
                             )
                         })
                         .collect::<Result<Vec<_>, _>>()
+                        .map(|groups| groups.into_iter().flatten().collect())
                 })
                 .await;
                 match result {

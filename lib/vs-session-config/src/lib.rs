@@ -54,6 +54,10 @@ fn default_target_similarity() -> f64 {
     0.7
 }
 
+fn default_show_sub_mosaics() -> bool {
+    true
+}
+
 fn default_frame_max_time_difference_ms() -> u64 {
     30
 }
@@ -188,6 +192,8 @@ pub struct ObjectDetectionParamsYaml {
     pub trace_params: TraceParamsYaml,
     #[serde(default = "default_target_similarity")]
     pub target_similarity: f64,
+    #[serde(default = "default_show_sub_mosaics")]
+    pub show_sub_mosaics: bool,
 }
 
 impl Default for ObjectDetectionParamsYaml {
@@ -197,6 +203,7 @@ impl Default for ObjectDetectionParamsYaml {
             bucket_delta: default_bucket_delta(),
             trace_params: TraceParamsYaml::default(),
             target_similarity: default_target_similarity(),
+            show_sub_mosaics: default_show_sub_mosaics(),
         }
     }
 }
@@ -208,6 +215,7 @@ impl ObjectDetectionParamsYaml {
             bucket_delta: self.bucket_delta,
             trace_params: self.trace_params.into_input(),
             target_similarity: self.target_similarity,
+            show_sub_mosaics: self.show_sub_mosaics,
         }
     }
 }
@@ -642,6 +650,33 @@ mod tests {
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);
         assert!((eye_params.target_similarity - 0.7).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn object_show_sub_mosaics_defaults_to_true_and_accepts_false() {
+        let default_config: SessionConfig =
+            serde_yaml::from_str("type: object\nid: default-object\n").unwrap();
+        let SessionConfig::Object {
+            object_detection_params,
+            ..
+        } = default_config
+        else {
+            panic!("expected object session");
+        };
+        assert!(object_detection_params.show_sub_mosaics);
+
+        let disabled_config: SessionConfig = serde_yaml::from_str(
+            "type: object\nid: disabled-object\nobject_detection_params:\n  show_sub_mosaics: false\n",
+        )
+        .unwrap();
+        let SessionConfig::Object {
+            object_detection_params,
+            ..
+        } = disabled_config
+        else {
+            panic!("expected object session");
+        };
+        assert!(!object_detection_params.show_sub_mosaics);
     }
 
     #[test]

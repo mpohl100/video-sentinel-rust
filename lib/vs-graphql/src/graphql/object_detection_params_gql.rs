@@ -14,6 +14,7 @@ pub struct ObjectDetectionParamsGql {
     bucket_delta: f64,
     trace_params: TraceParamsGql,
     target_similarity: f64,
+    show_sub_mosaics: bool,
 }
 
 impl From<crate::object_detection::ObjectDetectionParams> for ObjectDetectionParamsGql {
@@ -23,6 +24,7 @@ impl From<crate::object_detection::ObjectDetectionParams> for ObjectDetectionPar
             bucket_delta: value.bucket_delta,
             trace_params: value.trace_params.into(),
             target_similarity: value.target_similarity,
+            show_sub_mosaics: value.show_sub_mosaics,
         }
     }
 }
