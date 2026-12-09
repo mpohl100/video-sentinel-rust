@@ -1399,6 +1399,7 @@ mod tests {
                 color_map: BTreeMap::from([('a', color)]),
             }),
             results: Results::Absolute,
+            sub_mosaics: Vec::new(),
         }]);
 
         assert_eq!(
