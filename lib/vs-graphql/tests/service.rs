@@ -162,6 +162,11 @@ mutation GetRectangles($sessionId: String!, $image: Upload!) {
           x
           y
         }
+        averageColor {
+          red
+          green
+          blue
+        }
       }
     }
     averageColor {
@@ -174,6 +179,64 @@ mutation GetRectangles($sessionId: String!, $image: Upload!) {
       colorMap
     }
     results
+    subMosaics {
+      boundingBox {
+        topLeft {
+          x
+          y
+          z
+        }
+        bottomRight {
+          x
+          y
+          z
+        }
+      }
+      boundingCircle {
+        center {
+          x
+          y
+          z
+        }
+        radius
+      }
+      color
+      label
+      area
+      centerOfMass {
+        x
+        y
+        z
+      }
+      sliceMatrix {
+        lineNumber
+        slices {
+          start {
+            x
+            y
+          }
+          end {
+            x
+            y
+          }
+          averageColor {
+            red
+            green
+            blue
+          }
+        }
+      }
+      averageColor {
+        red
+        green
+        blue
+      }
+      asciiArt {
+        asciiStr
+        colorMap
+      }
+      results
+    }
   }
 }
 ";
@@ -657,9 +720,21 @@ fn assert_error_contains(response: &Value, expected_substring: &str) {
 
 fn assert_rectangles_payload(response: &Value) {
     assert_no_errors(response);
+    let rectangles = data(response, "getRectangles")
+        .as_array()
+        .expect("getRectangles should return an array");
     assert!(
-        data(response, "getRectangles").as_array().is_some(),
-        "expected getRectangles payload in response {response}"
+        rectangles.iter().all(|mosaic| {
+            mosaic["subMosaics"].is_array()
+                && mosaic["sliceMatrix"].as_array().is_some_and(|lines| {
+                    lines.iter().all(|line| {
+                        line["slices"].as_array().is_some_and(|slices| {
+                            slices.iter().all(|slice| slice["averageColor"].is_object())
+                        })
+                    })
+                })
+        }),
+        "expected child mosaics and slice colors in response {response}"
     );
 }
 
@@ -766,6 +841,7 @@ async fn ordinary_color_filters_select_colored_shapes() {
     assert!(baseline.iter().all(|mosaic| {
         mosaic["asciiArt"]["asciiStr"].is_string()
             && mosaic["asciiArt"]["colorMap"]["a"].is_object()
+            && mosaic["subMosaics"].as_array().is_some_and(Vec::is_empty)
     }));
     let is_red = |mosaic: &&Value| {
         let color = &mosaic["averageColor"];

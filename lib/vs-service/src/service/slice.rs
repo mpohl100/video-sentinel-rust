@@ -6,10 +6,11 @@
     clippy::unused_async_trait_impl
 )]
 
-use super::Point;
+use super::{Point, RgbColor};
 
 #[derive(Clone, Copy)]
 pub struct Slice {
     pub start: Point,
     pub end: Point,
+    pub average_color: RgbColor,
 }

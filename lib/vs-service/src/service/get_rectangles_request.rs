@@ -270,7 +270,10 @@ async fn wait_for_result(
 }
 
 async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesResult {
-    use super::{calculate_eye, calculate_object, calculate_ordinary, deduce_enriched_mosaic};
+    use super::{
+        calculate_eye, calculate_object, calculate_ordinary, deduce_enriched_mosaic,
+        deduce_enriched_object,
+    };
 
     match session {
         Session::Eye(eye_session) => {
@@ -312,26 +315,26 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
             Ok(mosaics) => {
                 let result_mode = object_session.results;
                 let result = tokio::task::spawn_blocking(move || {
-                    GetRectanglesResult::Success(
-                        mosaics
-                            .into_iter()
-                            .map(|mosaic| {
-                                deduce_enriched_mosaic(
-                                    mosaic.mosaic(),
-                                    mosaic.color().clone(),
-                                    mosaic.label().cloned(),
-                                    result_mode,
-                                )
-                            })
-                            .collect(),
-                    )
+                    mosaics
+                        .into_iter()
+                        .map(|mosaic| {
+                            deduce_enriched_object(
+                                mosaic.mosaics(),
+                                mosaic.color(),
+                                mosaic.label(),
+                                result_mode,
+                            )
+                        })
+                        .collect::<Result<Vec<_>, _>>()
                 })
                 .await;
-                result.unwrap_or_else(|error| {
-                    GetRectanglesResult::ComputationFailed(format!(
+                match result {
+                    Ok(Ok(mosaics)) => GetRectanglesResult::Success(mosaics),
+                    Ok(Err(error)) => GetRectanglesResult::ComputationFailed(error),
+                    Err(error) => GetRectanglesResult::ComputationFailed(format!(
                         "failed to enrich object calculation result: {error}"
-                    ))
-                })
+                    )),
+                }
             }
             Err(error) => GetRectanglesResult::ComputationFailed(error),
         },

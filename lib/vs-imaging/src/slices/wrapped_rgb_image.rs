@@ -123,6 +123,11 @@ impl WrappedRgbImage {
     }
 
     #[must_use]
+    pub fn shares_identity_with(&self, other: &WrappedRgbImage) -> bool {
+        Arc::ptr_eq(&self.image, &other.image)
+    }
+
+    #[must_use]
     pub fn get_pixel(&self, x: u32, y: u32) -> [u8; 3] {
         let image = self.image.lock().unwrap();
         let pixel = image

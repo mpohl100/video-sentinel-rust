@@ -13,7 +13,7 @@ use crate::slices::Color;
 pub(super) struct ColoredAnonymizedMosaic {
     color: Color,
     label: Option<String>,
-    mosaic: AnonymizedMosaic,
+    mosaics: Vec<AnonymizedMosaic>,
 }
 
 impl ColoredAnonymizedMosaic {
@@ -21,7 +21,19 @@ impl ColoredAnonymizedMosaic {
         Self {
             color,
             label,
-            mosaic,
+            mosaics: vec![mosaic],
+        }
+    }
+
+    pub(super) fn with_mosaics(
+        color: Color,
+        label: Option<String>,
+        mosaics: Vec<AnonymizedMosaic>,
+    ) -> Self {
+        Self {
+            color,
+            label,
+            mosaics,
         }
     }
 
@@ -34,6 +46,12 @@ impl ColoredAnonymizedMosaic {
     }
 
     pub(super) fn mosaic(&self) -> &AnonymizedMosaic {
-        &self.mosaic
+        self.mosaics
+            .first()
+            .expect("a colored result should contain at least one mosaic")
+    }
+
+    pub(super) fn mosaics(&self) -> &[AnonymizedMosaic] {
+        &self.mosaics
     }
 }

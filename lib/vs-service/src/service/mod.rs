@@ -48,13 +48,16 @@ pub use create_ordinary_session_result::CreateOrdinarySessionResult;
 pub use create_three_d_triangle_session_result::CreateThreeDTriangleSessionResult;
 pub use delete_reference_object_result::DeleteReferenceObjectResult;
 pub use delete_session_result::DeleteSessionResult;
-pub use enriched_mosaic::{AsciiArt, EnrichedMosaic};
+pub use enriched_mosaic::{AsciiArt, EnrichedMosaic, SubEnrichedMosaic};
 pub use eye_params_input::EyeParamsInput;
 pub use eye_params_update_result::EyeParamsUpdateResult;
 pub use eye_session::EyeSession;
 use funcs::calculate_ordinary_mosaics;
 use funcs::mosaic_matches_color_filters;
-use funcs::{calculate_eye, calculate_object, calculate_ordinary, deduce_enriched_mosaic};
+use funcs::{
+    calculate_eye, calculate_object, calculate_ordinary, deduce_enriched_mosaic,
+    deduce_enriched_object,
+};
 pub use get_rectangles_request::{GetRectanglesCalculation, GetRectanglesRequest};
 pub use get_rectangles_result::GetRectanglesResult;
 pub use get_triangles_request::{GetTrianglesCalculation, GetTrianglesRequest};
