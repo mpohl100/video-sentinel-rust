@@ -73,6 +73,7 @@ mod tests {
             bucket_delta: 0.25,
             trace_params: trace_params_input(),
             target_similarity: 0.9,
+            show_sub_mosaics: true,
         }
     }
 
@@ -298,6 +299,7 @@ mod tests {
                     bucket_delta: 0.5,
                     trace_params: TraceParamsInput { num_skeleton: 20 },
                     target_similarity: 0.91,
+                    show_sub_mosaics: true,
                 },
             ),
             ObjectDetectionParamsUpdateResult::Success

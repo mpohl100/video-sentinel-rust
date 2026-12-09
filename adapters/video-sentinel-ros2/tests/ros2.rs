@@ -1001,6 +1001,7 @@ fn object_detection_params() -> ObjectDetectionParamsInput {
         bucket_delta: 0.25,
         trace_params: TraceParamsInput { num_skeleton: 12 },
         target_similarity: 0.9,
+        show_sub_mosaics: true,
     }
 }
 

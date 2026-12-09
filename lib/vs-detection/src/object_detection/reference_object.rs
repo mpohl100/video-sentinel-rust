@@ -450,6 +450,7 @@ mod tests {
             0.125,
             TraceParams::new(24),
             0.85,
+            true,
         );
 
         assert_float_eq(params.tile_params.relative_tile_x(), 0.25);

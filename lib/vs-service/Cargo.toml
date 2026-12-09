@@ -9,6 +9,7 @@ vs-math3d.workspace = true
 num-traits.workspace = true
 opencv.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 video-rs.workspace = true

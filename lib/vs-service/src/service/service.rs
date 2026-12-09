@@ -230,6 +230,7 @@ impl Service {
             object_detection_params_input.bucket_delta,
             trace_params,
             object_detection_params_input.target_similarity,
+            object_detection_params_input.show_sub_mosaics,
         );
         self.sessions.insert(
             session_id.to_owned(),
@@ -434,6 +435,7 @@ impl Service {
                         object_detection_params_input.bucket_delta,
                         trace_params,
                         object_detection_params_input.target_similarity,
+                        object_detection_params_input.show_sub_mosaics,
                     );
                 }
                 _ => return ObjectDetectionParamsUpdateResult::SessionTypeDoesNotSupportObjectDetectionParams,

@@ -263,6 +263,8 @@ mod tests {
 
     fn enriched_mosaic(label: &str) -> EnrichedMosaic {
         EnrichedMosaic {
+            uuid: uuid::Uuid::new_v4(),
+            mosaic_type: vs_service::service::MosaicType::Mosaic,
             bounding_box: Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(3.0, 4.0)),
             bounding_circle: Circle {
                 center: Vec2D::new(2.0, 3.0),

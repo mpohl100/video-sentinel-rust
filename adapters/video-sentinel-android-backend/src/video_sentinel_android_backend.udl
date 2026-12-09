@@ -5,6 +5,7 @@ namespace video_sentinel_android_backend {
 enum FrameCalculationStatus { "NotStarted", "InProgress", "Done" };
 enum RectanglesQueryStatus { "NotRequested", "Requested" };
 enum PreviewColor { "Red", "Green", "Blue" };
+enum PreviewMosaicType { "Mosaic", "Object" };
 [Error]
 enum PreviewError { "InvalidFrame", "ServiceLockPoisoned", "SessionConfigurationFailed", "InvalidColorMap", "RuntimeUnavailable", "CalculationFailed" };
 
@@ -36,6 +37,7 @@ dictionary ObjectPreviewParams {
     f64 bucket_delta;
     u64 num_skeleton;
     f64 target_similarity;
+    boolean? show_sub_mosaics;
 };
 dictionary ReferenceObjectInput {
     string object_id;
@@ -57,6 +59,8 @@ dictionary PreviewRectangle {
     f64 height;
     string label;
     PreviewColor color;
+    PreviewMosaicType? mosaic_type;
+    string? uuid;
     PreviewRgbColor? average_color;
     PreviewAsciiArt? ascii_art;
 };

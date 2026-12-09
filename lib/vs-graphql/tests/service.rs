@@ -85,6 +85,7 @@ query FetchSessionState($sessionId: String!) {
         numSkeleton
       }
       targetSimilarity
+      showSubMosaics
     }
     objectsToBeDetected {
       objectId
@@ -124,6 +125,8 @@ query FetchSessionState($sessionId: String!) {
 const GET_RECTANGLES: &str = r"
 mutation GetRectangles($sessionId: String!, $image: Upload!) {
   getRectangles(sessionId: $sessionId, image: $image) {
+    type
+    uuid
     boundingBox {
       topLeft {
         x
@@ -180,6 +183,7 @@ mutation GetRectangles($sessionId: String!, $image: Upload!) {
     }
     results
     subMosaics {
+      uuid
       boundingBox {
         topLeft {
           x
@@ -649,13 +653,18 @@ fn object_detection_params_json(
     bucket_delta: f64,
     num_skeleton: usize,
     target_similarity: f64,
+    show_sub_mosaics: Option<bool>,
 ) -> Value {
-    json!({
+    let mut params = json!({
         "tileParams": tile_params_json(tile_x, tile_y),
         "bucketDelta": bucket_delta,
         "traceParams": trace_params_json(num_skeleton),
         "targetSimilarity": target_similarity,
-    })
+    });
+    if let Some(show_sub_mosaics) = show_sub_mosaics {
+        params["showSubMosaics"] = Value::Bool(show_sub_mosaics);
+    }
+    params
 }
 
 fn full_frame_rectangle_json(frame: &ExampleFrame) -> Value {
@@ -725,7 +734,13 @@ fn assert_rectangles_payload(response: &Value) {
         .expect("getRectangles should return an array");
     assert!(
         rectangles.iter().all(|mosaic| {
-            mosaic["subMosaics"].is_array()
+            mosaic["type"].is_string()
+                && mosaic["uuid"].as_str().is_some_and(|uuid| !uuid.is_empty())
+                && mosaic["subMosaics"].as_array().is_some_and(|children| {
+                    children
+                        .iter()
+                        .all(|child| child["uuid"].as_str().is_some_and(|uuid| !uuid.is_empty()))
+                })
                 && mosaic["sliceMatrix"].as_array().is_some_and(|lines| {
                     lines.iter().all(|line| {
                         line["slices"].as_array().is_some_and(|slices| {
@@ -931,7 +946,21 @@ async fn ordinary_color_filters_select_colored_shapes() {
         })
         .collect();
     assert!(!red.is_empty() && red.len() < baseline.len());
-    assert_eq!(red.iter().collect::<Vec<_>>(), expected_red);
+    let without_uuid = |mosaic: &Value| {
+        let mut mosaic = mosaic.clone();
+        mosaic
+            .as_object_mut()
+            .expect("mosaic projection should be an object")
+            .remove("uuid");
+        mosaic
+    };
+    assert_eq!(
+        red.iter().map(&without_uuid).collect::<Vec<_>>(),
+        expected_red
+            .into_iter()
+            .map(without_uuid)
+            .collect::<Vec<_>>()
+    );
 
     assert_bool_success(&server.graphql_json(
         ADD_COLOR_FILTER, "AddColorFilter",
@@ -951,7 +980,10 @@ async fn ordinary_color_filters_select_colored_shapes() {
         })
         .collect();
     assert!(combined.len() > red.len());
-    assert_eq!(combined.iter().collect::<Vec<_>>(), expected);
+    assert_eq!(
+        combined.iter().map(without_uuid).collect::<Vec<_>>(),
+        expected.into_iter().map(without_uuid).collect::<Vec<_>>()
+    );
     assert_error_message(&server.graphql_json(
         ADD_COLOR_FILTER, "AddColorFilter",
         json!({"sessionId": "missing", "color": {"red": 0, "green": 0, "blue": 0}, "threshold": {"red": 0, "green": 0, "blue": 0}}),
@@ -1004,12 +1036,24 @@ async fn object_color_filters_apply_to_reference_and_candidates_via_graphql() {
                 json!({
                     "sessionId": session_id,
                     "basicParams": basic_params,
-                    "objectDetectionParams": object_detection_params_json(0.2, 0.2, 0.5, 36, 0.8),
+                    "objectDetectionParams": object_detection_params_json(0.2, 0.2, 0.5, 36, 0.8, None),
                     "results": "ABSOLUTE"
                 }),
             )
             .await,
         "createObjectSession",
+    );
+    let defaulted_params = server
+        .graphql_json(
+            FETCH_SESSION_STATE,
+            "FetchSessionState",
+            json!({ "sessionId": session_id }),
+        )
+        .await;
+    assert_no_errors(&defaulted_params);
+    assert_eq!(
+        data(&defaulted_params, "getObjectSession")["objectDetectionParams"]["showSubMosaics"],
+        Value::Bool(true)
     );
     let filter = |color: Value| {
         json!({
@@ -1290,7 +1334,7 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
                 "UpdateObjectDetectionParams",
                 json!({
                     "sessionId": session_id,
-                    "objectDetectionParams": object_detection_params_json(0.2, 0.3, 0.4, 18, 0.8),
+                    "objectDetectionParams": object_detection_params_json(0.2, 0.3, 0.4, 18, 0.8, None),
                 }),
             )
             .await,
@@ -1599,7 +1643,7 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
                 json!({
                     "sessionId": session_id,
                     "basicParams": basic_params_json(false, 15),
-                    "objectDetectionParams": object_detection_params_json(0.5, 0.5, 0.25, 12, 0.9),
+                    "objectDetectionParams": object_detection_params_json(0.5, 0.5, 0.25, 12, 0.9, None),
                     "results": "ABSOLUTE",
                 }),
             )
@@ -1614,7 +1658,7 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
                 json!({
                     "sessionId": session_id,
                     "basicParams": basic_params_json(false, 15),
-                    "objectDetectionParams": object_detection_params_json(0.5, 0.5, 0.25, 12, 0.9),
+                    "objectDetectionParams": object_detection_params_json(0.5, 0.5, 0.25, 12, 0.9, None),
                     "results": "ABSOLUTE",
                 }),
             )
@@ -1694,7 +1738,14 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
                 "UpdateObjectDetectionParams",
                 json!({
                     "sessionId": session_id,
-                    "objectDetectionParams": object_detection_params_json(0.18, 0.28, 0.42, 16, 0.88),
+                    "objectDetectionParams": object_detection_params_json(
+                        0.18,
+                        0.28,
+                        0.42,
+                        16,
+                        0.88,
+                        Some(false),
+                    ),
                 }),
             )
             .await,
@@ -1802,6 +1853,10 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
     assert_eq!(
         data(&session_state, "getObjectSession")["objectDetectionParams"]["targetSimilarity"],
         Value::from(0.88)
+    );
+    assert_eq!(
+        data(&session_state, "getObjectSession")["objectDetectionParams"]["showSubMosaics"],
+        Value::Bool(false)
     );
     assert_eq!(
         data(&session_state, "getObjectSession")["objectsToBeDetected"]
@@ -2044,7 +2099,7 @@ async fn missing_session_graphql_operations_return_not_found_after_real_frame_pr
                 "UpdateObjectDetectionParams",
                 json!({
                     "sessionId": missing_session_id,
-                    "objectDetectionParams": object_detection_params_json(0.3, 0.4, 0.5, 8, 0.8),
+                    "objectDetectionParams": object_detection_params_json(0.3, 0.4, 0.5, 8, 0.8, None),
                 }),
             )
             .await,

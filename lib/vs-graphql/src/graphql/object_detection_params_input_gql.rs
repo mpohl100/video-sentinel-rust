@@ -17,6 +17,8 @@ pub struct ObjectDetectionParamsInputGql {
     bucket_delta: f64,
     trace_params: TraceParamsInputGql,
     target_similarity: f64,
+    #[graphql(default = true)]
+    show_sub_mosaics: bool,
 }
 
 impl From<ObjectDetectionParamsInputGql> for ObjectDetectionParamsInput {
@@ -26,6 +28,7 @@ impl From<ObjectDetectionParamsInputGql> for ObjectDetectionParamsInput {
             bucket_delta: value.bucket_delta,
             trace_params: value.trace_params.into(),
             target_similarity: value.target_similarity,
+            show_sub_mosaics: value.show_sub_mosaics,
         }
     }
 }

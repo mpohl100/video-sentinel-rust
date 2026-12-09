@@ -6,7 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::service::{EnrichedMosaic, SubEnrichedMosaic};
+use crate::service::{EnrichedMosaic, MosaicType, SubEnrichedMosaic};
+use async_graphql::Enum;
 
 use super::{
     AsciiArtGql, CircleGql, ColorGql, RectangleGql, ResultsGql, RgbColorGql, SliceLineGql, Vec3Gql,
@@ -15,6 +16,10 @@ use super::{
 #[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnrichedMosaicGql {
+    #[graphql(name = "type")]
+    #[serde(rename = "type")]
+    mosaic_type: MosaicTypeGql,
+    uuid: String,
     bounding_box: RectangleGql,
     bounding_circle: CircleGql,
     color: ColorGql,
@@ -31,6 +36,8 @@ pub struct EnrichedMosaicGql {
 impl From<EnrichedMosaic> for EnrichedMosaicGql {
     fn from(value: EnrichedMosaic) -> Self {
         Self {
+            mosaic_type: value.mosaic_type.into(),
+            uuid: value.uuid.to_string(),
             bounding_box: value.bounding_box.into(),
             bounding_circle: value.bounding_circle.into(),
             color: value.color.into(),
@@ -49,6 +56,7 @@ impl From<EnrichedMosaic> for EnrichedMosaicGql {
 #[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SubEnrichedMosaicGql {
+    uuid: String,
     bounding_box: RectangleGql,
     bounding_circle: CircleGql,
     color: ColorGql,
@@ -64,6 +72,7 @@ struct SubEnrichedMosaicGql {
 impl From<SubEnrichedMosaic> for SubEnrichedMosaicGql {
     fn from(value: SubEnrichedMosaic) -> Self {
         Self {
+            uuid: value.uuid.to_string(),
             bounding_box: value.bounding_box.into(),
             bounding_circle: value.bounding_circle.into(),
             color: value.color.into(),
@@ -74,6 +83,22 @@ impl From<SubEnrichedMosaic> for SubEnrichedMosaicGql {
             average_color: value.average_color.into(),
             ascii_art: value.ascii_art.map(Into::into),
             results: value.results.into(),
+        }
+    }
+}
+
+#[derive(Enum, Copy, Clone, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum MosaicTypeGql {
+    Mosaic,
+    Object,
+}
+
+impl From<MosaicType> for MosaicTypeGql {
+    fn from(value: MosaicType) -> Self {
+        match value {
+            MosaicType::Mosaic => Self::Mosaic,
+            MosaicType::Object => Self::Object,
         }
     }
 }

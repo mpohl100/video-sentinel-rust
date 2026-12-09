@@ -5602,6 +5602,7 @@ dependencies = [
  "criterion",
  "tokio",
  "uniffi",
+ "uuid",
  "vs-core",
  "vs-imaging",
  "vs-service",
@@ -5730,6 +5731,7 @@ version = "0.1.0"
 dependencies = [
  "num-traits",
  "opencv",
+ "uuid",
  "vs-math2d",
  "vs-math3d",
 ]
@@ -5776,6 +5778,7 @@ dependencies = [
  "num-traits",
  "opencv",
  "tokio",
+ "uuid",
  "video-rs",
  "vs-core",
  "vs-math3d",

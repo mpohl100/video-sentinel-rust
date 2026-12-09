@@ -4,8 +4,8 @@ use vs_core::slices::{Rectangle, WrappedRgbImage};
 use vs_math3d::math::Vec3d;
 use vs_service::service::{
     AddColorFilterResult, AddObjectToBeDetectedResult, BasicParamsInput, EnrichedMosaic,
-    GetRectanglesResult, ObjectDetectionParamsInput, RgbColor, Service, TileParamsInput,
-    TraceParamsInput,
+    GetRectanglesResult, MosaicType, ObjectDetectionParamsInput, RgbColor, Service,
+    TileParamsInput, TraceParamsInput,
 };
 
 fn rgb(red: u8, green: u8, blue: u8) -> RgbColor {
@@ -34,6 +34,7 @@ fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
             bucket_delta: 0.5,
             trace_params: TraceParamsInput { num_skeleton: 36 },
             target_similarity: 0.8,
+            show_sub_mosaics: false,
         },
         Results::Absolute,
     );
@@ -208,6 +209,7 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
             bucket_delta: 0.5,
             trace_params: TraceParamsInput { num_skeleton: 24 },
             target_similarity: 0.8,
+            show_sub_mosaics: true,
         },
     );
     add_filter(&mut service, rgb(255, 0, 0));
@@ -248,8 +250,48 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
     );
     let multi_mosaic_object = matches
         .iter()
-        .find(|mosaic| mosaic.sub_mosaics.len() > 1)
+        .find(|mosaic| mosaic.mosaic_type == MosaicType::Object && mosaic.sub_mosaics.len() > 1)
         .expect("detected objects should preserve every constituent mosaic");
+    let object_count = matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+        .count();
+    let nested_child_count: usize = matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+        .map(|mosaic| mosaic.sub_mosaics.len())
+        .sum();
+    let top_level_children = matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Mosaic)
+        .collect::<Vec<_>>();
+    assert_eq!(top_level_children.len(), nested_child_count);
+    assert_eq!(matches.len(), object_count + nested_child_count);
+    assert!(
+        matches
+            .iter()
+            .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+            .all(|mosaic| mosaic.color == vs_core::slices::Color::Green)
+    );
+    assert!(
+        top_level_children
+            .iter()
+            .all(|mosaic| mosaic.color == vs_core::slices::Color::Blue)
+    );
+    for parent in matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+    {
+        assert!(
+            parent.sub_mosaics.iter().all(|child| {
+                child.color == vs_core::slices::Color::Blue
+                    && top_level_children
+                        .iter()
+                        .any(|flattened| flattened.uuid == child.uuid)
+            }),
+            "nested child identities should appear in the top-level output"
+        );
+    }
     let child_area: f64 = multi_mosaic_object
         .sub_mosaics
         .iter()
@@ -291,12 +333,20 @@ async fn object_candidates_are_filtered_before_detection() {
     ));
     let red = rectangles(&service, image.clone()).await;
     assert_eq!(red.len(), 1);
+    assert!(
+        red.iter()
+            .all(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+    );
     assert_eq!(red[0].average_color, rgb(255, 0, 0));
     assert!(!red[0].sub_mosaics.is_empty());
 
     add_filter(&mut service, rgb(0, 255, 0));
     let both = rectangles(&service, image).await;
     assert_eq!(both.len(), 2);
+    assert!(
+        both.iter()
+            .all(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+    );
     assert!(
         both.iter()
             .any(|mosaic| mosaic.average_color == rgb(255, 0, 0))
@@ -326,6 +376,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
             bucket_delta: 0.5,
             trace_params: TraceParamsInput { num_skeleton: 36 },
             target_similarity: 0.8,
+            show_sub_mosaics: false,
         },
         Results::Relative,
     );
@@ -368,6 +419,16 @@ async fn slice_colors_are_calculated_only_for_ascii_art_or_object_detection() {
         GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
     };
     assert!(!ordinary_mosaics.is_empty());
+    assert!(
+        ordinary_mosaics
+            .iter()
+            .all(|mosaic| mosaic.mosaic_type == MosaicType::Mosaic)
+    );
+    let ordinary_uuids = ordinary_mosaics
+        .iter()
+        .map(|mosaic| mosaic.uuid)
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(ordinary_uuids.len(), ordinary_mosaics.len());
     assert!(ordinary_mosaics.iter().all(|mosaic| {
         mosaic.ascii_art.is_none()
             && mosaic

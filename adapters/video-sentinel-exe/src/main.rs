@@ -136,6 +136,9 @@ struct ObjectDetectionArgs {
     #[command(flatten)]
     tracking: TrackingParamsArgs,
 
+    #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+    show_sub_mosaics: bool,
+
     #[arg(long = "object-file", required = true)]
     object_files: Vec<PathBuf>,
 
@@ -433,7 +436,7 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Bo
                 &object_ids,
             )?;
 
-            let object_params = to_object_params_input(&object_args.tracking);
+            let object_params = to_object_params_input(object_args);
             match service.create_object_session(&session_id, basic_params, object_params, results) {
                 CreateObjectSessionResult::Success => {}
                 CreateObjectSessionResult::SessionAlreadyExists => {
@@ -561,17 +564,18 @@ fn to_eye_params_input(args: &TrackingParamsArgs) -> EyeParamsInput {
     }
 }
 
-fn to_object_params_input(args: &TrackingParamsArgs) -> ObjectDetectionParamsInput {
+fn to_object_params_input(args: &ObjectDetectionArgs) -> ObjectDetectionParamsInput {
     ObjectDetectionParamsInput {
         tile_params: TileParamsInput {
-            tile_x: args.tile_x,
-            tile_y: args.tile_y,
+            tile_x: args.tracking.tile_x,
+            tile_y: args.tracking.tile_y,
         },
-        bucket_delta: args.bucket_delta,
+        bucket_delta: args.tracking.bucket_delta,
         trace_params: TraceParamsInput {
-            num_skeleton: args.num_skeleton,
+            num_skeleton: args.tracking.num_skeleton,
         },
-        target_similarity: args.target_similarity,
+        target_similarity: args.tracking.target_similarity,
+        show_sub_mosaics: args.show_sub_mosaics,
     }
 }
 
@@ -732,6 +736,47 @@ mod tests {
             params.include_biggest_mosaics_numbers,
             vec!["target=3".to_owned()]
         );
+    }
+
+    #[test]
+    fn object_cli_defaults_to_showing_sub_mosaics_and_accepts_false() {
+        let default_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "object",
+            "--object-file",
+            "target.png",
+            "--object-rectangle",
+            "0,0,1,1",
+        ])
+        .expect("object CLI args should parse");
+        let Some(SessionArgs::Object(default_object)) = default_args.session else {
+            panic!("expected object session");
+        };
+        assert!(default_object.show_sub_mosaics);
+
+        let disabled_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "object",
+            "--object-file",
+            "target.png",
+            "--object-rectangle",
+            "0,0,1,1",
+            "--show-sub-mosaics",
+            "false",
+        ])
+        .expect("object CLI args should allow disabling sub-mosaics");
+        let Some(SessionArgs::Object(disabled_object)) = disabled_args.session else {
+            panic!("expected object session");
+        };
+        assert!(!disabled_object.show_sub_mosaics);
     }
 
     #[test]

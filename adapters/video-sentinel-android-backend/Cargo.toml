@@ -9,6 +9,7 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 vs-imaging.workspace = true
 vs-service.workspace = true
+uuid.workspace = true
 vs-core.workspace = true
 tokio.workspace = true
 uniffi = { version = "=0.33.0", features = ["tokio"] }

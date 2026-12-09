@@ -11,6 +11,7 @@ use crate::{
     slices::SliceMatrix,
 };
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 use vs_math3d::math::Vec3d;
 
 use super::{AnonymizedMosaic, Object};
@@ -25,6 +26,11 @@ impl WrappedObject {
         Ok(Self {
             object: Arc::new(Mutex::new(Object::new(mosaics)?)),
         })
+    }
+
+    #[must_use]
+    pub fn get_uuid(&self) -> Uuid {
+        self.object.lock().unwrap().get_uuid()
     }
 
     #[must_use]
