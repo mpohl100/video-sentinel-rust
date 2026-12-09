@@ -234,6 +234,17 @@ mod tests {
     }
 
     #[test]
+    fn ascii_art_color_map_overrides_rgb_for_mapped_characters() {
+        let colors = std::collections::BTreeMap::from([('R', [255, 0, 0]), ('G', [0, 255, 0])]);
+        let image = WrappedRgbImage::new_from_ascii_art_with_colors("RG# ", &colors);
+
+        assert_eq!(image.get_pixel(0, 0), [255, 0, 0]);
+        assert_eq!(image.get_pixel(1, 0), [0, 255, 0]);
+        assert_eq!(image.get_pixel(2, 0), [255, 255, 255]);
+        assert_eq!(image.get_pixel(3, 0), [0, 0, 0]);
+    }
+
+    #[test]
     fn slice_matrix_methods_cover_queries_mutation_and_cached_geometry() {
         let matrix = slice_matrix(vec![
             slice_line(1, &[(1.0, 3.0)]),

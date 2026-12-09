@@ -481,10 +481,18 @@ session:
         .##.
         ####
         .##.
+      color_map:
+        '.': { red: 0, green: 0, blue: 255 }
+        '#': { red: 255, green: 0, blue: 0 }
 ```
 
 Object references can also use `source: image_path` with an `image_path` and
 `surrounding_rectangle`; relative image paths are resolved from the YAML file.
+ASCII-art references may optionally provide `color_map`, a dictionary from
+single characters to RGB objects with `red`, `green`, and `blue` channels
+(0–255). Every non-whitespace character in the art must have a mapping when
+`color_map` is provided; whitespace keeps its default rendering. Without a map,
+the existing `#`-white and other-characters-black behavior is unchanged.
 `include_biggest_mosaics_number` is per reference, ranks by bounding-box area,
 and defaults to unlimited when omitted or set to `0`.
 The node rejects missing reference images and empty ASCII-art references.

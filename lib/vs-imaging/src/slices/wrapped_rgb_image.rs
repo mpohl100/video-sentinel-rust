@@ -10,6 +10,7 @@ use opencv::core::{self, Mat, Scalar, Vec3b, Vector as CvVector};
 use opencv::imgcodecs;
 use opencv::imgproc;
 use opencv::prelude::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{i32_from_u32, point_in_polygon, u32_from_i32, u32_from_usize, usize_from_u32};
@@ -83,18 +84,25 @@ impl WrappedRgbImage {
 
     #[must_use]
     pub fn new_from_ascii_art(ascii_art: &str) -> Self {
+        Self::new_from_ascii_art_with_colors(ascii_art, &BTreeMap::new())
+    }
+
+    #[must_use]
+    pub fn new_from_ascii_art_with_colors(
+        ascii_art: &str,
+        colors: &BTreeMap<char, [u8; 3]>,
+    ) -> Self {
         let lines: Vec<&str> = ascii_art.lines().collect();
         let height = u32_from_usize(lines.len());
         let width = u32_from_usize(lines.iter().map(|line| line.len()).max().unwrap_or(0));
         let image = WrappedRgbImage::new_with_color(width, height, [0, 0, 0]);
         for (y, line) in lines.iter().enumerate() {
             for (x, char) in line.chars().enumerate() {
-                let pixel_value = if char == '#' { 255 } else { 0 };
-                image.set_pixel(
-                    u32_from_usize(x),
-                    u32_from_usize(y),
-                    [pixel_value, pixel_value, pixel_value],
-                );
+                let color = colors.get(&char).copied().unwrap_or_else(|| {
+                    let pixel_value = if char == '#' { 255 } else { 0 };
+                    [pixel_value, pixel_value, pixel_value]
+                });
+                image.set_pixel(u32_from_usize(x), u32_from_usize(y), color);
             }
         }
         image

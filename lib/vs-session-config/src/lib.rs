@@ -8,6 +8,7 @@
 )]
 
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -271,6 +272,8 @@ pub enum ReferenceObjectYaml {
         ascii_art: String,
         #[serde(default)]
         include_biggest_mosaics_number: Option<usize>,
+        #[serde(default)]
+        color_map: Option<BTreeMap<char, RgbColorYaml>>,
     },
 }
 
@@ -378,11 +381,22 @@ impl SessionConfig {
                     ReferenceObjectYaml::AsciiArt {
                         object_id,
                         ascii_art,
+                        color_map,
                         ..
                     } => {
                         if ascii_art.trim().is_empty() {
                             return Err(format!(
                                 "ASCII-art reference object `{object_id}` must not be empty"
+                            )
+                            .into());
+                        }
+                        if let Some(color_map) = color_map
+                            && let Some(character) = ascii_art.chars().find(|character| {
+                                !character.is_whitespace() && !color_map.contains_key(character)
+                            })
+                        {
+                            return Err(format!(
+                                "ASCII-art reference object `{object_id}` has no RGB color mapping for character {character:?}"
                             )
                             .into());
                         }
@@ -394,6 +408,7 @@ impl SessionConfig {
     }
 
     pub fn configure_service(&self, service: &mut Service) -> Result<(), Box<dyn Error>> {
+        self.validate_reference_objects()?;
         match self {
             Self::Ordinary {
                 id,
@@ -526,12 +541,29 @@ fn add_reference_object(
             object_id,
             ascii_art,
             include_biggest_mosaics_number,
-        } => service.add_object_to_be_detected_as_ascii_art(
-            session_id,
-            object_id,
-            ascii_art,
-            *include_biggest_mosaics_number,
-        ),
+            color_map,
+        } => {
+            if let Some(color_map) = color_map {
+                let colors = color_map
+                    .iter()
+                    .map(|(character, color)| (*character, [color.red, color.green, color.blue]))
+                    .collect();
+                service.add_object_to_be_detected_as_ascii_art_with_colors(
+                    session_id,
+                    object_id,
+                    ascii_art,
+                    &colors,
+                    *include_biggest_mosaics_number,
+                )
+            } else {
+                service.add_object_to_be_detected_as_ascii_art(
+                    session_id,
+                    object_id,
+                    ascii_art,
+                    *include_biggest_mosaics_number,
+                )
+            }
+        }
     };
 
     match result {
@@ -641,6 +673,89 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn ascii_art_color_map_requires_every_non_whitespace_character() {
+        let config: SessionConfig = serde_yaml::from_str(
+            "type: object\nid: objects\nreference_objects:\n  - source: ascii_art\n    object_id: colored\n    ascii_art: 'R R'\n    color_map:\n      R: { red: 255, green: 0, blue: 0 }\n",
+        )
+        .unwrap();
+        assert!(config.validate_reference_objects().is_ok());
+        let SessionConfig::Object {
+            reference_objects, ..
+        } = &config
+        else {
+            panic!("expected object session");
+        };
+        let ReferenceObjectYaml::AsciiArt {
+            color_map: Some(color_map),
+            ..
+        } = &reference_objects[0]
+        else {
+            panic!("expected ASCII-art color map");
+        };
+        assert_eq!(color_map[&'R'].red, 255);
+        assert_eq!(color_map[&'R'].green, 0);
+        assert_eq!(color_map[&'R'].blue, 0);
+
+        let config: SessionConfig = serde_yaml::from_str(
+            "type: object\nid: objects\nreference_objects:\n  - source: ascii_art\n    object_id: incomplete\n    ascii_art: 'RG'\n    color_map:\n      R: { red: 255, green: 0, blue: 0 }\n",
+        )
+        .unwrap();
+        let mut service = Service::new();
+        let error = config
+            .configure_service(&mut service)
+            .expect_err("unmapped ASCII-art characters should be rejected");
+        assert!(error.to_string().contains("'G'"));
+        assert!(service.get_object_session("objects").is_none());
+    }
+
+    #[test]
+    fn ascii_art_color_map_is_used_when_configuring_service() {
+        let config: SessionConfig = serde_yaml::from_str(
+            r"
+type: object
+id: objects
+basic_params:
+  do_grayscale: false
+color_filters:
+  - color: { red: 255, green: 0, blue: 0 }
+    threshold_for_color: { red: 5, green: 5, blue: 5 }
+reference_objects:
+  - source: ascii_art
+    object_id: red-shape
+    ascii_art: |
+      RRRRRRR
+      RRRRRRR
+      RRRRRRR
+      RRRRRRR
+      RRRRRRR
+      RRRRRRR
+      RRRRRRR
+    color_map:
+      R: { red: 255, green: 0, blue: 0 }
+",
+        )
+        .unwrap();
+        let mut service = Service::new();
+        config
+            .configure_service(&mut service)
+            .expect("mapped ASCII-art reference should configure successfully");
+
+        let object_session = service
+            .get_object_session("objects")
+            .expect("object session should be configured");
+        let mosaic = object_session.objects_to_be_detected[0]
+            .get_mosaics(1)
+            .into_iter()
+            .next()
+            .expect("colored reference should produce a mosaic");
+        let color = mosaic
+            .get_relative_mosaic()
+            .get_mosaic()
+            .get_average_color();
+        assert!(color.x > 250.0 && color.y < 5.0 && color.z < 5.0);
     }
 
     #[test]
