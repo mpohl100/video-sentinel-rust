@@ -562,7 +562,10 @@ session:
     let stream = marker_subscription.async_stream();
     pin_mut!(stream);
     let mut published = false;
-    for _ in 0..10 {
+    for _ in 0..20 {
+        if ros_cli_echo.try_wait().is_some() {
+            break;
+        }
         let stamp = Time::now();
         let header = |frame_id: &str| Header {
             stamp,
@@ -657,7 +660,6 @@ session:
             assert_eq!(marker.header.frame_id, "rgb_optical");
             assert_eq!(marker.header.stamp.to_nanos(), stamp.to_nanos());
             published = true;
-            break;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }

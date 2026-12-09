@@ -21,6 +21,7 @@ mod tests {
     use crate::math::CoordinatedCircle2D;
     use crate::math::CoordinatedPoint2D;
     use crate::math::CoordinatedRectangle2D;
+    use crate::math::Point2D;
     use crate::slices::funcs::compute_smoothed_gradient_channel;
     use crate::slices::funcs::compute_smoothed_gradient_squared;
     use crate::slices::funcs::emplace_current_slice;
@@ -407,6 +408,19 @@ mod tests {
             from_rectangles.to_rectangle().get_top_left(),
             Vec2D::new(0.2, 0.2),
         );
+    }
+
+    #[test]
+    fn fast_global_point_containment_matches_pixel_footprint_at_slice_edges() {
+        let matrix = slice_matrix(vec![slice_line(1, &[(10.0, 12.0)])]);
+
+        for (x, y) in [(9.5, 1.0), (10.0, 1.0), (12.5, 1.0), (13.0, 1.0)] {
+            assert_eq!(
+                matrix.contains_global_point_fast(&Point2D::new(Vec2D::new(x, y))),
+                matrix.contains_point(&point(x, y)),
+                "fast/global containment disagreed at ({x}, {y})"
+            );
+        }
     }
 
     #[test]
