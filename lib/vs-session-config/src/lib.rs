@@ -606,10 +606,16 @@ fn add_reference_object(
 
 pub fn load_session_config(path: &Path) -> Result<SessionConfig, Box<dyn Error>> {
     let contents = fs::read_to_string(path)?;
-    let mut config: SessionConfig = serde_yaml::from_str(&contents)?;
+    let mut config = parse_session_config(&contents)?;
     config.resolve_paths(path);
     config.validate_reference_objects()?;
     Ok(config)
+}
+
+fn parse_session_config(contents: &str) -> Result<SessionConfig, serde_yaml::Error> {
+    let document: serde_yaml::Value = serde_yaml::from_str(contents)?;
+    let session = document.get("session").cloned().unwrap_or(document);
+    serde_yaml::from_value(session)
 }
 
 #[cfg(test)]
@@ -636,6 +642,18 @@ mod tests {
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);
         assert!((eye_params.target_similarity - 0.7).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn session_config_loader_accepts_ros2_wrapped_and_top_level_documents() {
+        let session = parse_session_config(
+            "node:\n  name: example\ntopics:\n  image: /camera/image\nsession:\n  type: ordinary\n  id: wrapped-session\n",
+        )
+        .unwrap();
+        assert_eq!(session.id(), "wrapped-session");
+
+        let session = parse_session_config("type: ordinary\nid: direct-session\n").unwrap();
+        assert_eq!(session.id(), "direct-session");
     }
 
     #[test]

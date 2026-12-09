@@ -8,53 +8,72 @@
 
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use num_traits::ToPrimitive;
+use serde::Serialize;
 use video_rs::{Decoder, Encoder, Frame};
 
 use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
 use vs_core::slices::{Color, Rectangle, WrappedRgbImage};
+use vs_graphql::graphql::EnrichedMosaicGql;
 use vs_service::service::{
     AddObjectToBeDetectedResult, BasicParamsInput, CreateEyeSessionResult,
     CreateObjectSessionResult, CreateOrdinarySessionResult, EyeParamsInput, GetRectanglesResult,
     ObjectDetectionParamsInput, Service, TileParamsInput, TraceParamsInput,
 };
+use vs_session_config::{SessionConfig, load_session_config};
 
 #[derive(Parser)]
 #[command(name = "video-sentinel-exe")]
 struct CliArgs {
-    #[arg(long)]
-    input_video: PathBuf,
+    #[arg(long, conflicts_with = "image_file")]
+    input_video: Option<PathBuf>,
 
-    #[arg(long)]
-    output_video: PathBuf,
+    #[arg(long, conflicts_with_all = ["output_image", "stream_rectangles"])]
+    output_video: Option<PathBuf>,
 
-    #[arg(long, default_value = "video-session")]
-    session_id: String,
+    #[arg(long, conflicts_with = "input_video")]
+    image_file: Option<PathBuf>,
 
-    #[arg(long, default_value_t = true)]
-    do_grayscale: bool,
+    #[arg(long, conflicts_with_all = ["output_video", "stream_rectangles"])]
+    output_image: Option<PathBuf>,
 
-    #[arg(long, default_value_t = 15)]
-    gradient_threshold: u8,
+    #[arg(long, conflicts_with_all = ["output_video", "output_image"])]
+    stream_rectangles: bool,
 
-    #[arg(long, default_value_t = 1)]
-    num_mosaic_expansions: u32,
+    #[arg(long, conflicts_with = "config")]
+    session_id: Option<String>,
 
-    #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
-    include_ascii_art: bool,
+    #[arg(long, action = clap::ArgAction::Set, conflicts_with = "config")]
+    do_grayscale: Option<bool>,
 
-    #[arg(long, value_enum, default_value_t = ResultModeArg::Absolute)]
-    results: ResultModeArg,
+    #[arg(long, conflicts_with = "config")]
+    gradient_threshold: Option<u8>,
 
-    #[arg(long)]
+    #[arg(long, conflicts_with = "config")]
+    num_mosaic_expansions: Option<u32>,
+
+    #[arg(long, action = clap::ArgAction::Set, conflicts_with = "no_ascii")]
+    include_ascii_art: Option<bool>,
+
+    #[arg(long, conflicts_with = "include_ascii_art")]
+    no_ascii: bool,
+
+    #[arg(long, value_enum, conflicts_with = "config")]
+    results: Option<ResultModeArg>,
+
+    #[arg(long, conflicts_with = "image_file")]
     finish_after_two_frames: bool,
 
+    #[arg(long)]
+    config: Option<PathBuf>,
+
     #[command(subcommand)]
-    session: SessionArgs,
+    session: Option<SessionArgs>,
 }
 
 fn i32_from_u32(value: u32) -> i32 {
@@ -140,97 +159,256 @@ async fn main() {
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let args = CliArgs::parse();
-
-    video_rs::init()?;
-
-    let mut decoder = Decoder::new(args.input_video.as_path())?;
-    let (width, height) = decoder.size_out();
-    let frame_rate = decoder.frame_rate();
-    let settings = video_rs::encode::Settings::preset_h264_yuv420p(
-        usize_from_u32(width),
-        usize_from_u32(height),
-        false,
-    );
-    let mut encoder = Encoder::new(args.output_video.as_path(), settings)?;
+    validate_cli_args(&args)?;
 
     let mut service = Service::new();
-    configure_session(&mut service, &args)?;
+    let session_id = configure_session(&mut service, &args)?;
+
+    if let Some(input_video) = args.input_video.as_deref() {
+        process_video(&args, &mut service, &session_id, input_video).await
+    } else {
+        process_image(&args, &mut service, &session_id).await
+    }
+}
+
+fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
+    if args.input_video.is_some() == args.image_file.is_some() {
+        return Err("provide exactly one of --input-video or --image-file".into());
+    }
+    if args.stream_rectangles {
+        if args.output_video.is_some() || args.output_image.is_some() {
+            return Err(
+                "--stream-rectangles cannot be combined with --output-video or --output-image"
+                    .into(),
+            );
+        }
+    } else if args.input_video.is_some() {
+        if args.output_video.is_none() || args.output_image.is_some() {
+            return Err(
+                "video input requires --output-video and does not accept --output-image".into(),
+            );
+        }
+    } else if args.output_image.is_none() || args.output_video.is_some() {
+        return Err(
+            "image input requires --output-image and does not accept --output-video".into(),
+        );
+    }
+    if args.config.is_some() == args.session.is_some() {
+        return Err("provide exactly one of --config or a session subcommand".into());
+    }
+    if args.config.is_some()
+        && (args.session_id.is_some()
+            || args.do_grayscale.is_some()
+            || args.gradient_threshold.is_some()
+            || args.num_mosaic_expansions.is_some()
+            || args.results.is_some())
+    {
+        return Err("session CLI options cannot be combined with --config".into());
+    }
+    if args.finish_after_two_frames && args.image_file.is_some() {
+        return Err("--finish-after-two-frames requires --input-video".into());
+    }
+    Ok(())
+}
+
+async fn process_video(
+    args: &CliArgs,
+    service: &mut Service,
+    session_id: &str,
+    input_video: &Path,
+) -> Result<(), Box<dyn Error>> {
+    video_rs::init()?;
+    let mut decoder = Decoder::new(input_video)?;
+    let (width, height) = decoder.size_out();
+    let frame_rate = decoder.frame_rate();
+    let mut encoder = if args.stream_rectangles {
+        None
+    } else {
+        let settings = video_rs::encode::Settings::preset_h264_yuv420p(
+            usize_from_u32(width),
+            usize_from_u32(height),
+            false,
+        );
+        Some(Encoder::new(
+            args.output_video
+                .as_deref()
+                .expect("validated video output path"),
+            settings,
+        )?)
+    };
 
     for (frame_index, frame_result) in decoder.decode_iter().enumerate() {
-        let (timestamp, frame) = match frame_result {
-            Ok(frame) => frame,
-            Err(error) => {
-                eprintln!("stopping after frame {frame_index}: {error}");
-                break;
-            }
-        };
+        let (timestamp, frame) = frame_result
+            .map_err(|error| format!("failed to decode frame {frame_index}: {error}"))?;
 
-        println!("processing frame {frame_index} at timestamp {timestamp} ms");
+        eprintln!("processing frame {frame_index} at timestamp {timestamp} ms");
         let wrapped_rgb_image = frame_to_rgb_image(&frame)?;
 
-        let enriched_mosaics = match service
-            .get_rectangles(&args.session_id, wrapped_rgb_image.clone())
-            .await
-        {
-            GetRectanglesResult::Success(mosaics) => mosaics,
-            GetRectanglesResult::SessionNotFound => {
-                return Err(format!("session {} not found", args.session_id).into());
-            }
-            GetRectanglesResult::ComputationFailed(error) => return Err(error.into()),
-        };
-
-        let output_image = wrapped_rgb_image.clone();
-        for mosaic in enriched_mosaics {
-            draw_rectangle(&output_image, &mosaic.bounding_box, &mosaic.color);
+        let enriched_mosaics = get_rectangles(service, session_id, &wrapped_rgb_image).await?;
+        if args.stream_rectangles {
+            let timestamp_ms = timestamp
+                .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
+                .into_value()
+                .ok_or("decoded video frame is missing its timestamp")?;
+            write_frame_record(frame_index, Some(timestamp_ms), enriched_mosaics)?;
+        } else {
+            let output_image = draw_rectangles(&wrapped_rgb_image, &enriched_mosaics);
+            let output_frame = rgb_image_to_frame(&output_image)?;
+            encoder
+                .as_mut()
+                .expect("encoder exists outside rectangle streaming mode")
+                .encode(&output_frame, timestamp)?;
         }
 
-        let output_frame = rgb_image_to_frame(&output_image)?;
-        encoder.encode(&output_frame, timestamp)?;
-
         if args.finish_after_two_frames && frame_index >= 1 {
-            println!("stopping early after processing two frames");
+            eprintln!("stopping early after processing two frames");
             break;
         }
     }
 
-    encoder.finish()?;
-
-    println!(
-        "wrote annotated output to {} at {frame_rate:.3} fps",
-        args.output_video.display()
-    );
-
+    if let Some(mut encoder) = encoder {
+        encoder.finish()?;
+        eprintln!(
+            "wrote annotated output to {} at {frame_rate:.3} fps",
+            args.output_video
+                .as_deref()
+                .expect("validated video output path")
+                .display()
+        );
+    }
     Ok(())
 }
 
-fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dyn Error>> {
-    let basic_params = BasicParamsInput {
-        do_grayscale: args.do_grayscale,
-        gradient_threshold: args.gradient_threshold,
-        num_mosaic_expansions: args.num_mosaic_expansions,
-        include_ascii_art: args.include_ascii_art,
-    };
+async fn process_image(
+    args: &CliArgs,
+    service: &mut Service,
+    session_id: &str,
+) -> Result<(), Box<dyn Error>> {
+    let image_path = args
+        .image_file
+        .as_deref()
+        .expect("validated image input path");
+    let image_path = path_as_str(image_path)?;
+    let image = WrappedRgbImage::from_file(image_path)?;
+    let enriched_mosaics = get_rectangles(service, session_id, &image).await?;
+    if args.stream_rectangles {
+        write_frame_record(0, None, enriched_mosaics)?;
+    } else {
+        let output_image = draw_rectangles(&image, &enriched_mosaics);
+        let output_path = args
+            .output_image
+            .as_deref()
+            .expect("validated image output path");
+        output_image.save_to_file(path_as_str(output_path)?)?;
+        eprintln!("wrote annotated image to {}", output_path.display());
+    }
+    Ok(())
+}
 
-    let results = match args.results {
+async fn get_rectangles(
+    service: &mut Service,
+    session_id: &str,
+    image: &WrappedRgbImage,
+) -> Result<Vec<vs_service::service::EnrichedMosaic>, Box<dyn Error>> {
+    match service.get_rectangles(session_id, image.clone()).await {
+        GetRectanglesResult::Success(mosaics) => Ok(mosaics),
+        GetRectanglesResult::SessionNotFound => {
+            Err(format!("session {session_id} not found").into())
+        }
+        GetRectanglesResult::ComputationFailed(error) => Err(error.into()),
+    }
+}
+
+fn draw_rectangles(
+    image: &WrappedRgbImage,
+    mosaics: &[vs_service::service::EnrichedMosaic],
+) -> WrappedRgbImage {
+    let output_image = image.clone();
+    for mosaic in mosaics {
+        draw_rectangle(&output_image, &mosaic.bounding_box, &mosaic.color);
+    }
+    output_image
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FrameEnvelope {
+    frame_index: usize,
+    timestamp_ms: Option<i64>,
+    mosaics: Vec<EnrichedMosaicGql>,
+}
+
+fn write_frame_record(
+    frame_index: usize,
+    timestamp_ms: Option<i64>,
+    mosaics: Vec<vs_service::service::EnrichedMosaic>,
+) -> Result<(), Box<dyn Error>> {
+    let output = serialize_frame_record(frame_index, timestamp_ms, mosaics)?;
+    writeln!(io::stdout().lock(), "{output}")?;
+    Ok(())
+}
+
+fn serialize_frame_record(
+    frame_index: usize,
+    timestamp_ms: Option<i64>,
+    mosaics: Vec<vs_service::service::EnrichedMosaic>,
+) -> Result<String, serde_json::Error> {
+    let envelope = FrameEnvelope {
+        frame_index,
+        timestamp_ms,
+        mosaics: mosaics.into_iter().map(Into::into).collect(),
+    };
+    serde_json::to_string(&envelope)
+}
+
+fn path_as_str(path: &Path) -> Result<&str, Box<dyn Error>> {
+    path.to_str()
+        .ok_or_else(|| format!("path is not valid UTF-8: {}", path.display()).into())
+}
+
+fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Box<dyn Error>> {
+    if let Some(config_path) = args.config.as_deref() {
+        let mut config = load_session_config(config_path)?;
+        if matches!(config, SessionConfig::ThreeDTriangle { .. }) {
+            return Err(
+                "video-sentinel-exe supports only ordinary, eye, or object RGB sessions".into(),
+            );
+        }
+        if let Some(include_ascii_art) = ascii_art_override(args) {
+            set_config_ascii_art(&mut config, include_ascii_art);
+        }
+        let session_id = config.id().to_owned();
+        config.configure_service(service)?;
+        return Ok(session_id);
+    }
+
+    let session_id = args
+        .session_id
+        .as_deref()
+        .unwrap_or("video-session")
+        .to_owned();
+    let basic_params = basic_params_input(args);
+
+    let results = match args.results.unwrap_or(ResultModeArg::Absolute) {
         ResultModeArg::Absolute => Results::Absolute,
         ResultModeArg::Relative => Results::Relative,
     };
 
-    match &args.session {
+    match args.session.as_ref().expect("validated session source") {
         SessionArgs::Ordinary => {
-            match service.create_ordinary_session(&args.session_id, basic_params, results) {
-                CreateOrdinarySessionResult::Success => Ok(()),
+            match service.create_ordinary_session(&session_id, basic_params, results) {
+                CreateOrdinarySessionResult::Success => Ok(session_id),
                 CreateOrdinarySessionResult::SessionAlreadyExists => {
-                    Err(format!("session {} already exists", args.session_id).into())
+                    Err(format!("session {session_id} already exists").into())
                 }
             }
         }
         SessionArgs::Eye(tracking) => {
             let eye_params = to_eye_params_input(tracking);
-            match service.create_eye_session(&args.session_id, basic_params, eye_params, results) {
-                CreateEyeSessionResult::Success => Ok(()),
+            match service.create_eye_session(&session_id, basic_params, eye_params, results) {
+                CreateEyeSessionResult::Success => Ok(session_id),
                 CreateEyeSessionResult::SessionAlreadyExists => {
-                    Err(format!("session {} already exists", args.session_id).into())
+                    Err(format!("session {session_id} already exists").into())
                 }
             }
         }
@@ -256,15 +434,10 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
             )?;
 
             let object_params = to_object_params_input(&object_args.tracking);
-            match service.create_object_session(
-                &args.session_id,
-                basic_params,
-                object_params,
-                results,
-            ) {
+            match service.create_object_session(&session_id, basic_params, object_params, results) {
                 CreateObjectSessionResult::Success => {}
                 CreateObjectSessionResult::SessionAlreadyExists => {
-                    return Err(format!("session {} already exists", args.session_id).into());
+                    return Err(format!("session {session_id} already exists").into());
                 }
             }
 
@@ -283,7 +456,7 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
                     include_biggest_mosaics_numbers.get(&object_id).copied();
 
                 match service.add_object_to_be_detected_as_image(
-                    &args.session_id,
+                    &session_id,
                     &object_id,
                     &wrapped_image,
                     surrounding_rectangle,
@@ -291,7 +464,7 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
                 ) {
                     AddObjectToBeDetectedResult::Success => {}
                     AddObjectToBeDetectedResult::SessionNotFound => {
-                        return Err(format!("session {} not found", args.session_id).into())
+                        return Err(format!("session {session_id} not found").into())
                     }
                     AddObjectToBeDetectedResult::NoReferenceMosaicsDetected => {
                         return Err("no reference mosaics detected".into())
@@ -302,8 +475,36 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<(), Box<dy
                 }
             }
 
-            Ok(())
+            Ok(session_id)
         }
+    }
+}
+
+fn ascii_art_override(args: &CliArgs) -> Option<bool> {
+    if args.no_ascii {
+        Some(false)
+    } else {
+        args.include_ascii_art
+    }
+}
+
+fn basic_params_input(args: &CliArgs) -> BasicParamsInput {
+    BasicParamsInput {
+        do_grayscale: args.do_grayscale.unwrap_or(true),
+        gradient_threshold: args.gradient_threshold.unwrap_or(15),
+        num_mosaic_expansions: args.num_mosaic_expansions.unwrap_or(1),
+        include_ascii_art: ascii_art_override(args).unwrap_or(true),
+    }
+}
+
+fn set_config_ascii_art(config: &mut SessionConfig, include_ascii_art: bool) {
+    match config {
+        SessionConfig::Ordinary { basic_params, .. }
+        | SessionConfig::Eye { basic_params, .. }
+        | SessionConfig::Object { basic_params, .. } => {
+            basic_params.include_ascii_art = include_ascii_art;
+        }
+        SessionConfig::ThreeDTriangle { .. } => {}
     }
 }
 
@@ -452,7 +653,10 @@ fn rgb_image_to_frame(image: &WrappedRgbImage) -> Result<Frame, Box<dyn Error>> 
 
 #[cfg(test)]
 mod tests {
-    use super::{CliArgs, SessionArgs, parse_reference_mosaic_limits};
+    use super::{
+        CliArgs, SessionArgs, basic_params_input, parse_reference_mosaic_limits,
+        serialize_frame_record, validate_cli_args,
+    };
     use clap::Parser;
     use std::collections::HashMap;
 
@@ -468,7 +672,7 @@ mod tests {
         ])
         .expect("default eye CLI args should parse");
 
-        let SessionArgs::Eye(params) = args.session else {
+        let Some(SessionArgs::Eye(params)) = args.session else {
             panic!("expected eye session");
         };
         assert!((params.bucket_delta - 0.05).abs() < f64::EPSILON);
@@ -485,8 +689,9 @@ mod tests {
             "ordinary",
         ])
         .expect("default CLI args should parse");
-        assert_eq!(default_args.num_mosaic_expansions, 1);
-        assert!(default_args.include_ascii_art);
+        let default_params = basic_params_input(&default_args);
+        assert_eq!(default_params.num_mosaic_expansions, 1);
+        assert!(default_params.include_ascii_art);
 
         let explicit_args = CliArgs::try_parse_from([
             "video-sentinel-exe",
@@ -499,7 +704,7 @@ mod tests {
             "ordinary",
         ])
         .expect("CLI args with explicit expansions should parse");
-        assert_eq!(explicit_args.num_mosaic_expansions, 3);
+        assert_eq!(basic_params_input(&explicit_args).num_mosaic_expansions, 3);
     }
 
     #[test]
@@ -520,7 +725,7 @@ mod tests {
         ])
         .expect("object CLI args with a reference limit should parse");
 
-        let SessionArgs::Object(params) = args.session else {
+        let Some(SessionArgs::Object(params)) = args.session else {
             panic!("expected object session");
         };
         assert_eq!(
@@ -554,5 +759,42 @@ mod tests {
                 "expected invalid mappings {invalid:?} to be rejected"
             );
         }
+    }
+
+    #[test]
+    fn still_image_streaming_and_yaml_session_options_parse() {
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.webp",
+            "--stream-rectangles",
+            "--config",
+            "session.yaml",
+        ])
+        .expect("image streaming with YAML config should parse");
+        validate_cli_args(&args).expect("image streaming arguments should be valid");
+
+        let no_ascii_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.png",
+            "--output-image",
+            "output.png",
+            "--no-ascii",
+            "ordinary",
+        ])
+        .expect("still-image output with the ordinary session should parse");
+        assert!(!basic_params_input(&no_ascii_args).include_ascii_art);
+    }
+
+    #[test]
+    fn frame_records_use_camel_case_ndjson_envelopes_with_nullable_timestamps() {
+        let json = serialize_frame_record(0, None, Vec::new())
+            .expect("an empty frame record should serialize");
+        let value: serde_json::Value =
+            serde_json::from_str(&json).expect("frame record should be valid JSON");
+        assert_eq!(value["frameIndex"], 0);
+        assert!(value["timestampMs"].is_null());
+        assert_eq!(value["mosaics"], serde_json::json!([]));
     }
 }

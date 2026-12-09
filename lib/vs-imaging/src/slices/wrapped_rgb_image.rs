@@ -74,6 +74,23 @@ impl WrappedRgbImage {
         Ok(Self::new(rgb))
     }
 
+    pub fn save_to_file(&self, path: &str) -> Result<(), opencv::Error> {
+        let mut bgr = Mat::default();
+        imgproc::cvt_color(
+            &*self.image.lock().unwrap(),
+            &mut bgr,
+            imgproc::COLOR_RGB2BGR,
+            0,
+        )?;
+        if !imgcodecs::imwrite(path, &bgr, &CvVector::<i32>::new())? {
+            return Err(opencv::Error::new(
+                core::StsError,
+                format!("OpenCV could not write image to `{path}`"),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn from_jpeg_bytes(bytes: &[u8]) -> Result<Self, opencv::Error> {
         let compressed = CvVector::<u8>::from_slice(bytes);
         let bgr = imgcodecs::imdecode(&compressed, imgcodecs::IMREAD_COLOR)?;
@@ -230,5 +247,31 @@ impl WrappedRgbImage {
         let mut gray = Mat::default();
         imgproc::cvt_color(&*image, &mut gray, imgproc::COLOR_RGB2GRAY, 0)?;
         Ok(gray)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WrappedRgbImage;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn image_file_round_trip_preserves_rgb_channels() {
+        let unique_id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after Unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "video-sentinel-image-round-trip-{}-{unique_id}.png",
+            std::process::id()
+        ));
+        let image = WrappedRgbImage::from_rgb_data(2, 1, &[255, 0, 0, 0, 255, 0]).unwrap();
+
+        image.save_to_file(path.to_str().unwrap()).unwrap();
+        let loaded = WrappedRgbImage::from_file(path.to_str().unwrap()).unwrap();
+
+        assert_eq!(loaded.get_pixel(0, 0), [255, 0, 0]);
+        assert_eq!(loaded.get_pixel(1, 0), [0, 255, 0]);
+        std::fs::remove_file(path).unwrap();
     }
 }
