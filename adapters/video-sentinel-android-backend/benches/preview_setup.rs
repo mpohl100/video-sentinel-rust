@@ -25,6 +25,7 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
     let basic = BasicPreviewParams {
         do_grayscale: false,
         gradient_threshold: 15,
+        num_mosaic_expansions: 1,
     };
     let params = ObjectPreviewParams {
         tile_x: 0.5,

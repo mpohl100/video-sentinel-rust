@@ -699,6 +699,7 @@ mod tests {
             BasicParamsInput {
                 do_grayscale: false,
                 gradient_threshold: 15,
+                num_mosaic_expansions: 1,
             },
             EyeParamsInput {
                 tile_params: TileParamsInput {
@@ -747,6 +748,7 @@ mod tests {
             BasicParamsInput {
                 do_grayscale: false,
                 gradient_threshold: 15,
+                num_mosaic_expansions: 1,
             },
         );
         let invalidated_result = invalidated_request
@@ -791,6 +793,7 @@ mod tests {
         BasicParamsInput {
             do_grayscale: false,
             gradient_threshold: 15,
+            num_mosaic_expansions: 1,
         }
     }
 
@@ -801,6 +804,7 @@ mod tests {
             BasicParamsInput {
                 do_grayscale: false,
                 gradient_threshold: 15,
+                num_mosaic_expansions: 1,
             },
             Results::Absolute,
         );

@@ -293,6 +293,7 @@ pub fn basic_params_input() -> BasicParamsInput {
     BasicParamsInput {
         do_grayscale: false,
         gradient_threshold: 15,
+        num_mosaic_expansions: 1,
     }
 }
 

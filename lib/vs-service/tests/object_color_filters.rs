@@ -19,6 +19,7 @@ fn new_service() -> Service {
         BasicParamsInput {
             do_grayscale: false,
             gradient_threshold: 15,
+            num_mosaic_expansions: 0,
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -285,6 +286,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
         BasicParamsInput {
             do_grayscale: true,
             gradient_threshold: 15,
+            num_mosaic_expansions: 0,
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {

@@ -25,7 +25,11 @@ impl Mosaic {
 }
 
 impl Mosaic {
-    pub fn new(slice_matrix: SliceMatrix) -> Self {
+    pub fn new(mut slice_matrix: SliceMatrix) -> Self {
+        for _ in 0..slice_matrix.num_mosaic_expansions() {
+            slice_matrix.expand();
+            slice_matrix.clip_to_image_bounds();
+        }
         Self {
             slice_matrix,
             cached_data: None,

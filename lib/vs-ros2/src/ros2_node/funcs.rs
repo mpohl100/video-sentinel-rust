@@ -1128,6 +1128,7 @@ session:
   basic_params:
     do_grayscale: false
     gradient_threshold: 15
+    num_mosaic_expansions: 1
   color_filters:
     - color: { red: 255, green: 255, blue: 255 }
       threshold_for_color: { red: 0, green: 0, blue: 0 }
@@ -1169,6 +1170,7 @@ session:
             BasicParamsInput {
                 do_grayscale: false,
                 gradient_threshold: 15,
+                num_mosaic_expansions: 1,
             },
             Results::Absolute,
         );

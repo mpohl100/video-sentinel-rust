@@ -14,6 +14,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    num_mosaic_expansions: 1
   results: absolute
   # Optional: retain matching reference and candidate mosaics.
   # ASCII art is black and white, so use a compatible filter for ASCII references.

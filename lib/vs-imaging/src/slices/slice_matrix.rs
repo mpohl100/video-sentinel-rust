@@ -26,6 +26,7 @@ use super::{
 pub struct SliceMatrix {
     lines: Vec<SliceLine>,
     image: WrappedRgbImage,
+    num_mosaic_expansions: u32,
 }
 
 impl SliceMatrix {
@@ -36,14 +37,27 @@ impl SliceMatrix {
     pub(super) fn image(&self) -> &WrappedRgbImage {
         &self.image
     }
+
+    pub(crate) fn num_mosaic_expansions(&self) -> u32 {
+        self.num_mosaic_expansions
+    }
 }
 
 impl SliceMatrix {
     #[must_use]
     pub fn new(image: WrappedRgbImage) -> Self {
+        Self::new_with_mosaic_expansions(image, 0)
+    }
+
+    #[must_use]
+    pub(crate) fn new_with_mosaic_expansions(
+        image: WrappedRgbImage,
+        num_mosaic_expansions: u32,
+    ) -> Self {
         Self {
             lines: Vec::new(),
             image,
+            num_mosaic_expansions,
         }
     }
 
@@ -443,5 +457,38 @@ impl SliceMatrix {
             self.lines[target_index].maintain_slices();
             self.lines[target_index].merge_overlapping_slices();
         }
+    }
+
+    pub(crate) fn clip_to_image_bounds(&mut self) {
+        let width = self.image.width();
+        let height = self.image.height();
+        if width == 0 || height == 0 {
+            self.lines.clear();
+            return;
+        }
+
+        let max_x = f64::from(width - 1);
+        let image_height = usize_from_u32(height);
+        self.lines.retain_mut(|line| {
+            if line.line_number() >= image_height {
+                return false;
+            }
+            line.slices_mut().retain_mut(|annotated_slice| {
+                let slice = annotated_slice.get_slice();
+                let start = slice.get_start();
+                let end = slice.get_end();
+                let clipped_start_x = start.get_x().max(0.0);
+                let clipped_end_x = end.get_x().min(max_x);
+                if clipped_start_x > clipped_end_x {
+                    return false;
+                }
+
+                let clipped_start = start.plus(Vec2D::new(clipped_start_x - start.get_x(), 0.0));
+                let clipped_end = end.plus(Vec2D::new(clipped_end_x - end.get_x(), 0.0));
+                annotated_slice.set_slice(Slice::new(&clipped_start, &clipped_end));
+                true
+            });
+            !line.slices().is_empty()
+        });
     }
 }

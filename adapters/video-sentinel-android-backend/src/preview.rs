@@ -90,12 +90,15 @@ pub struct BasicPreviewParams {
     pub do_grayscale: bool,
     /// Gradient threshold forwarded to Service.
     pub gradient_threshold: u8,
+    /// Number of slice-matrix expansions applied when constructing mosaics.
+    pub num_mosaic_expansions: u32,
 }
 impl From<BasicPreviewParams> for BasicParamsInput {
     fn from(p: BasicPreviewParams) -> Self {
         Self {
             do_grayscale: p.do_grayscale,
             gradient_threshold: p.gradient_threshold,
+            num_mosaic_expansions: p.num_mosaic_expansions,
         }
     }
 }
@@ -1246,6 +1249,7 @@ mod tests {
         BasicPreviewParams {
             do_grayscale: false,
             gradient_threshold: 15,
+            num_mosaic_expansions: 1,
         }
     }
     fn eye() -> EyePreviewParams {

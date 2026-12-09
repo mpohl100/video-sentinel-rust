@@ -3,6 +3,7 @@ id: webrtc-eye
 basic_params:
   do_grayscale: true
   gradient_threshold: 15
+  num_mosaic_expansions: 1
 results: absolute
 eye_params:
   tile_params:

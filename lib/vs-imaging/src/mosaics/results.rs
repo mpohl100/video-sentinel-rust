@@ -80,6 +80,25 @@ mod tests {
     }
 
     #[test]
+    fn mosaic_constructor_expands_slice_matrix_the_configured_number_of_times() {
+        let image = WrappedRgbImage::new_with_color(32, 32, [12, 34, 56]);
+        let mut matrix = SliceMatrix::new_with_mosaic_expansions(image, 2);
+        matrix.add(SliceLine::new(1, vec![annotated_slice(1.0, 1.0, 3.0, 1)]));
+        matrix.add(SliceLine::new(2, vec![annotated_slice(1.0, 2.0, 3.0, 2)]));
+        matrix.add(SliceLine::new(3, vec![annotated_slice(1.0, 3.0, 3.0, 3)]));
+
+        let expanded_lines = WrappedMosaic::new(matrix)
+            .get_slice_matrix()
+            .get_slice_lines();
+
+        assert_eq!(expanded_lines.len(), 6);
+        assert_eq!(expanded_lines.first().unwrap().get_line_number(), 0);
+        assert_eq!(expanded_lines.last().unwrap().get_line_number(), 5);
+        assert_float_eq(expanded_lines[3].get_slices()[0].get_start().get_x(), 0.0);
+        assert_float_eq(expanded_lines[3].get_slices()[0].get_end().get_x(), 5.0);
+    }
+
+    #[test]
     fn cached_relative_data_getters_return_constructor_values() {
         let coordinate_system = global_coordinate_system();
         let bounding_box = CoordinatedRectangle2D::new(point(0.1, 0.2), point(0.3, 0.4));
