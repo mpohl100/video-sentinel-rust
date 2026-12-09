@@ -11,12 +11,12 @@ members = [
     "lib/vs-session-config",
     "lib/vs-graphql",
     "lib/vs-ros2",
-    "apps/video-sentinel-exe",
-    "apps/video-sentinel-webrtc-exe",
-    "apps/video-sentinel-service",
-    "apps/video-sentinel-ros2",
-    "apps/trace-probe", 
-    "apps/video-sentinel-android-backend",
+    "adapters/video-sentinel-exe",
+    "adapters/video-sentinel-webrtc-exe",
+    "adapters/video-sentinel-service",
+    "adapters/video-sentinel-ros2",
+    "adapters/trace-probe", 
+    "adapters/video-sentinel-android-backend",
 ]
 
 [workspace.package]
