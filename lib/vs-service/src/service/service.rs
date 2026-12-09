@@ -493,10 +493,27 @@ impl Service {
         ascii_art: &str,
         include_biggest_mosaics_number: Option<usize>,
     ) -> AddObjectToBeDetectedResult {
+        self.add_object_to_be_detected_as_ascii_art_with_colors(
+            session_id,
+            object_id,
+            ascii_art,
+            &BTreeMap::new(),
+            include_biggest_mosaics_number,
+        )
+    }
+
+    pub fn add_object_to_be_detected_as_ascii_art_with_colors(
+        &mut self,
+        session_id: &str,
+        object_id: &str,
+        ascii_art: &str,
+        colors: &BTreeMap<char, [u8; 3]>,
+        include_biggest_mosaics_number: Option<usize>,
+    ) -> AddObjectToBeDetectedResult {
         if let Some(session) = self.sessions.get_mut(session_id) {
             match session {
                 Session::Object(_object_session) => {
-                    let image = WrappedRgbImage::new_from_ascii_art(ascii_art);
+                    let image = WrappedRgbImage::new_from_ascii_art_with_colors(ascii_art, colors);
                     let surrounding_rectangle = Rectangle::new(
                         Vec2D::new(0.0, 0.0),
                         Vec2D::new(f64::from(image.width()), f64::from(image.height())),
