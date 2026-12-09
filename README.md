@@ -12,7 +12,7 @@ service, a ROS 2 node, and a command-line video processor.
 The workspace uses Rust 2024. Build the workspace with:
 
 ```sh
-cargo build --workspace
+cargo build --release --workspace
 ```
 
 The applications are:
@@ -30,7 +30,7 @@ The applications are:
 Start the API from the workspace root:
 
 ```sh
-cargo run -p video-sentinel-service -- --port 8080
+cargo run --release -p video-sentinel-service -- --port 8080
 ```
 
 The GraphQL endpoint is `https://localhost:8080/graphql`; the server generates
@@ -158,7 +158,7 @@ GraphQL API and publishes frame results to GraphQL subscriptions. Start it with
 the stream's WHEP receiver URL and a session config:
 
 ```sh
-cargo run -p video-sentinel-webrtc-exe -- \
+cargo run --release -p video-sentinel-webrtc-exe -- \
   --whep-url 'https://media.example/whep/camera-1' \
   --config apps/video-sentinel-webrtc-exe/config/session.example.yaml \
   --graphql-port 8081 \
@@ -207,7 +207,7 @@ arguments) or `--rabbitmq-uri`:
 
 ```sh
 export RABBITMQ_URI='amqp://user:password@localhost:5672/%2f'
-cargo run -p video-sentinel-webrtc-exe -- \
+cargo run --release -p video-sentinel-webrtc-exe -- \
   --whep-url 'https://media.example/whep/camera-1' \
   --config apps/video-sentinel-webrtc-exe/config/session.example.yaml \
   --output rabbitmq \
@@ -335,7 +335,7 @@ filename without its extension; repeat the option for additional references.
 Omitting the option or setting a count to `0` keeps all reference mosaics.
 
 ```sh
-cargo run -p video-sentinel-exe -- \
+cargo run --release -p video-sentinel-exe -- \
   --input-video input.mp4 \
   --output-video output.mp4 \
   object \
