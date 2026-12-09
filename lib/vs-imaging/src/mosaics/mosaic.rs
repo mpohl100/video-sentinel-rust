@@ -10,7 +10,7 @@ use crate::{
     math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D, Point2D},
     slices::{CachedData, SliceMatrix},
 };
-use rs_math3d::Vec3d;
+use vs_math3d::math::Vec3d;
 
 #[derive(Clone)]
 pub(super) struct Mosaic {

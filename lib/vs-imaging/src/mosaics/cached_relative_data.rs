@@ -7,7 +7,7 @@
 )]
 
 use crate::math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D};
-use rs_math3d::Vec3d;
+use vs_math3d::math::Vec3d;
 
 #[derive(Clone)]
 pub struct CachedRelativeData {

@@ -19,7 +19,7 @@ use ros2_client::{
     builtin_interfaces::Time,
     qos::{Durability, History, WhenFull},
 };
-use rs_math3d::Vec3d;
+use vs_math3d::math::Vec3d;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::future::Future;

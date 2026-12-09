@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 vs-core.workspace = true
 vs-service.workspace = true
-rs-math3d.workspace = true
+vs-math3d.workspace = true
 async-graphql.workspace = true
 tokio.workspace = true
 futures.workspace = true
