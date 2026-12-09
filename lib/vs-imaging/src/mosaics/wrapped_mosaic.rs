@@ -10,8 +10,8 @@ use crate::{
     math::{CoordinatedCircle2D, CoordinatedPoint2D, CoordinatedRectangle2D, Point2D},
     slices::SliceMatrix,
 };
-use vs_math3d::math::Vec3d;
 use std::sync::{Arc, Mutex};
+use vs_math3d::math::Vec3d;
 
 use super::Mosaic;
 

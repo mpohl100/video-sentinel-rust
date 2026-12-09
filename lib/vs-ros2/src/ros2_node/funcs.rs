@@ -19,13 +19,13 @@ use ros2_client::{
     builtin_interfaces::Time,
     qos::{Durability, History, WhenFull},
 };
-use vs_math3d::math::Vec3d;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use vs_math3d::math::Vec3d;
 
 use super::{
     BoundingBox2D, CameraInfo, CliArgs, ColorRgba, CompressedSensorImage, Detection2D,

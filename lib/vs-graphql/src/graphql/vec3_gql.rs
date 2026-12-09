@@ -6,8 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
-use vs_math3d::math::Vec3d;
 use vs_core::math::Vec2D;
+use vs_math3d::math::Vec3d;
 
 #[derive(async_graphql::SimpleObject, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
