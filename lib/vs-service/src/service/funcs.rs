@@ -177,6 +177,7 @@ pub(super) fn calculate_ordinary_mosaics(
     let connected_slices = find_connected_slices(&mut slices.clone());
     deduce_mosaics(
         connected_slices.clone(),
+        basic_params.min_area(),
         &crate::math::Rectangle2D::new(rectangle.get_top_left(), rectangle.get_bottom_right()),
     )
     .into_iter()

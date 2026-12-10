@@ -302,6 +302,7 @@ pub fn basic_params_input() -> BasicParamsInput {
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
         include_ascii_art: true,
+        min_area: 0.0,
     }
 }
 
@@ -349,6 +350,7 @@ pub fn ordinary_mosaics(image: &WrappedRgbImage, results: Results) -> Vec<Anonym
     let connected_slices = find_connected_slices(&mut slices.clone());
     deduce_mosaics(
         connected_slices,
+        0.0,
         &MathRectangle::new(rectangle.get_top_left(), rectangle.get_bottom_right()),
     )
     .into_iter()
@@ -664,7 +666,7 @@ fn deduce_all_mosaics(image: &WrappedRgbImage) -> Vec<TracedRelativeMosaic> {
     let math_rectangle = MathRectangle::new(rectangle.get_top_left(), rectangle.get_bottom_right());
     let slices = calculate_slices(image, rectangle, basic_params());
     let connected_slices = find_connected_slices(&mut slices.clone());
-    deduce_mosaics(connected_slices, &math_rectangle)
+    deduce_mosaics(connected_slices, 0.0, &math_rectangle)
         .into_iter()
         .map(|mosaic| TracedRelativeMosaic::new(mosaic, trace_params))
         .collect()

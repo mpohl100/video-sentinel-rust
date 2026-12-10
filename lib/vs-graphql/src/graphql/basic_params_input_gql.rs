@@ -17,6 +17,8 @@ pub struct BasicParamsInputGql {
     num_mosaic_expansions: u32,
     #[graphql(default = true)]
     include_ascii_art: bool,
+    #[graphql(default = 0.0)]
+    min_area: f64,
 }
 
 impl From<BasicParamsInputGql> for BasicParamsInput {
@@ -26,6 +28,7 @@ impl From<BasicParamsInputGql> for BasicParamsInput {
             gradient_threshold: value.gradient_threshold,
             num_mosaic_expansions: value.num_mosaic_expansions,
             include_ascii_art: value.include_ascii_art,
+            min_area: value.min_area,
         }
     }
 }

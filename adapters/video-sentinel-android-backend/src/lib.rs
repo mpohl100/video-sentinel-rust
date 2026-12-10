@@ -17,7 +17,7 @@
 //!
 //! `SingleShapePreview` preserves the C++ declaration name from its differently named
 //! header. Executor graphs, `OpenCV` matrix arguments, unsupported skeleton/comparison tuning,
-//! `rings`, `min_area`, and `include_shadows` are omitted because Rust `Service` has no matching
+//! `rings`, and `include_shadows` are omitted because Rust `Service` has no matching
 //! configuration API. RGB frame bytes and service-supported session parameters replace them.
 
 mod preview;

@@ -49,7 +49,7 @@ tracking:
 mutation {
   createOrdinarySession(
     sessionId: "ordinary-1"
-    basicParams: { doGrayscale: true, gradientThreshold: 15 }
+    basicParams: { doGrayscale: true, gradientThreshold: 15, minArea: 0.0 }
     results: ABSOLUTE
   )
 }
@@ -82,7 +82,7 @@ filters: each additional filter can slow down the algorithm.
 mutation {
   createEyeSession(
     sessionId: "eye-1"
-    basicParams: { doGrayscale: true, gradientThreshold: 15 }
+    basicParams: { doGrayscale: true, gradientThreshold: 15, minArea: 0.0 }
     eyeParams: {
       tileParams: { tileX: 0.1, tileY: 0.1 }
       bucketDelta: 0.05
@@ -102,7 +102,7 @@ optionally add color filters with `addColorFilter`, then add references:
 mutation {
   createObjectSession(
     sessionId: "object-1"
-    basicParams: { doGrayscale: true, gradientThreshold: 15 }
+    basicParams: { doGrayscale: true, gradientThreshold: 15, minArea: 0.0 }
     objectDetectionParams: {
       tileParams: { tileX: 0.1, tileY: 0.1 }
       bucketDelta: 0.05
@@ -313,7 +313,7 @@ result before advancing, so every frame is processed in order.
 ```graphql
 query {
   getEyeSession(sessionId: "eye-1") {
-    basicParams { doGrayscale gradientThreshold }
+    basicParams { doGrayscale gradientThreshold minArea }
     eyeParams {
       tileParams { tileX tileY }
       bucketDelta
@@ -472,6 +472,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    min_area: 0.0
 ```
 
 ```yaml
@@ -483,6 +484,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    min_area: 0.0
   eye_params:
     tile_params: { tile_x: 0.1, tile_y: 0.1 }
     bucket_delta: 0.05
@@ -500,6 +502,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    min_area: 0.0
   object_detection_params:
     tile_params: { tile_x: 0.1, tile_y: 0.1 }
     bucket_delta: 0.05
@@ -560,13 +563,14 @@ The pipeline processes each frame in stages:
 
 The values below are the generic session defaults. GraphQL create-session
 mutations require parameter inputs explicitly, except that
-`doAdjustSimilarity` and `showSubMosaics` default to `true`. ROS 2 YAML applies these defaults when
-fields are omitted.
+`minArea` defaults to `0.0`, while `doAdjustSimilarity` and `showSubMosaics`
+default to `true`. ROS 2 YAML applies these defaults when fields are omitted.
 
 | Parameter | Default | Applies to | What it configures |
 | --- | --- | --- | --- |
 | `do_grayscale` | `true` | All sessions | Converts the input to grayscale before slice detection. |
 | `gradient_threshold` | `15` | All sessions | Gradient cutoff used to identify image slices. |
+| `min_area` | `0.0` | All sessions | Minimum summed slice mass (in pixels) required for a connected component to become a mosaic; components with mass equal to this value are discarded. |
 | `results` | `absolute` | All sessions | Whether returned mosaic geometry uses image coordinates (`absolute`) or coordinates relative to the image (`relative`). ROS 2 publishing supports only `absolute`. |
 | `tile_x` | `0.1` | Eye and object | Width of each spatial bucketing region as a fraction of the image width; valid values are greater than `0` and at most `1`. |
 | `tile_y` | `0.1` | Eye and object | Height of each spatial bucketing region as a fraction of the image height; valid values are greater than `0` and at most `1`. |
@@ -583,6 +587,10 @@ use the tracking parameters to compare regions in consecutive frames, and
 object sessions use those same tracking parameters to compare frame regions
 with reference objects. The video CLI's `--session-id` defaults to
 `video-session`.
+
+Set `min_area` in YAML or GraphQL `basicParams`, or use `--min-area` with the
+CLI. Android's `BasicPreviewParams` accepts an optional `min_area`; omitted
+values default to `0.0`.
 
 Use `doAdjustSimilarity` in GraphQL, `do_adjust_similarity` in YAML, or
 `--do-adjust-similarity false` with the CLI's eye or object subcommand. Android

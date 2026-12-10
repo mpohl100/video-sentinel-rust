@@ -38,6 +38,10 @@ fn default_include_ascii_art() -> bool {
     true
 }
 
+fn default_min_area() -> f64 {
+    0.0
+}
+
 fn default_tile_fraction() -> f64 {
     0.1
 }
@@ -80,6 +84,8 @@ pub struct BasicParamsYaml {
     pub num_mosaic_expansions: u32,
     #[serde(default = "default_include_ascii_art")]
     pub include_ascii_art: bool,
+    #[serde(default = "default_min_area")]
+    pub min_area: f64,
 }
 
 impl Default for BasicParamsYaml {
@@ -89,6 +95,7 @@ impl Default for BasicParamsYaml {
             gradient_threshold: default_gradient_threshold(),
             num_mosaic_expansions: default_num_mosaic_expansions(),
             include_ascii_art: default_include_ascii_art(),
+            min_area: default_min_area(),
         }
     }
 }
@@ -100,6 +107,7 @@ impl BasicParamsYaml {
             gradient_threshold: self.gradient_threshold,
             num_mosaic_expansions: self.num_mosaic_expansions,
             include_ascii_art: self.include_ascii_art,
+            min_area: self.min_area,
         }
     }
 }
@@ -658,11 +666,21 @@ mod tests {
         assert_eq!(basic_params.gradient_threshold, 15);
         assert_eq!(basic_params.num_mosaic_expansions, 1);
         assert!(basic_params.include_ascii_art);
+        assert_eq!(basic_params.min_area, 0.0);
         assert!((eye_params.tile_params.tile_x - 0.1).abs() < f64::EPSILON);
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);
         assert!((eye_params.target_similarity - 0.7).abs() < f64::EPSILON);
         assert!(eye_params.do_adjust_similarity);
+    }
+
+    #[test]
+    fn basic_min_area_yaml_defaults_and_accepts_explicit_value() {
+        let defaults: BasicParamsYaml = serde_yaml::from_str("{}").unwrap();
+        assert_eq!(defaults.into_input().min_area, 0.0);
+
+        let explicit: BasicParamsYaml = serde_yaml::from_str("min_area: 12.5").unwrap();
+        assert_eq!(explicit.into_input().min_area, 12.5);
     }
 
     #[test]

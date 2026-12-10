@@ -28,6 +28,7 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
         include_ascii_art: Some(true),
+        min_area: None,
     };
     let params = ObjectPreviewParams {
         tile_x: 0.5,

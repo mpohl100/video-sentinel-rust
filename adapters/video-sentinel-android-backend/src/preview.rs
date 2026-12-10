@@ -105,6 +105,8 @@ pub struct BasicPreviewParams {
     pub num_mosaic_expansions: u32,
     /// Retained for compatibility; Android previews always disable ASCII art.
     pub include_ascii_art: Option<bool>,
+    /// Minimum slice mass required for a mosaic; defaults to zero.
+    pub min_area: Option<f64>,
 }
 impl From<BasicPreviewParams> for BasicParamsInput {
     fn from(p: BasicPreviewParams) -> Self {
@@ -113,6 +115,7 @@ impl From<BasicPreviewParams> for BasicParamsInput {
             gradient_threshold: p.gradient_threshold,
             num_mosaic_expansions: p.num_mosaic_expansions,
             include_ascii_art: false,
+            min_area: p.min_area.unwrap_or(0.0),
         }
     }
 }
@@ -1355,6 +1358,7 @@ mod tests {
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
             include_ascii_art: Some(true),
+            min_area: None,
         }
     }
     fn eye() -> EyePreviewParams {
@@ -1504,6 +1508,19 @@ mod tests {
             assert!(!input.include_ascii_art);
         }
     }
+
+    #[test]
+    fn android_basic_params_min_area_defaults_to_zero_and_accepts_value() {
+        let default_input: BasicParamsInput = basic().into();
+        assert_eq!(default_input.min_area, 0.0);
+        let explicit: BasicParamsInput = BasicPreviewParams {
+            min_area: Some(12.5),
+            ..basic()
+        }
+        .into();
+        assert_eq!(explicit.min_area, 12.5);
+    }
+
     fn reference() -> ReferenceObjectInput {
         ReferenceObjectInput {
             object_id: "target".to_owned(),

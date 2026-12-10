@@ -707,6 +707,7 @@ mod tests {
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                min_area: 0.0,
             },
             EyeParamsInput {
                 tile_params: TileParamsInput {
@@ -758,6 +759,7 @@ mod tests {
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                min_area: 0.0,
             },
         );
         let invalidated_result = invalidated_request
@@ -804,6 +806,7 @@ mod tests {
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
             include_ascii_art: true,
+            min_area: 0.0,
         }
     }
 
@@ -816,6 +819,7 @@ mod tests {
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                min_area: 0.0,
             },
             Results::Absolute,
         );

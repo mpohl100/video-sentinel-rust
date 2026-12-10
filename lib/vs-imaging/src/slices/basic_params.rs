@@ -12,6 +12,7 @@ pub struct BasicParams {
     gradient_threshold: u8,
     num_mosaic_expansions: u32,
     include_ascii_art: bool,
+    min_area: f64,
 }
 
 impl BasicParams {
@@ -41,11 +42,29 @@ impl BasicParams {
         num_mosaic_expansions: u32,
         include_ascii_art: bool,
     ) -> Self {
+        Self::new_with_min_area(
+            do_grayscale,
+            gradient_threshold,
+            num_mosaic_expansions,
+            include_ascii_art,
+            0.0,
+        )
+    }
+
+    #[must_use]
+    pub fn new_with_min_area(
+        do_grayscale: bool,
+        gradient_threshold: u8,
+        num_mosaic_expansions: u32,
+        include_ascii_art: bool,
+        min_area: f64,
+    ) -> Self {
         Self {
             do_grayscale,
             gradient_threshold,
             num_mosaic_expansions,
             include_ascii_art,
+            min_area,
         }
     }
 
@@ -67,5 +86,10 @@ impl BasicParams {
     #[must_use]
     pub fn include_ascii_art(&self) -> bool {
         self.include_ascii_art
+    }
+
+    #[must_use]
+    pub fn min_area(&self) -> f64 {
+        self.min_area
     }
 }

@@ -12,6 +12,7 @@ pub struct BasicParamsInput {
     pub gradient_threshold: u8,
     pub num_mosaic_expansions: u32,
     pub include_ascii_art: bool,
+    pub min_area: f64,
 }
 
 #[cfg(test)]
@@ -44,6 +45,7 @@ mod tests {
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
             include_ascii_art: true,
+            min_area: 0.0,
         }
     }
 
@@ -218,6 +220,7 @@ mod tests {
                     gradient_threshold: 7,
                     num_mosaic_expansions: 3,
                     include_ascii_art: false,
+                    min_area: 4.5,
                 },
             ),
             UpdateBasicParamsResult::Success
@@ -243,6 +246,29 @@ mod tests {
                 .unwrap()
                 .include_ascii_art()
         );
+        assert_eq!(
+            service.get_basic_params("ordinary").unwrap().min_area(),
+            4.5
+        );
+        for session_id in ["eye", "object"] {
+            assert!(matches!(
+                service.update_basic_params(
+                    session_id,
+                    BasicParamsInput {
+                        do_grayscale: true,
+                        gradient_threshold: 7,
+                        num_mosaic_expansions: 1,
+                        include_ascii_art: false,
+                        min_area: 4.5,
+                    },
+                ),
+                UpdateBasicParamsResult::Success
+            ));
+            assert_eq!(
+                service.get_basic_params(session_id).unwrap().min_area(),
+                4.5
+            );
+        }
 
         assert!(matches!(
             service.update_tile_params(
@@ -420,6 +446,15 @@ mod tests {
             ),
             AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
         ));
+        assert!(matches!(
+            service.add_object_to_be_detected_as_ascii_art(
+                "filtered",
+                "ascii-reference",
+                "#####\n#####\n#####\n#####\n#####",
+                None,
+            ),
+            AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
+        ));
 
         assert!(matches!(
             service.add_object_to_be_detected_as_ascii_art(
@@ -549,6 +584,7 @@ mod tests {
                 gradient_threshold: 0,
                 num_mosaic_expansions: 2,
                 include_ascii_art: true,
+                min_area: 0.0,
             },
             Results::Absolute,
         );
@@ -595,6 +631,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn min_area_filters_frame_and_reference_mosaics() {
+        let mut service = Service::new();
+        let mut params = basic_params_input();
+        params.min_area = 10_000.0;
+        service.create_object_session(
+            "filtered",
+            params,
+            object_detection_params_input(),
+            Results::Absolute,
+        );
+        let image = WrappedRgbImage::new_with_color(16, 16, [255, 255, 255]);
+        assert!(matches!(
+            service.add_object_to_be_detected_as_image(
+                "filtered",
+                "reference",
+                &image,
+                Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(16.0, 16.0)),
+                None,
+            ),
+            AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
+        ));
+        let output = service.get_rectangles("filtered", image).await;
+        assert!(matches!(output, GetRectanglesResult::Success(mosaics) if mosaics.is_empty()));
+    }
+
+    #[tokio::test]
     async fn service_omits_ascii_art_when_disabled() {
         let mut service = Service::new();
         service.create_ordinary_session(
@@ -604,6 +666,7 @@ mod tests {
                 gradient_threshold: 0,
                 num_mosaic_expansions: 1,
                 include_ascii_art: false,
+                min_area: 0.0,
             },
             Results::Absolute,
         );

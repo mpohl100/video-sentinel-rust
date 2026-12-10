@@ -243,6 +243,7 @@ mod tests {
             crate::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 20.0));
         let mosaics = deduce_mosaics(
             vec![first_matrix.clone(), second_matrix.clone()],
+            0.0,
             &math_rectangle,
         );
         let first_wrapped = mosaics[0].clone();
@@ -252,5 +253,18 @@ mod tests {
         assert_eq!(mosaics.len(), 2);
         assert!(first_wrapped.shares_identity_with(&same_wrapper));
         assert!(first_wrapped.shares_identity_with(&distinct_wrapper));
+    }
+
+    #[test]
+    fn deduce_mosaics_filters_by_strict_slice_matrix_mass() {
+        let matrices = vec![
+            sample_slice_matrix([5, 6, 7]),
+            sample_slice_matrix([8, 9, 10]),
+        ];
+        assert_float_eq(matrices[0].get_mass(), 9.0);
+        let rectangle = crate::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 20.0));
+
+        assert!(deduce_mosaics(matrices.clone(), 9.0, &rectangle).is_empty());
+        assert_eq!(deduce_mosaics(matrices, 8.99, &rectangle).len(), 2);
     }
 }

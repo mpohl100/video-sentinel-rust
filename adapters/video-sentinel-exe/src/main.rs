@@ -57,6 +57,9 @@ struct CliArgs {
     #[arg(long, conflicts_with = "config")]
     num_mosaic_expansions: Option<u32>,
 
+    #[arg(long, conflicts_with = "config")]
+    min_area: Option<f64>,
+
     #[arg(long, action = clap::ArgAction::Set, conflicts_with = "no_ascii")]
     include_ascii_art: Option<bool>,
 
@@ -500,6 +503,7 @@ fn basic_params_input(args: &CliArgs) -> BasicParamsInput {
         gradient_threshold: args.gradient_threshold.unwrap_or(15),
         num_mosaic_expansions: args.num_mosaic_expansions.unwrap_or(1),
         include_ascii_art: ascii_art_override(args).unwrap_or(true),
+        min_area: args.min_area.unwrap_or(0.0),
     }
 }
 
@@ -702,6 +706,7 @@ mod tests {
         let default_params = basic_params_input(&default_args);
         assert_eq!(default_params.num_mosaic_expansions, 1);
         assert!(default_params.include_ascii_art);
+        assert_eq!(default_params.min_area, 0.0);
 
         let explicit_args = CliArgs::try_parse_from([
             "video-sentinel-exe",
@@ -715,6 +720,32 @@ mod tests {
         ])
         .expect("CLI args with explicit expansions should parse");
         assert_eq!(basic_params_input(&explicit_args).num_mosaic_expansions, 3);
+    }
+
+    #[test]
+    fn min_area_cli_defaults_to_zero_and_accepts_explicit_value() {
+        let default_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "in.mp4",
+            "--output-video",
+            "out.mp4",
+            "ordinary",
+        ])
+        .unwrap();
+        assert_eq!(basic_params_input(&default_args).min_area, 0.0);
+        let explicit_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "in.mp4",
+            "--output-video",
+            "out.mp4",
+            "--min-area",
+            "12.5",
+            "ordinary",
+        ])
+        .unwrap();
+        assert_eq!(basic_params_input(&explicit_args).min_area, 12.5);
     }
 
     #[test]

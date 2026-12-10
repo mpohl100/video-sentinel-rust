@@ -47,6 +47,15 @@ impl SliceMatrix {
     pub fn include_ascii_art(&self) -> bool {
         self.include_ascii_art
     }
+
+    #[must_use]
+    pub fn get_mass(&self) -> f64 {
+        self.lines
+            .iter()
+            .flat_map(SliceLine::slices)
+            .map(AnnotatedSlice::get_mass)
+            .sum()
+    }
 }
 
 impl SliceMatrix {

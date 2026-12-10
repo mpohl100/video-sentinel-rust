@@ -362,7 +362,7 @@ fn deduce_all_mosaics(image: &WrappedRgbImage) -> Vec<TracedRelativeMosaic> {
         surrounding_rectangle.get_bottom_right(),
     );
     let trace_params = TraceParams::new(36);
-    deduce_mosaics(connected_slices, &math_rectangle)
+    deduce_mosaics(connected_slices, 0.0, &math_rectangle)
         .into_iter()
         .map(|mosaic| TracedRelativeMosaic::new(mosaic, trace_params))
         .collect()
@@ -390,7 +390,7 @@ fn reference_object_from_slice_matrices(
 ) -> ReferenceObject {
     ReferenceObject::new(
         id.to_string(),
-        deduce_mosaics(slice_matrices, math_rectangle)
+        deduce_mosaics(slice_matrices, 0.0, math_rectangle)
             .into_iter()
             .map(|mosaic| TracedRelativeMosaic::new(mosaic, trace_params))
             .collect(),
