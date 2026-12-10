@@ -15,6 +15,7 @@ pub struct ObjectDetectionParams {
     pub bucket_delta: f64,
     pub trace_params: TraceParams,
     pub target_similarity: f64,
+    pub do_adjust_similarity: bool,
     pub show_sub_mosaics: bool,
 }
 
@@ -25,6 +26,7 @@ impl ObjectDetectionParams {
         bucket_delta: f64,
         trace_params: TraceParams,
         target_similarity: f64,
+        do_adjust_similarity: bool,
         show_sub_mosaics: bool,
     ) -> Self {
         ObjectDetectionParams {
@@ -32,6 +34,7 @@ impl ObjectDetectionParams {
             bucket_delta,
             trace_params,
             target_similarity,
+            do_adjust_similarity,
             show_sub_mosaics,
         }
     }

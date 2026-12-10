@@ -30,6 +30,7 @@ session:
     trace_params:
       num_skeleton: 18
     target_similarity: 0.7
+    do_adjust_similarity: true
   reference_objects:
     - source: image_path
       object_id: reference-from-image

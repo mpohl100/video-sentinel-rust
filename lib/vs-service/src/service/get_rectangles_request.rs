@@ -716,6 +716,7 @@ mod tests {
                 bucket_delta: 0.25,
                 trace_params: TraceParamsInput { num_skeleton: 12 },
                 target_similarity: 1.1,
+                do_adjust_similarity: true,
             },
             Results::Absolute,
         );

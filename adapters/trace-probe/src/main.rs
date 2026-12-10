@@ -680,7 +680,10 @@ fn print_reference_object_image_similarities(build_mode: ReferenceBuildMode) {
 
         for (mosaic_index, mosaic) in scene_mosaics.iter().enumerate() {
             let mosaic_trace = mosaic.get_trace();
-            let similarity = reference_trace.compare_with(0.85, mosaic_trace);
+            let similarity = reference_trace.compare_with(
+                vs_core::traces::ComparisonParams::new(0.85, true),
+                mosaic_trace,
+            );
             let bounding_box = mosaic
                 .get_relative_mosaic()
                 .get_mosaic()
@@ -778,7 +781,10 @@ fn print_reference_object_cross_similarities(build_mode: ReferenceBuildMode) {
             println!(
                 "compare reference[{left_index}]={left_name} ({left_shape}) with reference[{right_index}]={right_name} ({right_shape})",
             );
-            let similarity = left_trace.compare_with(0.85, &mut right_trace);
+            let similarity = left_trace.compare_with(
+                vs_core::traces::ComparisonParams::new(0.85, true),
+                &mut right_trace,
+            );
             println!("  similarity={similarity:.8}");
         }
     }

@@ -129,6 +129,8 @@ pub struct EyePreviewParams {
     pub num_skeleton: u64,
     /// Target similarity threshold.
     pub target_similarity: f64,
+    /// Weight similarity by closeness; defaults to true when absent.
+    pub do_adjust_similarity: Option<bool>,
 }
 impl TryFrom<EyePreviewParams> for EyeParamsInput {
     type Error = PreviewError;
@@ -144,6 +146,7 @@ impl TryFrom<EyePreviewParams> for EyeParamsInput {
                     .map_err(|_| PreviewError::SessionConfigurationFailed)?,
             },
             target_similarity: p.target_similarity,
+            do_adjust_similarity: p.do_adjust_similarity.unwrap_or(true),
         })
     }
 }
@@ -160,6 +163,8 @@ pub struct ObjectPreviewParams {
     pub num_skeleton: u64,
     /// Target similarity threshold.
     pub target_similarity: f64,
+    /// Weight similarity by closeness; defaults to true when absent.
+    pub do_adjust_similarity: Option<bool>,
     /// Include detected child mosaics as top-level rectangles.
     pub show_sub_mosaics: Option<bool>,
 }
@@ -177,6 +182,7 @@ impl TryFrom<ObjectPreviewParams> for ObjectDetectionParamsInput {
                     .map_err(|_| PreviewError::SessionConfigurationFailed)?,
             },
             target_similarity: p.target_similarity,
+            do_adjust_similarity: p.do_adjust_similarity.unwrap_or(true),
             show_sub_mosaics: p.show_sub_mosaics.unwrap_or(true),
         })
     }
@@ -1358,6 +1364,7 @@ mod tests {
             bucket_delta: 0.25,
             num_skeleton: 12,
             target_similarity: 0.9,
+            do_adjust_similarity: None,
         }
     }
     fn object() -> ObjectPreviewParams {
@@ -1367,6 +1374,7 @@ mod tests {
             bucket_delta: 0.25,
             num_skeleton: 12,
             target_similarity: 0.9,
+            do_adjust_similarity: None,
             show_sub_mosaics: Some(true),
         }
     }
@@ -1464,6 +1472,24 @@ mod tests {
         };
         let input = ObjectDetectionParamsInput::try_from(params).unwrap();
         assert!(input.show_sub_mosaics);
+    }
+
+    #[test]
+    fn similarity_adjustment_preview_defaults_to_true_and_accepts_false() {
+        for (setting, expected) in [(None, true), (Some(true), true), (Some(false), false)] {
+            let eye_input = EyeParamsInput::try_from(EyePreviewParams {
+                do_adjust_similarity: setting,
+                ..eye()
+            })
+            .unwrap();
+            let object_input = ObjectDetectionParamsInput::try_from(ObjectPreviewParams {
+                do_adjust_similarity: setting,
+                ..object()
+            })
+            .unwrap();
+            assert_eq!(eye_input.do_adjust_similarity, expected);
+            assert_eq!(object_input.do_adjust_similarity, expected);
+        }
     }
 
     #[test]

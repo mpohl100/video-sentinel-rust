@@ -35,6 +35,7 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
         bucket_delta: 0.25,
         num_skeleton: 12,
         target_similarity: 0.9,
+        do_adjust_similarity: None,
         show_sub_mosaics: Some(true),
     };
     criterion.bench_function("multiple_reference_preview_setup", |bencher| {

@@ -14,5 +14,6 @@ pub struct ObjectDetectionParamsInput {
     pub bucket_delta: f64,
     pub trace_params: TraceParamsInput,
     pub target_similarity: f64,
+    pub do_adjust_similarity: bool,
     pub show_sub_mosaics: bool,
 }

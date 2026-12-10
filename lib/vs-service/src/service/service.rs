@@ -182,6 +182,7 @@ impl Service {
             eye_params_input.bucket_delta,
             trace_params,
             eye_params_input.target_similarity,
+            eye_params_input.do_adjust_similarity,
         );
         if self.session_id_exists(session_id) {
             return CreateEyeSessionResult::SessionAlreadyExists;
@@ -230,6 +231,7 @@ impl Service {
             object_detection_params_input.bucket_delta,
             trace_params,
             object_detection_params_input.target_similarity,
+            object_detection_params_input.do_adjust_similarity,
             object_detection_params_input.show_sub_mosaics,
         );
         self.sessions.insert(
@@ -405,6 +407,7 @@ impl Service {
                         eye_params_input.bucket_delta,
                         trace_params,
                         eye_params_input.target_similarity,
+                        eye_params_input.do_adjust_similarity,
                     );
                     reset_eye_cache(eye_session);
                 }
@@ -435,6 +438,7 @@ impl Service {
                         object_detection_params_input.bucket_delta,
                         trace_params,
                         object_detection_params_input.target_similarity,
+                        object_detection_params_input.do_adjust_similarity,
                         object_detection_params_input.show_sub_mosaics,
                     );
                 }

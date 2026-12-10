@@ -293,7 +293,13 @@ fn relative_and_wrapped_traces_retain_skeleton_and_produce_pizza() {
     let wrapped = WrappedTrace::new(relative);
     assert_eq!(wrapped.get_skeleton().num_skeleton(), 4);
     assert!(wrapped.to_pizza().get_area() > 0.0);
-    close(wrapped.compare_with(1.0, &wrapped), 1.0);
+    close(
+        wrapped.compare_with(
+            vs_tracing::traces::ComparisonParams::new(1.0, true),
+            &wrapped,
+        ),
+        1.0,
+    );
 }
 
 #[test]
@@ -302,7 +308,10 @@ fn trace_comparison_populates_lazy_single_and_multiple_mosaic_sources() {
     let mut single = Trace::new_from_mosaic(&mosaic, TraceParams::new(4));
     let mut multiple = Trace::new_from_mosaics(std::slice::from_ref(&mosaic), TraceParams::new(4));
 
-    let similarity = single.compare_with(1.0, &mut multiple);
+    let similarity = single.compare_with(
+        vs_tracing::traces::ComparisonParams::new(1.0, true),
+        &mut multiple,
+    );
     assert!(similarity > 0.0 && similarity < 1.0);
     assert_eq!(single.get_skeleton().num_skeleton(), 4);
     assert_eq!(multiple.get_skeleton().num_skeleton(), 4);
