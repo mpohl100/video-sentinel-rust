@@ -16,6 +16,7 @@ session:
     gradient_threshold: 15
     num_mosaic_expansions: 1
     include_ascii_art: true
+    min_area: 0.0
   results: absolute
   # Optional: retain matching reference and candidate mosaics.
   # ASCII art is black and white, so use a compatible filter for ASCII references.

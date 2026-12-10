@@ -60,6 +60,7 @@ fn pipeline_benchmarks(c: &mut criterion::Criterion) {
         |slice_matrices| {
             deduce_mosaics(
                 slice_matrices,
+                0.0,
                 &vs_core::math::Rectangle2D::new(
                     frame_rectangle.get_top_left(),
                     frame_rectangle.get_bottom_right(),

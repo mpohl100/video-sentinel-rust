@@ -25,6 +25,7 @@ fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
             include_ascii_art,
+            min_area: 0.0,
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -369,6 +370,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
             include_ascii_art: false,
+            min_area: 0.0,
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -413,6 +415,7 @@ async fn slice_colors_are_calculated_only_for_ascii_art_or_object_detection() {
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
             include_ascii_art: false,
+            min_area: 0.0,
         },
         Results::Absolute,
     );

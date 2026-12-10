@@ -45,6 +45,7 @@ query FetchSessionState($sessionId: String!) {
       gradientThreshold
       numMosaicExpansions
       includeAsciiArt
+      minArea
     }
     results
   }
@@ -54,6 +55,7 @@ query FetchSessionState($sessionId: String!) {
       gradientThreshold
       numMosaicExpansions
       includeAsciiArt
+      minArea
     }
     eyeParams {
       tileParams {
@@ -75,6 +77,7 @@ query FetchSessionState($sessionId: String!) {
       gradientThreshold
       numMosaicExpansions
       includeAsciiArt
+      minArea
     }
     objectDetectionParams {
       tileParams {
@@ -1114,6 +1117,65 @@ async fn similarity_adjustment_defaults_and_updates_for_both_session_types() {
             Value::Bool(false)
         );
     }
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn basic_min_area_defaults_and_roundtrips_through_graphql() {
+    let server = TestServer::spawn().await;
+    let created = server
+        .graphql_json(
+            CREATE_ORDINARY_SESSION,
+            "CreateOrdinarySession",
+            json!({
+                "sessionId": "min-area",
+                "basicParams": basic_params_json(false, 15),
+                "results": "ABSOLUTE"
+            }),
+        )
+        .await;
+    assert_bool_success(&created, "createOrdinarySession");
+
+    let defaults = server
+        .graphql_json(
+            FETCH_SESSION_STATE,
+            "FetchSessionState",
+            json!({"sessionId": "min-area"}),
+        )
+        .await;
+    assert_no_errors(&defaults);
+    assert_eq!(
+        data(&defaults, "getOrdinarySession")["basicParams"]["minArea"],
+        Value::from(0.0)
+    );
+
+    let update = server
+        .graphql_json(
+            UPDATE_BASIC_PARAMS,
+            "UpdateBasicParams",
+            json!({
+                "sessionId": "min-area",
+                "basicParams": {
+                    "doGrayscale": false,
+                    "gradientThreshold": 15,
+                    "minArea": 12.5
+                }
+            }),
+        )
+        .await;
+    assert_bool_success(&update, "updateBasicParams");
+    let updated = server
+        .graphql_json(
+            FETCH_SESSION_STATE,
+            "FetchSessionState",
+            json!({"sessionId": "min-area"}),
+        )
+        .await;
+    assert_no_errors(&updated);
+    assert_eq!(
+        data(&updated, "getOrdinarySession")["basicParams"]["minArea"],
+        Value::from(12.5)
+    );
     server.shutdown().await;
 }
 
