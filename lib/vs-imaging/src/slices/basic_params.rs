@@ -12,6 +12,7 @@ pub struct BasicParams {
     gradient_threshold: u8,
     num_mosaic_expansions: u32,
     include_ascii_art: bool,
+    include_complete_image_ascii: bool,
     min_area: f64,
 }
 
@@ -59,11 +60,31 @@ impl BasicParams {
         include_ascii_art: bool,
         min_area: f64,
     ) -> Self {
+        Self::new_with_complete_image_ascii(
+            do_grayscale,
+            gradient_threshold,
+            num_mosaic_expansions,
+            include_ascii_art,
+            min_area,
+            true,
+        )
+    }
+
+    #[must_use]
+    pub fn new_with_complete_image_ascii(
+        do_grayscale: bool,
+        gradient_threshold: u8,
+        num_mosaic_expansions: u32,
+        include_ascii_art: bool,
+        min_area: f64,
+        include_complete_image_ascii: bool,
+    ) -> Self {
         Self {
             do_grayscale,
             gradient_threshold,
             num_mosaic_expansions,
             include_ascii_art,
+            include_complete_image_ascii,
             min_area,
         }
     }
@@ -86,6 +107,11 @@ impl BasicParams {
     #[must_use]
     pub fn include_ascii_art(&self) -> bool {
         self.include_ascii_art
+    }
+
+    #[must_use]
+    pub fn include_complete_image_ascii(&self) -> bool {
+        self.include_complete_image_ascii
     }
 
     #[must_use]

@@ -7,8 +7,8 @@
 )]
 
 use super::FrameResultsGql;
-use crate::service::EnrichedMosaic;
 use crate::service::Service;
+use crate::service::{AsciiArt, EnrichedMosaic};
 use std::sync::Arc;
 use tokio::sync::{Mutex, broadcast};
 
@@ -42,8 +42,14 @@ impl GraphqlAppState {
         session_id: &str,
         frame_timestamp_ms: i64,
         mosaics: Vec<EnrichedMosaic>,
+        complete_image_ascii: Option<AsciiArt>,
     ) -> usize {
-        let event = FrameResultsGql::new(session_id.to_owned(), frame_timestamp_ms, mosaics);
+        let event = FrameResultsGql::new(
+            session_id.to_owned(),
+            frame_timestamp_ms,
+            mosaics,
+            complete_image_ascii,
+        );
         self.frame_results.send(event).unwrap_or_default()
     }
 

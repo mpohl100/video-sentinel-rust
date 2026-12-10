@@ -12,6 +12,7 @@ pub struct BasicParamsInput {
     pub gradient_threshold: u8,
     pub num_mosaic_expansions: u32,
     pub include_ascii_art: bool,
+    pub include_complete_image_ascii: bool,
     pub min_area: f64,
 }
 
@@ -45,6 +46,7 @@ mod tests {
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
             include_ascii_art: true,
+            include_complete_image_ascii: false,
             min_area: 0.0,
         }
     }
@@ -220,6 +222,7 @@ mod tests {
                     gradient_threshold: 7,
                     num_mosaic_expansions: 3,
                     include_ascii_art: false,
+                    include_complete_image_ascii: true,
                     min_area: 4.5,
                 },
             ),
@@ -246,6 +249,12 @@ mod tests {
                 .unwrap()
                 .include_ascii_art()
         );
+        assert!(
+            service
+                .get_basic_params("ordinary")
+                .unwrap()
+                .include_complete_image_ascii()
+        );
         assert_eq!(
             service.get_basic_params("ordinary").unwrap().min_area(),
             4.5
@@ -259,6 +268,7 @@ mod tests {
                         gradient_threshold: 7,
                         num_mosaic_expansions: 1,
                         include_ascii_art: false,
+                        include_complete_image_ascii: false,
                         min_area: 4.5,
                     },
                 ),
@@ -520,7 +530,7 @@ mod tests {
             .get_rectangles("eye", larger_solid_image([255, 255, 255]))
             .await
         {
-            GetRectanglesResult::Success(mosaics) => mosaics,
+            GetRectanglesResult::Success(frame_result) => frame_result.mosaics,
             other => panic!(
                 "expected eye rectangles success, got unexpected result: {:?}",
                 std::mem::discriminant(&other)
@@ -584,24 +594,26 @@ mod tests {
                 gradient_threshold: 0,
                 num_mosaic_expansions: 2,
                 include_ascii_art: true,
+                include_complete_image_ascii: false,
                 min_area: 0.0,
             },
             Results::Absolute,
         );
 
-        let mosaics = match service
+        let frame_result = match service
             .get_rectangles(
                 "expanded",
                 WrappedRgbImage::new_with_color(16, 16, [255, 255, 255]),
             )
             .await
         {
-            GetRectanglesResult::Success(mosaics) => mosaics,
+            GetRectanglesResult::Success(frame_result) => frame_result,
             GetRectanglesResult::SessionNotFound => panic!("configured session should exist"),
             GetRectanglesResult::ComputationFailed(error) => {
                 panic!("expanded mosaic calculation should succeed: {error}")
             }
         };
+        let mosaics = frame_result.mosaics;
 
         assert_eq!(mosaics.len(), 1);
         assert_eq!(mosaics[0].slice_matrix.len(), 16);
@@ -631,6 +643,100 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn complete_image_ascii_covers_the_frame_and_shares_mosaic_glyphs() {
+        let mut service = Service::new();
+        let mut params = basic_params_input();
+        params.include_complete_image_ascii = true;
+        service.create_ordinary_session("whole-frame", params, Results::Absolute);
+
+        let frame_result = match service
+            .get_rectangles(
+                "whole-frame",
+                WrappedRgbImage::new_with_color(8, 4, [20, 40, 60]),
+            )
+            .await
+        {
+            GetRectanglesResult::Success(frame_result) => frame_result,
+            GetRectanglesResult::SessionNotFound => panic!("configured session should exist"),
+            GetRectanglesResult::ComputationFailed(error) => {
+                panic!("complete-frame ASCII calculation should succeed: {error}")
+            }
+        };
+        let complete_image_ascii = frame_result
+            .complete_image_ascii
+            .expect("complete-frame ASCII should be enabled");
+        assert_eq!(complete_image_ascii.ascii_str.lines().count(), 4);
+        assert!(
+            complete_image_ascii
+                .ascii_str
+                .lines()
+                .all(|row| row.chars().count() == 8)
+        );
+        assert_eq!(
+            complete_image_ascii.color_map.get(&'a'),
+            Some(&crate::service::RgbColor {
+                red: 20,
+                green: 40,
+                blue: 60,
+            })
+        );
+
+        for mosaic in &frame_result.mosaics {
+            let Some(ascii_art) = &mosaic.ascii_art else {
+                continue;
+            };
+            for (glyph, color) in &ascii_art.color_map {
+                assert_eq!(
+                    complete_image_ascii.color_map.get(glyph),
+                    Some(color),
+                    "mosaic glyph {glyph:?} should use the frame color mapping"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn complete_image_ascii_is_returned_when_filters_remove_every_mosaic() {
+        let mut service = Service::new();
+        let mut params = basic_params_input();
+        params.include_complete_image_ascii = true;
+        service.create_ordinary_session("empty-frame", params, Results::Absolute);
+        let black = crate::service::RgbColor {
+            red: 0,
+            green: 0,
+            blue: 0,
+        };
+        assert_eq!(
+            service.add_color_filter("empty-frame", black, black),
+            crate::service::AddColorFilterResult::Success
+        );
+
+        let frame_result = match service
+            .get_rectangles(
+                "empty-frame",
+                WrappedRgbImage::new_with_color(3, 2, [200, 150, 100]),
+            )
+            .await
+        {
+            GetRectanglesResult::Success(frame_result) => frame_result,
+            GetRectanglesResult::SessionNotFound => panic!("configured session should exist"),
+            GetRectanglesResult::ComputationFailed(error) => {
+                panic!("filtered frame calculation should succeed: {error}")
+            }
+        };
+        assert!(frame_result.mosaics.is_empty());
+        assert_eq!(
+            frame_result
+                .complete_image_ascii
+                .expect("full-frame ASCII should not depend on detected mosaics")
+                .ascii_str
+                .lines()
+                .count(),
+            2
+        );
+    }
+
+    #[tokio::test]
     async fn min_area_filters_frame_and_reference_mosaics() {
         let mut service = Service::new();
         let mut params = basic_params_input();
@@ -653,7 +759,10 @@ mod tests {
             AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
         ));
         let output = service.get_rectangles("filtered", image).await;
-        assert!(matches!(output, GetRectanglesResult::Success(mosaics) if mosaics.is_empty()));
+        assert!(matches!(
+            output,
+            GetRectanglesResult::Success(frame_result) if frame_result.mosaics.is_empty()
+        ));
     }
 
     #[tokio::test]
@@ -666,26 +775,28 @@ mod tests {
                 gradient_threshold: 0,
                 num_mosaic_expansions: 1,
                 include_ascii_art: false,
+                include_complete_image_ascii: true,
                 min_area: 0.0,
             },
             Results::Absolute,
         );
 
-        let mosaics = match service
+        let frame_result = match service
             .get_rectangles(
                 "ascii-disabled",
                 WrappedRgbImage::new_with_color(8, 8, [255, 255, 255]),
             )
             .await
         {
-            GetRectanglesResult::Success(mosaics) => mosaics,
+            GetRectanglesResult::Success(frame_result) => frame_result,
             GetRectanglesResult::SessionNotFound => panic!("configured session should exist"),
             GetRectanglesResult::ComputationFailed(error) => {
                 panic!("disabled ASCII-art calculation should succeed: {error}")
             }
         };
 
-        assert_eq!(mosaics.len(), 1);
-        assert!(mosaics[0].ascii_art.is_none());
+        assert_eq!(frame_result.mosaics.len(), 1);
+        assert!(frame_result.complete_image_ascii.is_none());
+        assert!(frame_result.mosaics[0].ascii_art.is_none());
     }
 }

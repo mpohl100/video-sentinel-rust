@@ -192,7 +192,7 @@ pub async fn run(config: Ros2NodeConfig) -> Result<(), Box<dyn Error>> {
                 let output_topic = config.output_topic();
                 pending.push(async move {
                     let rectangles = match calculation.result().await {
-                        GetRectanglesResult::Success(rectangles) => rectangles,
+                        GetRectanglesResult::Success(frame_result) => frame_result.mosaics,
                         GetRectanglesResult::SessionNotFound => {
                             return Err("session not found".to_owned());
                         }
@@ -1172,6 +1172,7 @@ session:
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                include_complete_image_ascii: false,
                 min_area: 0.0,
             },
             Results::Absolute,

@@ -772,8 +772,9 @@ async fn expected_detection_signatures(
     };
 
     match rectangles {
-        GetRectanglesResult::Success(rectangles) => {
-            let mut signatures: Vec<_> = rectangles
+        GetRectanglesResult::Success(frame_result) => {
+            let mut signatures: Vec<_> = frame_result
+                .mosaics
                 .into_iter()
                 .map(|rectangle| {
                     signature_from_rectangle(&rectangle.bounding_box, rectangle.label.as_deref())
@@ -858,8 +859,9 @@ async fn reference_bounding_box(frame: &ExampleFrame) -> Rectangle {
     let image = WrappedRgbImage::from_jpeg_bytes(&frame.jpeg)
         .expect("reference JPEG frame should convert to image");
     match service.get_rectangles("reference-session", image).await {
-        GetRectanglesResult::Success(rectangles) => {
-            rectangles
+        GetRectanglesResult::Success(frame_result) => {
+            frame_result
+                .mosaics
                 .first()
                 .expect("reference frame should produce at least one rectangle")
                 .bounding_box
@@ -977,6 +979,7 @@ fn basic_params() -> BasicParamsInput {
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
         include_ascii_art: true,
+        include_complete_image_ascii: false,
         min_area: 0.0,
     }
 }

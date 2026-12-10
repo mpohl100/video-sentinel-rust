@@ -20,8 +20,8 @@ use crate::service::{
 use async_graphql::{Context, Object, Result, Upload};
 
 use super::{
-    BasicParamsInputGql, CameraIntrinsicsInputGql, DepthEncodingGql, EnrichedMosaicGql,
-    EyeParamsInputGql, ObjectDetectionParamsInputGql, RectangleInputGql, ResultsGql,
+    BasicParamsInputGql, CameraIntrinsicsInputGql, DepthEncodingGql, EyeParamsInputGql,
+    GetRectanglesGql, ObjectDetectionParamsInputGql, RectangleInputGql, ResultsGql,
     RgbColorInputGql, RigidTransformInputGql, TileParamsInputGql, TraceParamsInputGql, TriangleGql,
     app_state, message_error, read_upload_bytes, wrapped_rgb_image_from_jpeg,
 };
@@ -110,7 +110,7 @@ impl MutationRoot {
         ctx: &Context<'_>,
         session_id: String,
         image: Upload,
-    ) -> Result<Vec<EnrichedMosaicGql>> {
+    ) -> Result<GetRectanglesGql> {
         let image_bytes = read_upload_bytes(ctx, image)?;
         let service = app_state(ctx)?.service;
         let request = service.lock().await.get_rectangles_request(&session_id);
@@ -124,9 +124,7 @@ impl MutationRoot {
             })
             .await
         {
-            GetRectanglesResult::Success(mosaics) => {
-                Ok(mosaics.into_iter().map(Into::into).collect())
-            }
+            GetRectanglesResult::Success(frame_result) => Ok(frame_result.into()),
 
             GetRectanglesResult::SessionNotFound => Err(message_error("Session not found")),
             GetRectanglesResult::ComputationFailed(error) => Err(message_error(&error)),

@@ -45,6 +45,7 @@ query FetchSessionState($sessionId: String!) {
       gradientThreshold
       numMosaicExpansions
       includeAsciiArt
+      includeCompleteImageAscii
       minArea
     }
     results
@@ -55,6 +56,7 @@ query FetchSessionState($sessionId: String!) {
       gradientThreshold
       numMosaicExpansions
       includeAsciiArt
+      includeCompleteImageAscii
       minArea
     }
     eyeParams {
@@ -77,6 +79,7 @@ query FetchSessionState($sessionId: String!) {
       gradientThreshold
       numMosaicExpansions
       includeAsciiArt
+      includeCompleteImageAscii
       minArea
     }
     objectDetectionParams {
@@ -114,6 +117,7 @@ query FetchSessionState($sessionId: String!) {
     gradientThreshold
     numMosaicExpansions
     includeAsciiArt
+    includeCompleteImageAscii
   }
   getTileParams(sessionId: $sessionId) {
     tileX
@@ -130,6 +134,11 @@ query FetchSessionState($sessionId: String!) {
 const GET_RECTANGLES: &str = r"
 mutation GetRectangles($sessionId: String!, $image: Upload!) {
   getRectangles(sessionId: $sessionId, image: $image) {
+    completeImageAscii {
+      asciiStr
+      colorMap
+    }
+    mosaics {
     type
     uuid
     boundingBox {
@@ -245,6 +254,7 @@ mutation GetRectangles($sessionId: String!, $image: Upload!) {
         colorMap
       }
       results
+    }
     }
   }
 }
@@ -734,9 +744,7 @@ fn assert_error_contains(response: &Value, expected_substring: &str) {
 
 fn assert_rectangles_payload(response: &Value) {
     assert_no_errors(response);
-    let rectangles = data(response, "getRectangles")
-        .as_array()
-        .expect("getRectangles should return an array");
+    let rectangles = rectangle_mosaics(response);
     assert!(
         rectangles.iter().all(|mosaic| {
             mosaic["type"].is_string()
@@ -762,14 +770,18 @@ fn assert_rectangles_payload(response: &Value) {
 
 fn first_bounding_box(response: &Value) -> Value {
     assert_no_errors(response);
-    let rectangles = data(response, "getRectangles")
-        .as_array()
-        .expect("getRectangles should return an array");
+    let rectangles = rectangle_mosaics(response);
     assert!(
         !rectangles.is_empty(),
         "expected at least one rectangle in response {response}"
     );
     rectangles[0]["boundingBox"].clone()
+}
+
+fn rectangle_mosaics(response: &Value) -> &[Value] {
+    data(response, "getRectangles")["mosaics"]
+        .as_array()
+        .expect("getRectangles mosaics should be an array")
 }
 
 async fn get_rectangles(server: &TestServer, session_id: &str, image: &ExampleFrame) -> Value {
@@ -877,7 +889,8 @@ async fn ordinary_color_filters_select_colored_shapes() {
     };
     let no_ascii = get_rectangles(&server, no_ascii_session_id, &frame).await;
     assert_no_errors(&no_ascii);
-    let no_ascii_mosaics = data(&no_ascii, "getRectangles").as_array().unwrap();
+    assert!(data(&no_ascii, "getRectangles")["completeImageAscii"].is_null());
+    let no_ascii_mosaics = rectangle_mosaics(&no_ascii);
     assert_ne!(no_ascii_mosaics.len(), 0);
     assert!(no_ascii_mosaics.iter().all(|mosaic| {
         mosaic["asciiArt"].is_null()
@@ -896,10 +909,23 @@ async fn ordinary_color_filters_select_colored_shapes() {
 
     let before = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&before);
-    let baseline = data(&before, "getRectangles").as_array().unwrap();
+    let complete_image_ascii = &data(&before, "getRectangles")["completeImageAscii"];
+    assert_eq!(
+        complete_image_ascii["asciiStr"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .count(),
+        frame.height as usize
+    );
+    let baseline = rectangle_mosaics(&before);
+    let frame_color_map = complete_image_ascii["colorMap"].as_object().unwrap();
     assert!(baseline.iter().all(|mosaic| {
+        let mosaic_color_map = mosaic["asciiArt"]["colorMap"].as_object().unwrap();
         mosaic["asciiArt"]["asciiStr"].is_string()
-            && mosaic["asciiArt"]["colorMap"]["a"].is_object()
+            && mosaic_color_map
+                .iter()
+                .all(|(glyph, color)| frame_color_map.get(glyph) == Some(color))
             && mosaic["subMosaics"].as_array().is_some_and(Vec::is_empty)
     }));
     let is_red = |mosaic: &&Value| {
@@ -940,7 +966,7 @@ async fn ordinary_color_filters_select_colored_shapes() {
     );
     let red = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&red);
-    let red = data(&red, "getRectangles").as_array().unwrap();
+    let red = rectangle_mosaics(&red);
     let expected_red: Vec<_> = baseline
         .iter()
         .filter(|m| {
@@ -958,6 +984,10 @@ async fn ordinary_color_filters_select_colored_shapes() {
             .expect("mosaic projection should be an object")
             .remove("uuid");
         mosaic
+            .as_object_mut()
+            .expect("mosaic projection should be an object")
+            .remove("asciiArt");
+        mosaic
     };
     assert_eq!(
         red.iter().map(&without_uuid).collect::<Vec<_>>(),
@@ -973,7 +1003,7 @@ async fn ordinary_color_filters_select_colored_shapes() {
     ).await, "addColorFilter");
     let combined = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&combined);
-    let combined = data(&combined, "getRectangles").as_array().unwrap();
+    let combined = rectangle_mosaics(&combined);
     let expected: Vec<_> = baseline
         .iter()
         .filter(|m| {
@@ -1148,6 +1178,10 @@ async fn basic_min_area_defaults_and_roundtrips_through_graphql() {
         data(&defaults, "getOrdinarySession")["basicParams"]["minArea"],
         Value::from(0.0)
     );
+    assert_eq!(
+        data(&defaults, "getOrdinarySession")["basicParams"]["includeCompleteImageAscii"],
+        Value::Bool(true)
+    );
 
     let update = server
         .graphql_json(
@@ -1250,7 +1284,7 @@ async fn object_color_filters_apply_to_reference_and_candidates_via_graphql() {
     );
     let red = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&red);
-    let red = data(&red, "getRectangles").as_array().unwrap();
+    let red = rectangle_mosaics(&red);
     assert!(!red.is_empty(), "expected a red object detection");
     assert!(
         red.iter()
@@ -1296,7 +1330,7 @@ async fn object_color_filters_apply_to_reference_and_candidates_via_graphql() {
     );
     let both = get_rectangles(&server, session_id, &frame).await;
     assert_no_errors(&both);
-    let both = data(&both, "getRectangles").as_array().unwrap();
+    let both = rectangle_mosaics(&both);
     assert!(both.len() > red.len());
     assert!(
         both.iter()
@@ -1708,9 +1742,7 @@ async fn eye_session_graphql_roundtrip_requires_previous_frame_and_exposes_eye_q
 
     let first_eye_response = get_rectangles(&server, session_id, &frames[0]).await;
     assert_rectangles_payload(&first_eye_response);
-    let first_eye_colors = data(&first_eye_response, "getRectangles")
-        .as_array()
-        .expect("expected eye rectangles array");
+    let first_eye_colors = rectangle_mosaics(&first_eye_response);
     assert!(
         first_eye_colors
             .iter()

@@ -1,11 +1,12 @@
 use crate::rabbitmq_publisher::RabbitMqFramePublisher;
 use vs_graphql::graphql::GraphqlAppState;
-use vs_service::service::EnrichedMosaic;
+use vs_service::service::{AsciiArt, EnrichedMosaic};
 
 pub struct FrameResult {
     pub session_id: String,
     pub frame_timestamp_ms: i64,
     pub mosaics: Vec<EnrichedMosaic>,
+    pub complete_image_ascii: Option<AsciiArt>,
 }
 
 #[derive(Clone)]
@@ -22,6 +23,7 @@ impl FrameResultPublisher {
                     &frame.session_id,
                     frame.frame_timestamp_ms,
                     frame.mosaics,
+                    frame.complete_image_ascii,
                 );
                 Ok(())
             }

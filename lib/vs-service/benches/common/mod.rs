@@ -257,8 +257,9 @@ pub fn object_service() -> Service {
 pub fn first_rectangle_from_ordinary(image: &WrappedRgbImage) -> Rectangle {
     let service = ordinary_service();
     match benchmark_runtime().block_on(service.get_rectangles("ordinary", image.clone())) {
-        GetRectanglesResult::Success(rectangles) => {
-            rectangles
+        GetRectanglesResult::Success(frame_result) => {
+            frame_result
+                .mosaics
                 .into_iter()
                 .next()
                 .expect("ordinary BillardTakeoff frame should yield at least one mosaic")
@@ -302,6 +303,7 @@ pub fn basic_params_input() -> BasicParamsInput {
         gradient_threshold: 15,
         num_mosaic_expansions: 1,
         include_ascii_art: true,
+        include_complete_image_ascii: false,
         min_area: 0.0,
     }
 }

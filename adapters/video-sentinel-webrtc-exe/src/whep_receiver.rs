@@ -360,8 +360,8 @@ async fn process_remote_track(
                     ReceiverError::Fatal(format!("configured session {session_id} was not found"))
                 })?;
             let result = request.get_rectangles_with(|| Ok(image)).await;
-            let mosaics = match result {
-                GetRectanglesResult::Success(mosaics) => mosaics,
+            let frame_result = match result {
+                GetRectanglesResult::Success(frame_result) => frame_result,
                 GetRectanglesResult::SessionNotFound => {
                     return Err(ReceiverError::Fatal(format!(
                         "configured session {session_id} was not found"
@@ -377,7 +377,8 @@ async fn process_remote_track(
                 .publish(FrameResult {
                     session_id: session_id.clone(),
                     frame_timestamp_ms,
-                    mosaics,
+                    mosaics: frame_result.mosaics,
+                    complete_image_ascii: frame_result.complete_image_ascii,
                 })
                 .await
                 .map_err(ReceiverError::Fatal)?;

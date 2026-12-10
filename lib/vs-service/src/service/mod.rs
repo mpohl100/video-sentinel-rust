@@ -59,7 +59,7 @@ use funcs::{
     deduce_enriched_object,
 };
 pub use get_rectangles_request::{GetRectanglesCalculation, GetRectanglesRequest};
-pub use get_rectangles_result::GetRectanglesResult;
+pub use get_rectangles_result::{GetRectanglesResult, GetRectanglesSuccess};
 pub use get_triangles_request::{GetTrianglesCalculation, GetTrianglesRequest};
 pub use object_detection_params_input::ObjectDetectionParamsInput;
 pub use object_detection_params_update_result::ObjectDetectionParamsUpdateResult;

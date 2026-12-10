@@ -24,7 +24,7 @@ use crate::slices::WrappedRgbImage;
 use crate::slices::calculate_slices;
 use crate::slices::find_connected_slices;
 use num_traits::ToPrimitive;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use vs_core::math::Vec2D;
@@ -32,7 +32,8 @@ use vs_math3d::math::Vec3d;
 
 use super::{
     AsciiArt, Circle, ColorFilter, ColoredAnonymizedMosaic, EnrichedMosaic, EyeSession,
-    ObjectSession, OrdinarySession, Point, RgbColor, Slice, SliceLine, SubEnrichedMosaic,
+    GetRectanglesSuccess, ObjectSession, OrdinarySession, Point, RgbColor, Slice, SliceLine,
+    SubEnrichedMosaic,
 };
 
 pub(super) fn usize_from_u32(value: u32) -> usize {
@@ -149,6 +150,155 @@ fn create_ascii_art(slice_lines: &[SliceLine]) -> AsciiArt {
             .join("\n"),
         color_map,
     }
+}
+
+pub(super) fn create_complete_image_ascii(image: &WrappedRgbImage) -> Result<AsciiArt, String> {
+    let rgb_data = image
+        .rgb_data()
+        .map_err(|error| format!("failed to read RGB frame for ASCII art: {error}"))?;
+    let width = usize_from_u32(image.width());
+    let height = usize_from_u32(image.height());
+    let expected_len = width
+        .checked_mul(height)
+        .and_then(|pixel_count| pixel_count.checked_mul(3))
+        .ok_or_else(|| "frame dimensions overflow while creating ASCII art".to_owned())?;
+    if rgb_data.len() != expected_len {
+        return Err(format!(
+            "RGB frame data has {} bytes, expected {expected_len}",
+            rgb_data.len()
+        ));
+    }
+    let (pixels, remainder) = rgb_data.as_chunks::<3>();
+    if !remainder.is_empty() {
+        return Err("RGB frame data does not contain complete pixels".to_owned());
+    }
+    let colors = pixels.iter().copied().collect::<BTreeSet<_>>();
+    let mut glyphs = ascii_glyphs();
+    let mut glyph_by_color = BTreeMap::new();
+    let mut color_map = BTreeMap::new();
+    for color in colors {
+        let Some(glyph) = glyphs.next() else {
+            return Err("distinct frame colors exceed available Unicode glyphs".to_owned());
+        };
+        glyph_by_color.insert(color, glyph);
+        color_map.insert(
+            glyph,
+            RgbColor {
+                red: color[0],
+                green: color[1],
+                blue: color[2],
+            },
+        );
+    }
+
+    let mut rows = Vec::with_capacity(height);
+    for row_index in 0..height {
+        let row_start = row_index * width;
+        let row = pixels[row_start..row_start + width]
+            .iter()
+            .map(|pixel| glyph_by_color[pixel])
+            .collect::<String>();
+        rows.push(row);
+    }
+    Ok(AsciiArt {
+        ascii_str: rows.join("\n"),
+        color_map,
+    })
+}
+
+fn share_frame_ascii_colors(
+    mosaics: &mut [EnrichedMosaic],
+    complete_image_ascii: &mut AsciiArt,
+) -> Result<(), String> {
+    let mut glyph_by_color = complete_image_ascii
+        .color_map
+        .iter()
+        .map(|(glyph, color)| ([color.red, color.green, color.blue], *glyph))
+        .collect::<BTreeMap<_, _>>();
+    let used_glyphs = glyph_by_color.values().copied().collect::<BTreeSet<_>>();
+    let mut mosaic_colors = BTreeSet::new();
+    for mosaic in mosaics.iter() {
+        collect_ascii_colors(mosaic.ascii_art.as_ref(), &mut mosaic_colors);
+        for sub_mosaic in &mosaic.sub_mosaics {
+            collect_ascii_colors(sub_mosaic.ascii_art.as_ref(), &mut mosaic_colors);
+        }
+    }
+
+    let mut glyphs = ascii_glyphs().filter(|glyph| !used_glyphs.contains(glyph));
+    for color in mosaic_colors {
+        if glyph_by_color.contains_key(&color) {
+            continue;
+        }
+        let Some(glyph) = glyphs.next() else {
+            return Err("distinct mosaic colors exceed available Unicode glyphs".to_owned());
+        };
+        glyph_by_color.insert(color, glyph);
+        complete_image_ascii.color_map.insert(
+            glyph,
+            RgbColor {
+                red: color[0],
+                green: color[1],
+                blue: color[2],
+            },
+        );
+    }
+
+    for mosaic in mosaics {
+        remap_ascii_colors(&mut mosaic.ascii_art, &glyph_by_color);
+        for sub_mosaic in &mut mosaic.sub_mosaics {
+            remap_ascii_colors(&mut sub_mosaic.ascii_art, &glyph_by_color);
+        }
+    }
+    Ok(())
+}
+
+fn collect_ascii_colors(ascii_art: Option<&AsciiArt>, colors: &mut BTreeSet<[u8; 3]>) {
+    if let Some(ascii_art) = ascii_art {
+        colors.extend(
+            ascii_art
+                .color_map
+                .values()
+                .map(|color| [color.red, color.green, color.blue]),
+        );
+    }
+}
+
+fn remap_ascii_colors(ascii_art: &mut Option<AsciiArt>, glyph_by_color: &BTreeMap<[u8; 3], char>) {
+    let Some(ascii_art) = ascii_art else {
+        return;
+    };
+    let old_color_map = std::mem::take(&mut ascii_art.color_map);
+    let glyph_by_old_glyph = old_color_map
+        .iter()
+        .map(|(glyph, color)| {
+            (
+                *glyph,
+                glyph_by_color[&[color.red, color.green, color.blue]],
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    ascii_art.ascii_str = ascii_art
+        .ascii_str
+        .chars()
+        .map(|glyph| glyph_by_old_glyph.get(&glyph).copied().unwrap_or(glyph))
+        .collect();
+    ascii_art.color_map = old_color_map
+        .into_values()
+        .map(|color| (glyph_by_color[&[color.red, color.green, color.blue]], color))
+        .collect();
+}
+
+pub(super) fn frame_success(
+    mut mosaics: Vec<EnrichedMosaic>,
+    mut complete_image_ascii: Option<AsciiArt>,
+) -> Result<GetRectanglesSuccess, String> {
+    if let Some(ascii_art) = &mut complete_image_ascii {
+        share_frame_ascii_colors(&mut mosaics, ascii_art)?;
+    }
+    Ok(GetRectanglesSuccess {
+        mosaics,
+        complete_image_ascii,
+    })
 }
 
 pub(super) fn mosaic_matches_color_filters(

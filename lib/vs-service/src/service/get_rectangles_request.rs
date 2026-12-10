@@ -6,6 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
+use super::funcs::frame_success;
 use super::{GetRectanglesResult, Session};
 use crate::slices::WrappedRgbImage;
 use std::sync::{Arc, Mutex};
@@ -125,6 +126,16 @@ pub struct GetRectanglesRequest {
 
 pub struct GetRectanglesCalculation {
     result: watch::Receiver<Option<GetRectanglesResult>>,
+}
+
+fn frame_result(
+    mosaics: Vec<super::EnrichedMosaic>,
+    complete_image_ascii: Option<super::AsciiArt>,
+) -> GetRectanglesResult {
+    match frame_success(mosaics, complete_image_ascii) {
+        Ok(frame_result) => GetRectanglesResult::Success(frame_result),
+        Err(error) => GetRectanglesResult::ComputationFailed(error),
+    }
 }
 
 impl GetRectanglesCalculation {
@@ -270,9 +281,39 @@ async fn wait_for_result(
 }
 
 async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesResult {
+    use super::funcs::create_complete_image_ascii;
     use super::{
         calculate_eye, calculate_object, calculate_ordinary, deduce_enriched_mosaic,
         deduce_enriched_object,
+    };
+
+    let include_complete_image_ascii = match &session {
+        Session::Eye(session) => {
+            session.basic_params.include_ascii_art()
+                && session.basic_params.include_complete_image_ascii()
+        }
+        Session::Object(session) => {
+            session.basic_params.include_ascii_art()
+                && session.basic_params.include_complete_image_ascii()
+        }
+        Session::Ordinary(session) => {
+            session.basic_params.include_ascii_art()
+                && session.basic_params.include_complete_image_ascii()
+        }
+    };
+    let complete_image_ascii = if include_complete_image_ascii {
+        let frame = image.clone();
+        match tokio::task::spawn_blocking(move || create_complete_image_ascii(&frame)).await {
+            Ok(Ok(ascii_art)) => Some(ascii_art),
+            Ok(Err(error)) => return GetRectanglesResult::ComputationFailed(error),
+            Err(error) => {
+                return GetRectanglesResult::ComputationFailed(format!(
+                    "failed to generate complete-frame ASCII art: {error}"
+                ));
+            }
+        }
+    } else {
+        None
     };
 
     match session {
@@ -286,27 +327,26 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
                             cache.1 = Some(new_cache);
                         }
                     }
-                    let result = tokio::task::spawn_blocking(move || {
-                        GetRectanglesResult::Success(
-                            mosaics
-                                .into_iter()
-                                .map(|mosaic| {
-                                    deduce_enriched_mosaic(
-                                        mosaic.mosaic(),
-                                        mosaic.color().clone(),
-                                        mosaic.label().cloned(),
-                                        result_mode,
-                                    )
-                                })
-                                .collect(),
-                        )
+                    match tokio::task::spawn_blocking(move || {
+                        mosaics
+                            .into_iter()
+                            .map(|mosaic| {
+                                deduce_enriched_mosaic(
+                                    mosaic.mosaic(),
+                                    mosaic.color().clone(),
+                                    mosaic.label().cloned(),
+                                    result_mode,
+                                )
+                            })
+                            .collect::<Vec<_>>()
                     })
-                    .await;
-                    result.unwrap_or_else(|error| {
-                        GetRectanglesResult::ComputationFailed(format!(
+                    .await
+                    {
+                        Ok(mosaics) => frame_result(mosaics, complete_image_ascii),
+                        Err(error) => GetRectanglesResult::ComputationFailed(format!(
                             "failed to enrich eye calculation result: {error}"
-                        ))
-                    })
+                        )),
+                    }
                 }
                 Err(error) => GetRectanglesResult::ComputationFailed(error),
             }
@@ -332,7 +372,7 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
                 })
                 .await;
                 match result {
-                    Ok(Ok(mosaics)) => GetRectanglesResult::Success(mosaics),
+                    Ok(Ok(mosaics)) => frame_result(mosaics, complete_image_ascii),
                     Ok(Err(error)) => GetRectanglesResult::ComputationFailed(error),
                     Err(error) => GetRectanglesResult::ComputationFailed(format!(
                         "failed to enrich object calculation result: {error}"
@@ -343,7 +383,7 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
         },
         Session::Ordinary(ordinary_session) => {
             let color_filters = ordinary_session.color_filters.clone();
-            match tokio::task::spawn_blocking(move || {
+            let mosaics = match tokio::task::spawn_blocking(move || {
                 calculate_ordinary(&ordinary_session, &image)
                     .into_iter()
                     .map(|mosaic| {
@@ -354,12 +394,12 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
                             ordinary_session.results,
                         )
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
             })
             .await
             {
-                Ok(mosaics) if color_filters.is_empty() => GetRectanglesResult::Success(mosaics),
-                Ok(mosaics) if mosaics.is_empty() => GetRectanglesResult::Success(mosaics),
+                Ok(mosaics) if color_filters.is_empty() => mosaics,
+                Ok(mosaics) if mosaics.is_empty() => mosaics,
                 Ok(mosaics) => {
                     let nb_threads = match std::thread::available_parallelism() {
                         Ok(count) => count.get(),
@@ -370,14 +410,17 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
                         }
                     };
                     match filter_by_color(mosaics, color_filters, nb_threads).await {
-                        Ok(mosaics) => GetRectanglesResult::Success(mosaics),
-                        Err(error) => GetRectanglesResult::ComputationFailed(error),
+                        Ok(mosaics) => mosaics,
+                        Err(error) => return GetRectanglesResult::ComputationFailed(error),
                     }
                 }
-                Err(error) => GetRectanglesResult::ComputationFailed(format!(
-                    "ordinary calculation task failed: {error}"
-                )),
-            }
+                Err(error) => {
+                    return GetRectanglesResult::ComputationFailed(format!(
+                        "ordinary calculation task failed: {error}"
+                    ));
+                }
+            };
+            frame_result(mosaics, complete_image_ascii)
         }
     }
 }
@@ -707,6 +750,7 @@ mod tests {
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                include_complete_image_ascii: false,
                 min_area: 0.0,
             },
             EyeParamsInput {
@@ -759,6 +803,7 @@ mod tests {
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                include_complete_image_ascii: false,
                 min_area: 0.0,
             },
         );
@@ -806,6 +851,7 @@ mod tests {
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
             include_ascii_art: true,
+            include_complete_image_ascii: false,
             min_area: 0.0,
         }
     }
@@ -819,6 +865,7 @@ mod tests {
                 gradient_threshold: 15,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
+                include_complete_image_ascii: false,
                 min_area: 0.0,
             },
             Results::Absolute,
@@ -828,7 +875,7 @@ mod tests {
 
     fn success(result: GetRectanglesResult) -> Vec<super::super::EnrichedMosaic> {
         match result {
-            GetRectanglesResult::Success(mosaics) => mosaics,
+            GetRectanglesResult::Success(frame_result) => frame_result.mosaics,
             GetRectanglesResult::SessionNotFound => panic!("session should exist"),
             GetRectanglesResult::ComputationFailed(error) => panic!("calculation failed: {error}"),
         }
