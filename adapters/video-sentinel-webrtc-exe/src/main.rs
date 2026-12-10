@@ -25,7 +25,7 @@ use axum_server::tls_rustls::RustlsConfig;
 use clap::{Parser, ValueEnum};
 use tokio::sync::Mutex;
 
-use frame_publisher::FrameResultPublisher;
+use frame_publisher::{ConsoleFramePublisher, FrameResultPublisher};
 use rabbitmq_publisher::RabbitMqFramePublisher;
 use vs_graphql::graphql::{GraphqlAppState, VideoSentinelSchema, create_schema_with_state};
 use vs_service::service::Service;
@@ -36,6 +36,7 @@ enum OutputMode {
     #[default]
     Graphql,
     Rabbitmq,
+    Console,
 }
 
 #[derive(Parser)]
@@ -153,6 +154,17 @@ async fn run() -> Result<(), Box<dyn Error>> {
             .await
             .map_err(Into::into)
         }
+        OutputMode::Console => whep_receiver::run_forever(
+            common.0,
+            common.1,
+            common.2,
+            common.3,
+            common.4,
+            FrameResultPublisher::Console(ConsoleFramePublisher::default()),
+            common.5,
+        )
+        .await
+        .map_err(Into::into),
     }
 }
 
@@ -230,5 +242,20 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(args.output, OutputMode::Rabbitmq);
+    }
+
+    #[test]
+    fn console_can_be_selected_as_the_output() {
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--output",
+            "console",
+        ])
+        .unwrap();
+        assert_eq!(args.output, OutputMode::Console);
     }
 }
