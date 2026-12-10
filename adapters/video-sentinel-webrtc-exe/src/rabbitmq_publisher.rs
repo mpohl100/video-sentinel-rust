@@ -9,7 +9,7 @@ use serde::Serialize;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 use uuid::Uuid;
-use vs_graphql::graphql::EnrichedMosaicGql;
+use vs_graphql::graphql::{AsciiArtGql, EnrichedMosaicGql};
 
 use crate::frame_publisher::FrameResult;
 
@@ -35,6 +35,8 @@ struct FrameResultEnvelope<Mosaics> {
     message_id: String,
     session_id: String,
     frame_timestamp_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    complete_image_ascii: Option<AsciiArtGql>,
     mosaics: Mosaics,
 }
 
@@ -55,6 +57,7 @@ impl RabbitMqFramePublisher {
             frame.session_id,
             frame.frame_timestamp_ms,
             mosaics,
+            frame.complete_image_ascii.map(Into::into),
         )
         .map_err(|error| format!("failed to serialize RabbitMQ frame result: {error}"))?;
 
@@ -73,12 +76,14 @@ fn serialize_frame_result<Mosaics: Serialize>(
     session_id: String,
     frame_timestamp_ms: i64,
     mosaics: Mosaics,
+    complete_image_ascii: Option<AsciiArtGql>,
 ) -> Result<Vec<u8>, serde_json::Error> {
     serde_json::to_vec(&FrameResultEnvelope {
         schema_version: FRAME_RESULT_SCHEMA_VERSION,
         message_id,
         session_id,
         frame_timestamp_ms,
+        complete_image_ascii,
         mosaics,
     })
 }
@@ -197,7 +202,7 @@ mod tests {
     use vs_core::math::Vec2D;
     use vs_core::mosaics::Results;
     use vs_core::slices::{Color, Rectangle};
-    use vs_graphql::graphql::EnrichedMosaicGql;
+    use vs_graphql::graphql::{AsciiArtGql, EnrichedMosaicGql};
     use vs_service::service::{
         AsciiArt, Circle, EnrichedMosaic, Point, RgbColor, Slice, SliceLine,
     };
@@ -214,6 +219,10 @@ mod tests {
             "session-a".to_owned(),
             1_234,
             mosaics,
+            Some(AsciiArtGql::from(AsciiArt {
+                ascii_str: "whole".to_owned(),
+                color_map: BTreeMap::new(),
+            })),
         )
         .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&payload).unwrap();
@@ -222,6 +231,7 @@ mod tests {
         assert_eq!(value["messageId"], "frame-id");
         assert_eq!(value["sessionId"], "session-a");
         assert_eq!(value["frameTimestampMs"], 1_234);
+        assert_eq!(value["completeImageAscii"]["asciiStr"], "whole");
         assert_eq!(value["mosaics"].as_array().unwrap().len(), 2);
         let first = &value["mosaics"][0];
         for field in [

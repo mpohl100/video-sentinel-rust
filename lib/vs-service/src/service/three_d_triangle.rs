@@ -585,6 +585,7 @@ mod tests {
                     gradient_threshold: 15,
                     num_mosaic_expansions: 1,
                     include_ascii_art: true,
+                    include_complete_image_ascii: false,
                     min_area: 0.0,
                 },
                 Results::Absolute,

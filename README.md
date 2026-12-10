@@ -339,10 +339,16 @@ output path. The stream is newline-delimited JSON (one frame envelope per
 record); stdout contains only JSON, while progress and errors go to stderr.
 Video records include `frameIndex`, `timestampMs`, and `mosaics`; a still-image
 record uses `frameIndex: 0` and `timestampMs: null`. Each mosaic uses the
-GraphQL enriched-mosaic JSON projection.
+GraphQL enriched-mosaic JSON projection. When enabled, each frame record also
+includes `completeImageAscii` for the whole frame. GraphQL `getRectangles`
+returns a frame result object with `completeImageAscii` and `mosaics`; the
+frame-results subscription also exposes the optional frame-level art.
 
 ASCII art is included by default. Use `--no-ascii` to omit it, or
-`--include-ascii-art false` as an explicit compatibility override. Image input
+`--include-ascii-art false` as an explicit compatibility override. Whole-frame
+ASCII is enabled by default when ASCII art is enabled; use
+`--include-complete-image-ascii false` to omit it. When present, its color-to-
+glyph mapping is shared with the enriched mosaics and sub-mosaics. Image input
 and output use OpenCV's available image codecs, selected by the file extension.
 
 ```sh
@@ -562,15 +568,18 @@ The pipeline processes each frame in stages:
 ## Session parameters
 
 The values below are the generic session defaults. GraphQL create-session
-mutations require parameter inputs explicitly, except that
-`minArea` defaults to `0.0`, while `doAdjustSimilarity` and `showSubMosaics`
-default to `true`. ROS 2 YAML applies these defaults when fields are omitted.
+mutations require parameter inputs explicitly, except that `minArea` defaults
+to `0.0`, and `includeAsciiArt`, `includeCompleteImageAscii`,
+`doAdjustSimilarity`, and `showSubMosaics` default to `true`. ROS 2 YAML applies
+these defaults when fields are omitted.
 
 | Parameter | Default | Applies to | What it configures |
 | --- | --- | --- | --- |
 | `do_grayscale` | `true` | All sessions | Converts the input to grayscale before slice detection. |
 | `gradient_threshold` | `15` | All sessions | Gradient cutoff used to identify image slices. |
 | `min_area` | `0.0` | All sessions | Minimum summed slice mass (in pixels) required for a connected component to become a mosaic; components with mass equal to this value are discarded. |
+| `include_ascii_art` | `true` | All sessions | Include ASCII art for enriched mosaics and sub-mosaics. |
+| `include_complete_image_ascii` | `true` | All sessions | Include whole-frame ASCII when `include_ascii_art` is enabled; color-to-glyph keys are shared with mosaic ASCII. |
 | `results` | `absolute` | All sessions | Whether returned mosaic geometry uses image coordinates (`absolute`) or coordinates relative to the image (`relative`). ROS 2 publishing supports only `absolute`. |
 | `tile_x` | `0.1` | Eye and object | Width of each spatial bucketing region as a fraction of the image width; valid values are greater than `0` and at most `1`. |
 | `tile_y` | `0.1` | Eye and object | Height of each spatial bucketing region as a fraction of the image height; valid values are greater than `0` and at most `1`. |
@@ -591,6 +600,12 @@ with reference objects. The video CLI's `--session-id` defaults to
 Set `min_area` in YAML or GraphQL `basicParams`, or use `--min-area` with the
 CLI. Android's `BasicPreviewParams` accepts an optional `min_area`; omitted
 values default to `0.0`.
+
+Set `include_complete_image_ascii` in YAML or GraphQL `basicParams`, or use
+`--include-complete-image-ascii` with the CLI. Android's `BasicPreviewParams`
+accepts this as an optional setting and exposes the result through
+`get_complete_image_ascii()`. Whole-frame ASCII is only produced when
+`include_ascii_art` is also enabled.
 
 Use `doAdjustSimilarity` in GraphQL, `do_adjust_similarity` in YAML, or
 `--do-adjust-similarity false` with the CLI's eye or object subcommand. Android

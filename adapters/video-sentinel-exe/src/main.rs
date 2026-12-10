@@ -19,7 +19,7 @@ use video_rs::{Decoder, Encoder, Frame};
 use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
 use vs_core::slices::{Color, Rectangle, WrappedRgbImage};
-use vs_graphql::graphql::EnrichedMosaicGql;
+use vs_graphql::graphql::{AsciiArtGql, EnrichedMosaicGql};
 use vs_service::service::{
     AddObjectToBeDetectedResult, BasicParamsInput, CreateEyeSessionResult,
     CreateObjectSessionResult, CreateOrdinarySessionResult, EyeParamsInput, GetRectanglesResult,
@@ -63,6 +63,9 @@ struct CliArgs {
     #[arg(long, action = clap::ArgAction::Set, conflicts_with = "no_ascii")]
     include_ascii_art: Option<bool>,
 
+    #[arg(long, action = clap::ArgAction::Set)]
+    include_complete_image_ascii: Option<bool>,
+
     #[arg(long, conflicts_with = "include_ascii_art")]
     no_ascii: bool,
 
@@ -77,6 +80,17 @@ struct CliArgs {
 
     #[command(subcommand)]
     session: Option<SessionArgs>,
+}
+
+fn set_config_complete_image_ascii(config: &mut SessionConfig, value: bool) {
+    match config {
+        SessionConfig::Ordinary { basic_params, .. }
+        | SessionConfig::Eye { basic_params, .. }
+        | SessionConfig::Object { basic_params, .. } => {
+            basic_params.include_complete_image_ascii = value;
+        }
+        SessionConfig::ThreeDTriangle { .. } => {}
+    }
 }
 
 fn i32_from_u32(value: u32) -> i32 {
@@ -253,15 +267,15 @@ async fn process_video(
         eprintln!("processing frame {frame_index} at timestamp {timestamp} ms");
         let wrapped_rgb_image = frame_to_rgb_image(&frame)?;
 
-        let enriched_mosaics = get_rectangles(service, session_id, &wrapped_rgb_image).await?;
+        let frame_result = get_rectangles(service, session_id, &wrapped_rgb_image).await?;
         if args.stream_rectangles {
             let timestamp_ms = timestamp
                 .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
                 .into_value()
                 .ok_or("decoded video frame is missing its timestamp")?;
-            write_frame_record(frame_index, Some(timestamp_ms), enriched_mosaics)?;
+            write_frame_record(frame_index, Some(timestamp_ms), frame_result)?;
         } else {
-            let output_image = draw_rectangles(&wrapped_rgb_image, &enriched_mosaics);
+            let output_image = draw_rectangles(&wrapped_rgb_image, &frame_result.mosaics);
             let output_frame = rgb_image_to_frame(&output_image)?;
             encoder
                 .as_mut()
@@ -299,11 +313,11 @@ async fn process_image(
         .expect("validated image input path");
     let image_path = path_as_str(image_path)?;
     let image = WrappedRgbImage::from_file(image_path)?;
-    let enriched_mosaics = get_rectangles(service, session_id, &image).await?;
+    let frame_result = get_rectangles(service, session_id, &image).await?;
     if args.stream_rectangles {
-        write_frame_record(0, None, enriched_mosaics)?;
+        write_frame_record(0, None, frame_result)?;
     } else {
-        let output_image = draw_rectangles(&image, &enriched_mosaics);
+        let output_image = draw_rectangles(&image, &frame_result.mosaics);
         let output_path = args
             .output_image
             .as_deref()
@@ -318,9 +332,9 @@ async fn get_rectangles(
     service: &mut Service,
     session_id: &str,
     image: &WrappedRgbImage,
-) -> Result<Vec<vs_service::service::EnrichedMosaic>, Box<dyn Error>> {
+) -> Result<vs_service::service::GetRectanglesSuccess, Box<dyn Error>> {
     match service.get_rectangles(session_id, image.clone()).await {
-        GetRectanglesResult::Success(mosaics) => Ok(mosaics),
+        GetRectanglesResult::Success(frame_result) => Ok(frame_result),
         GetRectanglesResult::SessionNotFound => {
             Err(format!("session {session_id} not found").into())
         }
@@ -344,15 +358,17 @@ fn draw_rectangles(
 struct FrameEnvelope {
     frame_index: usize,
     timestamp_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    complete_image_ascii: Option<AsciiArtGql>,
     mosaics: Vec<EnrichedMosaicGql>,
 }
 
 fn write_frame_record(
     frame_index: usize,
     timestamp_ms: Option<i64>,
-    mosaics: Vec<vs_service::service::EnrichedMosaic>,
+    frame_result: vs_service::service::GetRectanglesSuccess,
 ) -> Result<(), Box<dyn Error>> {
-    let output = serialize_frame_record(frame_index, timestamp_ms, mosaics)?;
+    let output = serialize_frame_record(frame_index, timestamp_ms, frame_result)?;
     writeln!(io::stdout().lock(), "{output}")?;
     Ok(())
 }
@@ -360,12 +376,13 @@ fn write_frame_record(
 fn serialize_frame_record(
     frame_index: usize,
     timestamp_ms: Option<i64>,
-    mosaics: Vec<vs_service::service::EnrichedMosaic>,
+    frame_result: vs_service::service::GetRectanglesSuccess,
 ) -> Result<String, serde_json::Error> {
     let envelope = FrameEnvelope {
         frame_index,
         timestamp_ms,
-        mosaics: mosaics.into_iter().map(Into::into).collect(),
+        complete_image_ascii: frame_result.complete_image_ascii.map(Into::into),
+        mosaics: frame_result.mosaics.into_iter().map(Into::into).collect(),
     };
     serde_json::to_string(&envelope)
 }
@@ -385,6 +402,9 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Bo
         }
         if let Some(include_ascii_art) = ascii_art_override(args) {
             set_config_ascii_art(&mut config, include_ascii_art);
+        }
+        if let Some(include_complete_image_ascii) = args.include_complete_image_ascii {
+            set_config_complete_image_ascii(&mut config, include_complete_image_ascii);
         }
         let session_id = config.id().to_owned();
         config.configure_service(service)?;
@@ -503,6 +523,7 @@ fn basic_params_input(args: &CliArgs) -> BasicParamsInput {
         gradient_threshold: args.gradient_threshold.unwrap_or(15),
         num_mosaic_expansions: args.num_mosaic_expansions.unwrap_or(1),
         include_ascii_art: ascii_art_override(args).unwrap_or(true),
+        include_complete_image_ascii: args.include_complete_image_ascii.unwrap_or(true),
         min_area: args.min_area.unwrap_or(0.0),
     }
 }
@@ -706,6 +727,7 @@ mod tests {
         let default_params = basic_params_input(&default_args);
         assert_eq!(default_params.num_mosaic_expansions, 1);
         assert!(default_params.include_ascii_art);
+        assert!(default_params.include_complete_image_ascii);
         assert_eq!(default_params.min_area, 0.0);
 
         let explicit_args = CliArgs::try_parse_from([
@@ -720,6 +742,33 @@ mod tests {
         ])
         .expect("CLI args with explicit expansions should parse");
         assert_eq!(basic_params_input(&explicit_args).num_mosaic_expansions, 3);
+    }
+
+    #[test]
+    fn complete_image_ascii_defaults_on_and_can_be_disabled() {
+        let default_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(basic_params_input(&default_args).include_complete_image_ascii);
+
+        let disabled_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "--include-complete-image-ascii",
+            "false",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(!basic_params_input(&disabled_args).include_complete_image_ascii);
     }
 
     #[test]
@@ -905,12 +954,44 @@ mod tests {
 
     #[test]
     fn frame_records_use_camel_case_ndjson_envelopes_with_nullable_timestamps() {
-        let json = serialize_frame_record(0, None, Vec::new())
-            .expect("an empty frame record should serialize");
+        let json = serialize_frame_record(
+            0,
+            None,
+            vs_service::service::GetRectanglesSuccess {
+                mosaics: Vec::new(),
+                complete_image_ascii: None,
+            },
+        )
+        .expect("an empty frame record should serialize");
         let value: serde_json::Value =
             serde_json::from_str(&json).expect("frame record should be valid JSON");
         assert_eq!(value["frameIndex"], 0);
         assert!(value["timestampMs"].is_null());
         assert_eq!(value["mosaics"], serde_json::json!([]));
+        assert!(value.get("completeImageAscii").is_none());
+    }
+
+    #[test]
+    fn frame_records_include_complete_image_ascii_when_present() {
+        let frame_result = vs_service::service::GetRectanglesSuccess {
+            mosaics: Vec::new(),
+            complete_image_ascii: Some(vs_service::service::AsciiArt {
+                ascii_str: "ab".to_owned(),
+                color_map: std::collections::BTreeMap::from([(
+                    'a',
+                    vs_service::service::RgbColor {
+                        red: 12,
+                        green: 34,
+                        blue: 56,
+                    },
+                )]),
+            }),
+        };
+        let json = serialize_frame_record(1, Some(100), frame_result)
+            .expect("frame record with ASCII should serialize");
+        let value: serde_json::Value =
+            serde_json::from_str(&json).expect("frame record should be valid JSON");
+        assert_eq!(value["completeImageAscii"]["asciiStr"], "ab");
+        assert_eq!(value["completeImageAscii"]["colorMap"]["a"]["green"], 34);
     }
 }

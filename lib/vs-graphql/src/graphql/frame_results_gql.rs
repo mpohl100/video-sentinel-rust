@@ -6,14 +6,15 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::service::EnrichedMosaic;
+use crate::service::{AsciiArt, EnrichedMosaic};
 
-use super::EnrichedMosaicGql;
+use super::{AsciiArtGql, EnrichedMosaicGql};
 
 #[derive(async_graphql::SimpleObject, Clone)]
 pub struct FrameResultsGql {
     session_id: String,
     frame_timestamp_ms: i64,
+    complete_image_ascii: Option<AsciiArtGql>,
     mosaics: Vec<EnrichedMosaicGql>,
 }
 
@@ -22,10 +23,12 @@ impl FrameResultsGql {
         session_id: String,
         frame_timestamp_ms: i64,
         mosaics: Vec<EnrichedMosaic>,
+        complete_image_ascii: Option<AsciiArt>,
     ) -> Self {
         Self {
             session_id,
             frame_timestamp_ms,
+            complete_image_ascii: complete_image_ascii.map(Into::into),
             mosaics: mosaics.into_iter().map(Into::into).collect(),
         }
     }

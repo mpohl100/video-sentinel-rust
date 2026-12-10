@@ -6,11 +6,17 @@
     clippy::unused_async_trait_impl
 )]
 
-use super::EnrichedMosaic;
+use super::{AsciiArt, EnrichedMosaic};
+
+#[derive(Clone)]
+pub struct GetRectanglesSuccess {
+    pub mosaics: Vec<EnrichedMosaic>,
+    pub complete_image_ascii: Option<AsciiArt>,
+}
 
 #[derive(Clone)]
 pub enum GetRectanglesResult {
-    Success(Vec<EnrichedMosaic>),
+    Success(GetRectanglesSuccess),
     SessionNotFound,
     ComputationFailed(String),
 }

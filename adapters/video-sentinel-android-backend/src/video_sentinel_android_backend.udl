@@ -14,6 +14,7 @@ dictionary BasicPreviewParams {
     u8 gradient_threshold;
     u32 num_mosaic_expansions;
     boolean? include_ascii_art;
+    boolean? include_complete_image_ascii;
     f64? min_area;
 };
 dictionary PreviewRgbColor {
@@ -77,6 +78,7 @@ interface VideoPreview {
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
     [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    [Throws=PreviewError] PreviewAsciiArt? get_complete_image_ascii();
     PreviewRectangle get_red_rectangle();
     [Throws=PreviewError] void update_calculation_status();
     void adjust_task_graph();
@@ -89,6 +91,7 @@ interface EyePreview {
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
     [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    [Throws=PreviewError] PreviewAsciiArt? get_complete_image_ascii();
     PreviewRectangle get_red_rectangle();
     [Throws=PreviewError] void update_calculation_status();
     void adjust_task_graph();
@@ -103,6 +106,7 @@ interface ScanningPreview {
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
     [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    [Throws=PreviewError] PreviewAsciiArt? get_complete_image_ascii();
     PreviewRectangle get_red_rectangle();
     [Throws=PreviewError] void update_calculation_status();
     void adjust_task_graph();
@@ -116,6 +120,7 @@ interface SingleShapePreview {
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
     [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    [Throws=PreviewError] PreviewAsciiArt? get_complete_image_ascii();
     PreviewRectangle get_red_rectangle();
     [Throws=PreviewError] void update_calculation_status();
     void adjust_task_graph();
@@ -128,6 +133,7 @@ interface MultipleObjectPreview {
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
     [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    [Throws=PreviewError] PreviewAsciiArt? get_complete_image_ascii();
     PreviewRectangle get_red_rectangle();
     [Throws=PreviewError] void update_calculation_status();
     void adjust_task_graph();
@@ -141,6 +147,7 @@ interface ScannedObjectPreview {
     [Throws=PreviewError] FrameCalculationStatus get_frame_calculation_status();
     [Throws=PreviewError] RectanglesQueryStatus get_rectangles_query_status();
     [Throws=PreviewError] sequence<PreviewRectangle> get_all_rectangles();
+    [Throws=PreviewError] PreviewAsciiArt? get_complete_image_ascii();
     PreviewRectangle get_red_rectangle();
     [Throws=PreviewError] void update_calculation_status();
     void adjust_task_graph();

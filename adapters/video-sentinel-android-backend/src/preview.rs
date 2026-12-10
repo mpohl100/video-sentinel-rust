@@ -103,8 +103,10 @@ pub struct BasicPreviewParams {
     pub gradient_threshold: u8,
     /// Number of slice-matrix expansions applied when constructing mosaics.
     pub num_mosaic_expansions: u32,
-    /// Retained for compatibility; Android previews always disable ASCII art.
+    /// Include ASCII art in preview results; defaults to false.
     pub include_ascii_art: Option<bool>,
+    /// Include whole-frame ASCII when ASCII art is enabled; defaults to true.
+    pub include_complete_image_ascii: Option<bool>,
     /// Minimum slice mass required for a mosaic; defaults to zero.
     pub min_area: Option<f64>,
 }
@@ -114,7 +116,8 @@ impl From<BasicPreviewParams> for BasicParamsInput {
             do_grayscale: p.do_grayscale,
             gradient_threshold: p.gradient_threshold,
             num_mosaic_expansions: p.num_mosaic_expansions,
-            include_ascii_art: false,
+            include_ascii_art: p.include_ascii_art.unwrap_or(false),
+            include_complete_image_ascii: p.include_complete_image_ascii.unwrap_or(true),
             min_area: p.min_area.unwrap_or(0.0),
         }
     }
@@ -314,6 +317,8 @@ struct PreviewState {
     query: RectanglesQueryStatus,
     /// Results from the last completed calculation.
     rectangles: Vec<PreviewRectangle>,
+    /// Whole-frame ASCII from the last completed calculation.
+    complete_image_ascii: Option<PreviewAsciiArt>,
     /// Signal used to ensure local results are stored before reporting completion.
     completion: Option<watch::Receiver<bool>>,
     /// Detailed failure message from the service.
@@ -486,6 +491,16 @@ impl PreviewCore {
         }
         Ok(rectangles)
     }
+    fn get_complete_image_ascii(&self) -> Result<Option<PreviewAsciiArt>, PreviewError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PreviewError::ServiceLockPoisoned)?;
+        if state.error.is_some() {
+            return Err(PreviewError::CalculationFailed);
+        }
+        Ok(state.complete_image_ascii.clone())
+    }
     /// Reads the local rectangles-query transition.
     fn query_status(&self) -> Result<RectanglesQueryStatus, PreviewError> {
         self.state
@@ -638,14 +653,36 @@ fn save_result(state: &Mutex<PreviewState>, result: GetRectanglesResult) {
         Err(poisoned) => poisoned.into_inner(),
     };
     match result {
-        GetRectanglesResult::Success(mosaics) => {
-            state.rectangles = convert_rectangles(mosaics);
+        GetRectanglesResult::Success(frame_result) => {
+            state.rectangles = convert_rectangles(frame_result.mosaics);
+            state.complete_image_ascii = frame_result
+                .complete_image_ascii
+                .map(convert_preview_ascii_art);
             state.error = None;
         }
         GetRectanglesResult::SessionNotFound => {
             state.error = Some("service session disappeared during calculation".to_owned());
         }
         GetRectanglesResult::ComputationFailed(message) => state.error = Some(message),
+    }
+}
+fn convert_preview_ascii_art(ascii_art: vs_service::service::AsciiArt) -> PreviewAsciiArt {
+    PreviewAsciiArt {
+        ascii_str: ascii_art.ascii_str,
+        color_map: ascii_art
+            .color_map
+            .into_iter()
+            .map(|(key, color)| {
+                (
+                    key.to_string(),
+                    PreviewRgbColor {
+                        red: color.red,
+                        green: color.green,
+                        blue: color.blue,
+                    },
+                )
+            })
+            .collect(),
     }
 }
 /// Configures an ordinary session and returns its generated identifier.
@@ -898,6 +935,13 @@ impl ScanningPreview {
     pub fn get_all_rectangles(&self) -> Result<Vec<PreviewRectangle>, PreviewError> {
         self.core.get_all_rectangles()
     }
+    /// Returns complete-frame ASCII from the most recent calculation, if enabled.
+    ///
+    /// # Errors
+    /// Returns `PreviewError` if this operation cannot be completed.
+    pub fn get_complete_image_ascii(&self) -> Result<Option<PreviewAsciiArt>, PreviewError> {
+        self.core.get_complete_image_ascii()
+    }
     /// Returns the red rectangle in frame coordinates, or its relative configuration beforehand.
     pub fn get_red_rectangle(&self) -> PreviewRectangle {
         self.core.red_rectangle()
@@ -1052,6 +1096,15 @@ macro_rules! common_preview_methods {
             /// Returns `PreviewError` if this operation cannot be completed.
             pub fn get_all_rectangles(&self) -> Result<Vec<PreviewRectangle>, PreviewError> {
                 self.core.get_all_rectangles()
+            }
+            /// Returns complete-frame ASCII from the most recent calculation, if enabled.
+            ///
+            /// # Errors
+            /// Returns `PreviewError` if this operation cannot be completed.
+            pub fn get_complete_image_ascii(
+                &self,
+            ) -> Result<Option<PreviewAsciiArt>, PreviewError> {
+                self.core.get_complete_image_ascii()
             }
             /// Returns the default red rectangle for non-scanning previews.
             pub fn get_red_rectangle(&self) -> PreviewRectangle {
@@ -1226,6 +1279,25 @@ impl ScannedObjectPreview {
             self.single.core.get_all_rectangles()
         }
     }
+    /// Returns complete-frame ASCII from the selected preview's most recent calculation.
+    ///
+    /// # Errors
+    /// Returns `PreviewError` if this operation cannot be completed.
+    pub fn get_complete_image_ascii(&self) -> Result<Option<PreviewAsciiArt>, PreviewError> {
+        let active = self
+            .scanning_active
+            .lock()
+            .map_err(|_| PreviewError::ServiceLockPoisoned)?;
+        if *active {
+            self.scanning
+                .lock()
+                .map_err(|_| PreviewError::ServiceLockPoisoned)?
+                .core
+                .get_complete_image_ascii()
+        } else {
+            self.single.core.get_complete_image_ascii()
+        }
+    }
     /// Returns the frame-scaled red rectangle, or its relative configuration before a frame.
     pub fn get_red_rectangle(&self) -> PreviewRectangle {
         match self.scanning.lock() {
@@ -1358,6 +1430,7 @@ mod tests {
             gradient_threshold: 15,
             num_mosaic_expansions: 1,
             include_ascii_art: Some(true),
+            include_complete_image_ascii: Some(true),
             min_area: None,
         }
     }
@@ -1497,15 +1570,18 @@ mod tests {
     }
 
     #[test]
-    fn android_previews_always_disable_ascii_art() {
-        for include_ascii_art in [None, Some(true), Some(false)] {
+    fn android_previews_honor_ascii_settings() {
+        for (include_ascii_art, expected) in
+            [(None, false), (Some(true), true), (Some(false), false)]
+        {
             let input: BasicParamsInput = BasicPreviewParams {
                 include_ascii_art,
                 ..basic()
             }
             .into();
 
-            assert!(!input.include_ascii_art);
+            assert_eq!(input.include_ascii_art, expected);
+            assert!(input.include_complete_image_ascii);
         }
     }
 
@@ -1632,6 +1708,12 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(status, FrameCalculationStatus::Done);
+        let complete_image_ascii = preview
+            .get_complete_image_ascii()
+            .unwrap()
+            .expect("complete-frame ASCII should be enabled");
+        assert_eq!(complete_image_ascii.ascii_str.lines().count(), 16);
+        assert_eq!(complete_image_ascii.color_map["a"].red, 255);
         let _rectangles = preview.get_all_rectangles().unwrap();
         assert_eq!(
             preview.get_rectangles_query_status().unwrap(),

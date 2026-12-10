@@ -53,7 +53,7 @@ fn get_rectangles_benchmarks(c: &mut criterion::Criterion) {
         |image| match benchmark_runtime()
             .block_on(ordinary_service.get_rectangles("ordinary", image))
         {
-            GetRectanglesResult::Success(rectangles) => rectangles.len(),
+            GetRectanglesResult::Success(frame_result) => frame_result.mosaics.len(),
             _ => panic!("ordinary benchmark should succeed"),
         },
     );
@@ -70,7 +70,7 @@ fn get_rectangles_benchmarks(c: &mut criterion::Criterion) {
             frames[index].image.clone()
         },
         |image| match benchmark_runtime().block_on(eye_service.get_rectangles("eye", image)) {
-            GetRectanglesResult::Success(rectangles) => rectangles.len(),
+            GetRectanglesResult::Success(frame_result) => frame_result.mosaics.len(),
             _ => panic!("eye benchmark should succeed"),
         },
     );
@@ -87,7 +87,7 @@ fn get_rectangles_benchmarks(c: &mut criterion::Criterion) {
             frames[index].image.clone()
         },
         |image| match benchmark_runtime().block_on(object_service.get_rectangles("object", image)) {
-            GetRectanglesResult::Success(rectangles) => rectangles.len(),
+            GetRectanglesResult::Success(frame_result) => frame_result.mosaics.len(),
             _ => panic!("object benchmark should succeed"),
         },
     );

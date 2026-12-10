@@ -5,7 +5,7 @@ use vs_math3d::math::Vec3d;
 use vs_service::service::{
     AddColorFilterResult, AddObjectToBeDetectedResult, BasicParamsInput, EnrichedMosaic,
     GetRectanglesResult, MosaicType, ObjectDetectionParamsInput, RgbColor, Service,
-    TileParamsInput, TraceParamsInput,
+    TileParamsInput, TraceParamsInput, UpdateBasicParamsResult,
 };
 
 fn rgb(red: u8, green: u8, blue: u8) -> RgbColor {
@@ -25,6 +25,7 @@ fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
             include_ascii_art,
+            include_complete_image_ascii: false,
             min_area: 0.0,
         },
         ObjectDetectionParamsInput {
@@ -79,7 +80,7 @@ fn reference_colors(service: &Service) -> Vec<Vec3d> {
 
 async fn rectangles(service: &Service, image: WrappedRgbImage) -> Vec<EnrichedMosaic> {
     match service.get_rectangles("object", image).await {
-        GetRectanglesResult::Success(mosaics) => mosaics,
+        GetRectanglesResult::Success(frame_result) => frame_result.mosaics,
         GetRectanglesResult::SessionNotFound => panic!("missing session"),
         GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
     }
@@ -201,6 +202,20 @@ fn reference_limit_keeps_all_mosaics_but_caps_the_comparison_view() {
 #[tokio::test]
 async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
     let mut service = new_service();
+    assert!(matches!(
+        service.update_basic_params(
+            "object",
+            BasicParamsInput {
+                do_grayscale: false,
+                gradient_threshold: 15,
+                num_mosaic_expansions: 0,
+                include_ascii_art: true,
+                include_complete_image_ascii: true,
+                min_area: 0.0,
+            },
+        ),
+        UpdateBasicParamsResult::Success
+    ));
     service.update_object_detection_params(
         "object",
         ObjectDetectionParamsInput {
@@ -246,7 +261,39 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
         }
         image
     };
-    let matches = rectangles(&service, scene([0, 255, 0])).await;
+    let frame_result = match service.get_rectangles("object", scene([0, 255, 0])).await {
+        GetRectanglesResult::Success(frame_result) => frame_result,
+        GetRectanglesResult::SessionNotFound => panic!("missing session"),
+        GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
+    };
+    let complete_image_ascii = frame_result
+        .complete_image_ascii
+        .as_ref()
+        .expect("complete-frame ASCII should be enabled");
+    let glyph_by_color = complete_image_ascii
+        .color_map
+        .iter()
+        .map(|(glyph, color)| ([color.red, color.green, color.blue], *glyph))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let matches = &frame_result.mosaics;
+    for ascii_art in matches
+        .iter()
+        .filter_map(|mosaic| mosaic.ascii_art.as_ref())
+        .chain(
+            matches
+                .iter()
+                .flat_map(|mosaic| &mosaic.sub_mosaics)
+                .filter_map(|mosaic| mosaic.ascii_art.as_ref()),
+        )
+    {
+        for (glyph, color) in &ascii_art.color_map {
+            assert_eq!(
+                glyph_by_color.get(&[color.red, color.green, color.blue]),
+                Some(glyph),
+                "mosaic and nested sub-mosaic glyphs should match complete-frame colors"
+            );
+        }
+    }
     assert!(
         !matches.is_empty(),
         "the two matching shapes should form a candidate"
@@ -370,6 +417,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
             include_ascii_art: false,
+            include_complete_image_ascii: false,
             min_area: 0.0,
         },
         ObjectDetectionParamsInput {
@@ -415,12 +463,13 @@ async fn slice_colors_are_calculated_only_for_ascii_art_or_object_detection() {
             gradient_threshold: 15,
             num_mosaic_expansions: 0,
             include_ascii_art: false,
+            include_complete_image_ascii: false,
             min_area: 0.0,
         },
         Results::Absolute,
     );
     let ordinary_mosaics = match ordinary.get_rectangles("ordinary", image.clone()).await {
-        GetRectanglesResult::Success(mosaics) => mosaics,
+        GetRectanglesResult::Success(frame_result) => frame_result.mosaics,
         GetRectanglesResult::SessionNotFound => panic!("missing ordinary session"),
         GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
     };
