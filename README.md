@@ -202,6 +202,25 @@ frame's RTP timestamp clock (the first received timestamp is zero); it is not
 wall-clock time. Each event contains every enriched mosaic produced for that
 single video frame.
 
+### Console frame-result output
+
+Select `--output console` to stream one JSON record per processed frame to
+stdout, using the same camelCase envelope as
+`video-sentinel-exe --stream-rectangles`:
+
+```sh
+cargo run --release -p video-sentinel-webrtc-exe -- \
+  --whep-url 'https://media.example/whep/camera-1' \
+  --config apps/video-sentinel-webrtc-exe/config/session.example.yaml \
+  --output console > frames.ndjson
+```
+
+Each line contains `frameIndex`, `timestampMs`, optional
+`completeImageAscii`, and `mosaics`. The zero-based `frameIndex` increases
+across WHEP reconnects for the lifetime of the executable. The timestamp is
+the stream-relative RTP-clock timestamp; progress and errors are written to
+stderr so stdout remains usable as newline-delimited JSON.
+
 ### RabbitMQ frame-result publishing
 
 Select RabbitMQ instead of GraphQL with `--output rabbitmq`. Supply the broker
