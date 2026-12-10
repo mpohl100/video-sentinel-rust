@@ -280,12 +280,19 @@ pub fn trace_params() -> TraceParams {
 
 #[must_use]
 pub fn eye_params() -> EyeParams {
-    EyeParams::new(TileParams::new(0.5, 0.5), 0.25, trace_params(), 0.9)
+    EyeParams::new(TileParams::new(0.5, 0.5), 0.25, trace_params(), 0.9, true)
 }
 
 #[must_use]
 pub fn object_detection_params() -> ObjectDetectionParams {
-    ObjectDetectionParams::new(TileParams::new(0.5, 0.5), 0.25, trace_params(), 0.9, true)
+    ObjectDetectionParams::new(
+        TileParams::new(0.5, 0.5),
+        0.25,
+        trace_params(),
+        0.9,
+        true,
+        true,
+    )
 }
 
 #[must_use]
@@ -308,6 +315,7 @@ pub fn eye_params_input() -> EyeParamsInput {
         bucket_delta: 0.25,
         trace_params: TraceParamsInput { num_skeleton: 12 },
         target_similarity: 0.9,
+        do_adjust_similarity: true,
     }
 }
 
@@ -321,6 +329,7 @@ pub fn object_detection_params_input() -> ObjectDetectionParamsInput {
         bucket_delta: 0.25,
         trace_params: TraceParamsInput { num_skeleton: 12 },
         target_similarity: 0.9,
+        do_adjust_similarity: true,
         show_sub_mosaics: true,
     }
 }
@@ -427,7 +436,10 @@ pub fn trace_fixture() -> &'static TraceFixture {
         let mut primary_trace = Trace::new_from_mosaic(&primary_mosaic, params);
         let mut secondary_trace = Trace::new_from_mosaic(&secondary_mosaic, params);
         // Comparing once populates the ratio lines so benches measure only the comparison.
-        let _ = primary_trace.compare_with(0.0, &mut secondary_trace);
+        let _ = primary_trace.compare_with(
+            vs_core::traces::ComparisonParams::new(0.0, true),
+            &mut secondary_trace,
+        );
         TraceFixture {
             primary_mosaic,
             secondary_mosaic,
@@ -503,6 +515,7 @@ pub fn detection_fixture() -> &'static DetectionFixture {
             0.2,
             TraceParams::new(12),
             0.8,
+            true,
             true,
         );
         let bucketed_mosaics = benchmark_runtime()

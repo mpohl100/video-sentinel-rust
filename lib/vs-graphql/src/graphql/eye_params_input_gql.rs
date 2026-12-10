@@ -17,6 +17,8 @@ pub struct EyeParamsInputGql {
     bucket_delta: f64,
     trace_params: TraceParamsInputGql,
     target_similarity: f64,
+    #[graphql(default = true)]
+    do_adjust_similarity: bool,
 }
 
 impl From<EyeParamsInputGql> for EyeParamsInput {
@@ -26,6 +28,7 @@ impl From<EyeParamsInputGql> for EyeParamsInput {
             bucket_delta: value.bucket_delta,
             trace_params: value.trace_params.into(),
             target_similarity: value.target_similarity,
+            do_adjust_similarity: value.do_adjust_similarity,
         }
     }
 }

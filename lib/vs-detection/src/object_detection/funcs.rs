@@ -12,7 +12,7 @@ use crate::mosaics::ColoredRectangle;
 use crate::mosaics::Results;
 use crate::slices::Color;
 use crate::slices::{Rectangle, WrappedRelativeRectangle};
-use crate::traces::Trace;
+use crate::traces::{ComparisonParams, Trace};
 #[cfg(test)]
 use num_traits::ToPrimitive;
 use vs_math2d::math::Vec2D;
@@ -35,6 +35,10 @@ pub fn detect_objects(
     surrounding_rectangle: Rectangle,
     results: Results,
 ) -> Vec<ColoredRectangle> {
+    let comparison_params = ComparisonParams::new(
+        object_detection_params.target_similarity,
+        object_detection_params.do_adjust_similarity,
+    );
     let comparison_mosaics = reference_object.get_mosaics_for_comparison();
     if comparison_mosaics.is_empty() {
         return Vec::new();
@@ -46,7 +50,7 @@ pub fn detect_objects(
         .into_iter()
         .filter(|candidate| {
             let candidate_trace = candidate.get_trace();
-            candidate_trace.compare_with(object_detection_params.target_similarity, biggest_trace)
+            candidate_trace.compare_with(comparison_params, biggest_trace)
                 >= object_detection_params.target_similarity
         })
         .map(|candidate| ReferenceObject::new("dummy_id".to_string(), vec![candidate]))
@@ -108,8 +112,7 @@ pub fn detect_objects(
                 .into_iter()
                 .filter(|next_mosaic_candidate| {
                     let next_candidate_trace = next_mosaic_candidate.get_trace();
-                    next_candidate_trace
-                        .compare_with(object_detection_params.target_similarity, current_trace)
+                    next_candidate_trace.compare_with(comparison_params, current_trace)
                         >= object_detection_params.target_similarity
                 })
                 .collect();
@@ -128,10 +131,9 @@ pub fn detect_objects(
                     &current_candidate_mosaics,
                     object_detection_params.trace_params,
                 );
-                if current_candidate_reference_object_trace.compare_with(
-                    object_detection_params.target_similarity,
-                    &mut current_reference_object_trace,
-                ) >= object_detection_params.target_similarity
+                if current_candidate_reference_object_trace
+                    .compare_with(comparison_params, &mut current_reference_object_trace)
+                    >= object_detection_params.target_similarity
                 {
                     new_candidate_reference_objects.push(current_candidate_reference_object);
                 }

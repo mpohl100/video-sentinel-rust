@@ -64,6 +64,7 @@ mod tests {
             bucket_delta: 0.25,
             trace_params: trace_params_input(),
             target_similarity: 0.9,
+            do_adjust_similarity: true,
         }
     }
 
@@ -73,6 +74,7 @@ mod tests {
             bucket_delta: 0.25,
             trace_params: trace_params_input(),
             target_similarity: 0.9,
+            do_adjust_similarity: true,
             show_sub_mosaics: true,
         }
     }
@@ -156,6 +158,39 @@ mod tests {
             ),
             CreateObjectSessionResult::SessionAlreadyExists
         ));
+    }
+
+    #[test]
+    fn similarity_adjustment_survives_session_creation_and_individual_updates() {
+        let mut service = Service::new();
+        let mut eye = eye_params_input();
+        let mut object = object_detection_params_input();
+        eye.do_adjust_similarity = false;
+        object.do_adjust_similarity = false;
+        service.create_eye_session("eye", basic_params_input(), eye, Results::Absolute);
+        service.create_object_session("object", basic_params_input(), object, Results::Absolute);
+        assert!(matches!(
+            service.update_target_similarity("eye", 0.8),
+            TargetSimilarityUpdateResult::Success
+        ));
+        assert!(matches!(
+            service.update_target_similarity("object", 0.8),
+            TargetSimilarityUpdateResult::Success
+        ));
+        assert!(
+            !service
+                .get_eye_session("eye")
+                .unwrap()
+                .eye_params
+                .do_adjust_similarity
+        );
+        assert!(
+            !service
+                .get_object_session("object")
+                .unwrap()
+                .object_detection_params
+                .do_adjust_similarity
+        );
     }
 
     #[test]
@@ -276,6 +311,7 @@ mod tests {
                     bucket_delta: 0.3,
                     trace_params: TraceParamsInput { num_skeleton: 30 },
                     target_similarity: 0.88,
+                    do_adjust_similarity: false,
                 },
             ),
             EyeParamsUpdateResult::Success
@@ -283,6 +319,13 @@ mod tests {
         assert_float_eq(service.get_bucket_delta("eye").unwrap(), 0.3);
         assert_eq!(service.get_trace_params("eye").unwrap().num_skeleton(), 30);
         assert_float_eq(service.get_target_similarity("eye").unwrap(), 0.88);
+        assert!(
+            !service
+                .get_eye_session("eye")
+                .unwrap()
+                .eye_params
+                .do_adjust_similarity
+        );
         assert!(matches!(
             service.update_eye_params("ordinary", eye_params_input()),
             EyeParamsUpdateResult::SessionTypeDoesNotSupportEyeParams
@@ -299,6 +342,7 @@ mod tests {
                     bucket_delta: 0.5,
                     trace_params: TraceParamsInput { num_skeleton: 20 },
                     target_similarity: 0.91,
+                    do_adjust_similarity: false,
                     show_sub_mosaics: true,
                 },
             ),
@@ -314,6 +358,13 @@ mod tests {
             20
         );
         assert_float_eq(service.get_target_similarity("object").unwrap(), 0.91);
+        assert!(
+            !service
+                .get_object_session("object")
+                .unwrap()
+                .object_detection_params
+                .do_adjust_similarity
+        );
         assert!(matches!(
             service.update_object_detection_params("eye", object_detection_params_input()),
             ObjectDetectionParamsUpdateResult::SessionTypeDoesNotSupportObjectDetectionParams

@@ -30,6 +30,7 @@ dictionary EyePreviewParams {
     f64 bucket_delta;
     u64 num_skeleton;
     f64 target_similarity;
+    boolean? do_adjust_similarity;
 };
 dictionary ObjectPreviewParams {
     f64 tile_x;
@@ -37,6 +38,7 @@ dictionary ObjectPreviewParams {
     f64 bucket_delta;
     u64 num_skeleton;
     f64 target_similarity;
+    boolean? do_adjust_similarity;
     boolean? show_sub_mosaics;
 };
 dictionary ReferenceObjectInput {

@@ -129,6 +129,9 @@ struct TrackingParamsArgs {
 
     #[arg(long, default_value_t = 0.7)]
     target_similarity: f64,
+
+    #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+    do_adjust_similarity: bool,
 }
 
 #[derive(clap::Args, Clone)]
@@ -561,6 +564,7 @@ fn to_eye_params_input(args: &TrackingParamsArgs) -> EyeParamsInput {
             num_skeleton: args.num_skeleton,
         },
         target_similarity: args.target_similarity,
+        do_adjust_similarity: args.do_adjust_similarity,
     }
 }
 
@@ -575,6 +579,7 @@ fn to_object_params_input(args: &ObjectDetectionArgs) -> ObjectDetectionParamsIn
             num_skeleton: args.tracking.num_skeleton,
         },
         target_similarity: args.tracking.target_similarity,
+        do_adjust_similarity: args.tracking.do_adjust_similarity,
         show_sub_mosaics: args.show_sub_mosaics,
     }
 }
@@ -680,6 +685,7 @@ mod tests {
             panic!("expected eye session");
         };
         assert!((params.bucket_delta - 0.05).abs() < f64::EPSILON);
+        assert!(super::to_eye_params_input(&params).do_adjust_similarity);
     }
 
     #[test]
@@ -777,6 +783,40 @@ mod tests {
             panic!("expected object session");
         };
         assert!(!disabled_object.show_sub_mosaics);
+    }
+
+    #[test]
+    fn cli_disables_similarity_adjustment_for_eye_and_object() {
+        for session in ["eye", "object"] {
+            let mut args = vec![
+                "video-sentinel-exe",
+                "--input-video",
+                "in.mp4",
+                "--output-video",
+                "out.mp4",
+                session,
+                "--do-adjust-similarity",
+                "false",
+            ];
+            if session == "object" {
+                args.extend([
+                    "--object-file",
+                    "target.png",
+                    "--object-rectangle",
+                    "0,0,1,1",
+                ]);
+            }
+            let parsed = CliArgs::try_parse_from(args).unwrap();
+            match parsed.session.unwrap() {
+                SessionArgs::Eye(params) => {
+                    assert!(!super::to_eye_params_input(&params).do_adjust_similarity);
+                }
+                SessionArgs::Object(params) => {
+                    assert!(!super::to_object_params_input(&params).do_adjust_similarity);
+                }
+                SessionArgs::Ordinary => panic!("expected detection session"),
+            }
+        }
     }
 
     #[test]

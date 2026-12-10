@@ -26,6 +26,6 @@ pub use ratio_line::RatioLine;
 pub use skeleton::Skeleton;
 use tag::Tag;
 use tagged_ratio::TaggedRatio;
-pub use trace::Trace;
+pub use trace::{ComparisonParams, Trace};
 pub use trace_params::TraceParams;
 pub use wrapped_trace::WrappedTrace;

@@ -14,7 +14,7 @@ use crate::mosaics::WrappedRelativeMosaic;
 use crate::slices::Color;
 use crate::slices::Rectangle;
 use crate::traced_mosaics::TracedRelativeMosaic;
-use crate::traces::TraceParams;
+use crate::traces::{ComparisonParams, TraceParams};
 #[cfg(test)]
 use num_traits::ToPrimitive;
 use std::sync::Arc;
@@ -130,7 +130,10 @@ pub(super) fn deduce_rectangle_for_next_mosaic(
         if are_mosaics_similar(
             &previous_mosaic,
             &traced_next_mosaic,
-            eye_params.target_similarity,
+            ComparisonParams::new(
+                eye_params.target_similarity,
+                eye_params.do_adjust_similarity,
+            ),
         ) {
             let color = deduce_color(
                 Rectangle::new_from_math_rectangle(
@@ -172,10 +175,10 @@ pub(super) fn deduce_color(
 pub(super) fn are_mosaics_similar(
     mosaic1: &TracedRelativeMosaic,
     mosaic2: &TracedRelativeMosaic,
-    target_similarity: f64,
+    params: ComparisonParams,
 ) -> bool {
     let result = mosaic1
         .get_trace()
-        .compare_with(target_similarity, mosaic2.get_trace());
-    result >= target_similarity
+        .compare_with(params, mosaic2.get_trace());
+    result >= params.target_similarity
 }

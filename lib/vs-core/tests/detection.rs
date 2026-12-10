@@ -259,6 +259,7 @@ fn standard_detection_params(target_similarity: f64) -> ObjectDetectionParams {
         TraceParams::new(36),
         target_similarity,
         true,
+        true,
     )
 }
 
@@ -481,6 +482,7 @@ fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(do_
             0.5,
             TraceParams::new(24),
             0.8,
+            true,
             true,
         ),
         surrounding_rectangle(&scene),

@@ -54,6 +54,10 @@ fn default_target_similarity() -> f64 {
     0.7
 }
 
+fn default_do_adjust_similarity() -> bool {
+    true
+}
+
 fn default_show_sub_mosaics() -> bool {
     true
 }
@@ -158,6 +162,8 @@ pub struct EyeParamsYaml {
     pub trace_params: TraceParamsYaml,
     #[serde(default = "default_target_similarity")]
     pub target_similarity: f64,
+    #[serde(default = "default_do_adjust_similarity")]
+    pub do_adjust_similarity: bool,
 }
 
 impl Default for EyeParamsYaml {
@@ -167,6 +173,7 @@ impl Default for EyeParamsYaml {
             bucket_delta: default_bucket_delta(),
             trace_params: TraceParamsYaml::default(),
             target_similarity: default_target_similarity(),
+            do_adjust_similarity: default_do_adjust_similarity(),
         }
     }
 }
@@ -178,6 +185,7 @@ impl EyeParamsYaml {
             bucket_delta: self.bucket_delta,
             trace_params: self.trace_params.into_input(),
             target_similarity: self.target_similarity,
+            do_adjust_similarity: self.do_adjust_similarity,
         }
     }
 }
@@ -192,6 +200,8 @@ pub struct ObjectDetectionParamsYaml {
     pub trace_params: TraceParamsYaml,
     #[serde(default = "default_target_similarity")]
     pub target_similarity: f64,
+    #[serde(default = "default_do_adjust_similarity")]
+    pub do_adjust_similarity: bool,
     #[serde(default = "default_show_sub_mosaics")]
     pub show_sub_mosaics: bool,
 }
@@ -203,6 +213,7 @@ impl Default for ObjectDetectionParamsYaml {
             bucket_delta: default_bucket_delta(),
             trace_params: TraceParamsYaml::default(),
             target_similarity: default_target_similarity(),
+            do_adjust_similarity: default_do_adjust_similarity(),
             show_sub_mosaics: default_show_sub_mosaics(),
         }
     }
@@ -215,6 +226,7 @@ impl ObjectDetectionParamsYaml {
             bucket_delta: self.bucket_delta,
             trace_params: self.trace_params.into_input(),
             target_similarity: self.target_similarity,
+            do_adjust_similarity: self.do_adjust_similarity,
             show_sub_mosaics: self.show_sub_mosaics,
         }
     }
@@ -650,6 +662,7 @@ mod tests {
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);
         assert!((eye_params.target_similarity - 0.7).abs() < f64::EPSILON);
+        assert!(eye_params.do_adjust_similarity);
     }
 
     #[test]
@@ -664,6 +677,7 @@ mod tests {
             panic!("expected object session");
         };
         assert!(object_detection_params.show_sub_mosaics);
+        assert!(object_detection_params.do_adjust_similarity);
 
         let disabled_config: SessionConfig = serde_yaml::from_str(
             "type: object\nid: disabled-object\nobject_detection_params:\n  show_sub_mosaics: false\n",
@@ -677,6 +691,15 @@ mod tests {
             panic!("expected object session");
         };
         assert!(!object_detection_params.show_sub_mosaics);
+    }
+
+    #[test]
+    fn similarity_adjustment_yaml_accepts_false_for_both_session_types() {
+        let eye: EyeParamsYaml = serde_yaml::from_str("do_adjust_similarity: false").unwrap();
+        let object: ObjectDetectionParamsYaml =
+            serde_yaml::from_str("do_adjust_similarity: false").unwrap();
+        assert!(!eye.into_input().do_adjust_similarity);
+        assert!(!object.into_input().do_adjust_similarity);
     }
 
     #[test]

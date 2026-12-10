@@ -101,7 +101,10 @@ mod tests {
         let trace_params = TraceParams::new(12);
         let direct_trace = WrappedTrace::new(Trace::new_from_mosaic(&mosaic, trace_params));
         let traced_mosaic = TracedMosaic::new(mosaic.clone(), trace_params);
-        let similarity = traced_mosaic.get_trace().compare_with(1.0, &direct_trace);
+        let similarity = traced_mosaic.get_trace().compare_with(
+            crate::traces::ComparisonParams::new(1.0, true),
+            &direct_trace,
+        );
 
         assert_float_eq(traced_mosaic.get_mosaic().get_area(), mosaic.get_area());
         assert_float_eq(similarity, 0.333_333_333_333_333_3);

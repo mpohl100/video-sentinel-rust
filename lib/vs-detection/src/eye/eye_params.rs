@@ -16,6 +16,7 @@ pub struct EyeParams {
     pub bucket_delta: f64,
     pub trace_params: TraceParams,
     pub target_similarity: f64,
+    pub do_adjust_similarity: bool,
 }
 
 impl EyeParams {
@@ -25,12 +26,14 @@ impl EyeParams {
         bucket_delta: f64,
         trace_params: TraceParams,
         target_similarity: f64,
+        do_adjust_similarity: bool,
     ) -> Self {
         EyeParams {
             tile_params,
             bucket_delta,
             trace_params,
             target_similarity,
+            do_adjust_similarity,
         }
     }
 }

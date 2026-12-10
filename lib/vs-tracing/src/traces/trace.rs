@@ -28,6 +28,26 @@ use super::{
     deduce_slices_from_mosaic, f64_from_usize, trace_debug_enabled,
 };
 
+/// Options controlling trace similarity comparison.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComparisonParams {
+    /// Similarity at which rotation comparison can stop.
+    pub target_similarity: f64,
+    /// Whether to weight similarity by the traces' mass-density closeness.
+    pub do_adjust_similarity: bool,
+}
+
+impl ComparisonParams {
+    /// Creates comparison options for the given threshold and adjustment mode.
+    #[must_use]
+    pub const fn new(target_similarity: f64, do_adjust_similarity: bool) -> Self {
+        Self {
+            target_similarity,
+            do_adjust_similarity,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub enum TraceSource {
     Single(WrappedMosaic),
@@ -304,29 +324,33 @@ impl Trace {
     }
 
     #[must_use]
-    pub fn compare_with(&mut self, target_similarity: f64, other: &mut Trace) -> f64 {
+    pub fn compare_with(&mut self, params: ComparisonParams, other: &mut Trace) -> f64 {
         self.populate_ratio_lines();
         other.populate_ratio_lines();
         let self_ratio_lines = self.ratio_lines.lock().unwrap();
         let other_ratio_lines = other.ratio_lines.lock().unwrap();
         let mut highest_similarity = 0.0;
-        let first_factor = self.total_mass / self.total_surrounding_circle_area;
-        let second_factor = other.total_mass / other.total_surrounding_circle_area;
-        let closeness =
-            (first_factor.min(second_factor) / first_factor.max(second_factor)).max(0.0);
+        let closeness = if params.do_adjust_similarity {
+            let first_factor = self.total_mass / self.total_surrounding_circle_area;
+            let second_factor = other.total_mass / other.total_surrounding_circle_area;
+            Some((first_factor.min(second_factor) / first_factor.max(second_factor)).max(0.0))
+        } else {
+            None
+        };
 
         for i in 0..self_ratio_lines.len() {
             let similarity = compare_with_rotation(&self_ratio_lines, &other_ratio_lines, i);
-            let adjusted_similarity = similarity * closeness;
+            let adjusted_similarity = closeness.map_or(similarity, |factor| similarity * factor);
             if trace_debug_enabled() {
                 println!(
-                    "trace.compare_with rotation={i} similarity={similarity:.8} highest_before={highest_similarity:.8} target={target_similarity:.8}",
+                    "trace.compare_with rotation={i} similarity={similarity:.8} highest_before={highest_similarity:.8} target={:.8}",
+                    params.target_similarity,
                 );
             }
             if adjusted_similarity > highest_similarity {
                 highest_similarity = adjusted_similarity;
             }
-            if highest_similarity >= target_similarity {
+            if highest_similarity >= params.target_similarity {
                 break;
             }
         }

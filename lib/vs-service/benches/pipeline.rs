@@ -88,7 +88,12 @@ fn pipeline_benchmarks(c: &mut criterion::Criterion) {
                 trace_fixture.secondary_trace.clone(),
             )
         },
-        |(mut left, mut right)| left.compare_with(0.8, &mut right),
+        |(mut left, mut right)| {
+            left.compare_with(
+                vs_core::traces::ComparisonParams::new(0.8, true),
+                &mut right,
+            )
+        },
     );
 
     let eye_fixture = eye_pipeline_fixture();

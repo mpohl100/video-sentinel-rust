@@ -14,6 +14,7 @@ pub struct EyeParamsGql {
     bucket_delta: f64,
     trace_params: TraceParamsGql,
     target_similarity: f64,
+    do_adjust_similarity: bool,
 }
 
 impl From<crate::eye::EyeParams> for EyeParamsGql {
@@ -23,6 +24,7 @@ impl From<crate::eye::EyeParams> for EyeParamsGql {
             bucket_delta: value.bucket_delta,
             trace_params: value.trace_params.into(),
             target_similarity: value.target_similarity,
+            do_adjust_similarity: value.do_adjust_similarity,
         }
     }
 }

@@ -34,6 +34,7 @@ fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
             bucket_delta: 0.5,
             trace_params: TraceParamsInput { num_skeleton: 36 },
             target_similarity: 0.8,
+            do_adjust_similarity: true,
             show_sub_mosaics: false,
         },
         Results::Absolute,
@@ -209,6 +210,7 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
             bucket_delta: 0.5,
             trace_params: TraceParamsInput { num_skeleton: 24 },
             target_similarity: 0.8,
+            do_adjust_similarity: true,
             show_sub_mosaics: true,
         },
     );
@@ -376,6 +378,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
             bucket_delta: 0.5,
             trace_params: TraceParamsInput { num_skeleton: 36 },
             target_similarity: 0.8,
+            do_adjust_similarity: true,
             show_sub_mosaics: false,
         },
         Results::Relative,

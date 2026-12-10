@@ -363,7 +363,46 @@ mod tests {
             0.0,
         );
 
-        assert_float_eq(trace1.compare_with(0.99, &mut trace2), 0.0);
+        assert_float_eq(
+            trace1.compare_with(
+                crate::traces::ComparisonParams::new(0.99, true),
+                &mut trace2,
+            ),
+            0.0,
+        );
+    }
+
+    #[test]
+    fn trace_similarity_adjustment_controls_scores_and_rotation_early_exit() {
+        use crate::traces::ComparisonParams;
+
+        let a = || ratio_line(&[(0.1, 0.2)]);
+        let b = || ratio_line(&[(0.6, 0.7)]);
+        let mut left = Trace::new(vec![a(), a(), b()], 1.0, 1.0);
+        let mut right = Trace::new(vec![a(), b(), a()], 0.5, 1.0);
+
+        assert_float_eq(
+            left.compare_with(ComparisonParams::new(0.3, false), &mut right),
+            1.0 / 3.0,
+        );
+        assert_float_eq(
+            left.compare_with(ComparisonParams::new(0.3, true), &mut right),
+            0.5,
+        );
+        assert_float_eq(
+            left.compare_with(ComparisonParams::new(0.75, false), &mut right),
+            1.0,
+        );
+        assert_float_eq(
+            left.compare_with(ComparisonParams::new(0.75, true), &mut right),
+            0.5,
+        );
+
+        let mut zero_mass = Trace::new(vec![a()], 0.0, 0.0);
+        assert_float_eq(
+            zero_mass.compare_with(ComparisonParams::new(1.0, false), &mut zero_mass.clone()),
+            1.0,
+        );
     }
 
     #[test]
@@ -642,7 +681,10 @@ mod tests {
     fn trace_new_from_mosaic_builds_requested_number_of_ratio_lines() {
         let mut trace = Trace::new_from_mosaic(&square_mosaic(), TraceParams::new(18));
         assert!(!trace.ratio_lines_populated());
-        let self_similarity = trace.compare_with(0.0, &mut trace.clone());
+        let self_similarity = trace.compare_with(
+            crate::traces::ComparisonParams::new(0.0, true),
+            &mut trace.clone(),
+        );
         assert!(trace.ratio_lines_populated());
 
         assert_eq!(trace.ratio_lines().len(), 18);
@@ -658,9 +700,14 @@ mod tests {
     #[test]
     fn trace_compare_with_returns_zero_when_target_similarity_is_unreachable() {
         let mut trace = Trace::new_from_mosaic(&square_mosaic(), TraceParams::new(18));
-        let self_similarity = trace.compare_with(0.0, &mut trace.clone());
-        let unreachable_similarity =
-            trace.compare_with(self_similarity + EPSILON, &mut trace.clone());
+        let self_similarity = trace.compare_with(
+            crate::traces::ComparisonParams::new(0.0, true),
+            &mut trace.clone(),
+        );
+        let unreachable_similarity = trace.compare_with(
+            crate::traces::ComparisonParams::new(self_similarity + EPSILON, true),
+            &mut trace.clone(),
+        );
 
         assert_float_eq(unreachable_similarity, 1.0);
     }
@@ -671,8 +718,14 @@ mod tests {
         let mut combined = Trace::new_from_mosaics(&combined_mosaics, TraceParams::new(18));
         let same_family_mosaics = vec![translated_square_mosaic(), square_mosaic()];
         let mut same_family = Trace::new_from_mosaics(&same_family_mosaics, TraceParams::new(18));
-        let similarity = combined.compare_with(0.0, &mut same_family);
-        let unreachable_similarity = combined.compare_with(similarity + EPSILON, &mut same_family);
+        let similarity = combined.compare_with(
+            crate::traces::ComparisonParams::new(0.0, true),
+            &mut same_family,
+        );
+        let unreachable_similarity = combined.compare_with(
+            crate::traces::ComparisonParams::new(similarity + EPSILON, true),
+            &mut same_family,
+        );
 
         assert_eq!(combined.ratio_lines().len(), 18);
         assert!(similarity >= 1.0);

@@ -88,6 +88,7 @@ mutation {
       bucketDelta: 0.05
       traceParams: { numSkeleton: 18 }
       targetSimilarity: 0.7
+      doAdjustSimilarity: true
     }
     results: ABSOLUTE
   )
@@ -107,6 +108,7 @@ mutation {
       bucketDelta: 0.05
       traceParams: { numSkeleton: 18 }
       targetSimilarity: 0.7
+      doAdjustSimilarity: true
     }
     results: ABSOLUTE
   )
@@ -486,6 +488,7 @@ session:
     bucket_delta: 0.05
     trace_params: { num_skeleton: 18 }
     target_similarity: 0.7
+    do_adjust_similarity: true
 ```
 
 ```yaml
@@ -502,6 +505,7 @@ session:
     bucket_delta: 0.05
     trace_params: { num_skeleton: 18 }
     target_similarity: 0.7
+    do_adjust_similarity: true
     show_sub_mosaics: true
   reference_objects:
     - source: ascii_art
@@ -556,7 +560,7 @@ The pipeline processes each frame in stages:
 
 The values below are the generic session defaults. GraphQL create-session
 mutations require parameter inputs explicitly, except that
-`show_sub_mosaics` defaults to `true`. ROS 2 YAML applies these defaults when
+`doAdjustSimilarity` and `showSubMosaics` default to `true`. ROS 2 YAML applies these defaults when
 fields are omitted.
 
 | Parameter | Default | Applies to | What it configures |
@@ -569,6 +573,7 @@ fields are omitted.
 | `bucket_delta` | `0.05` | Eye and object | Granularity for grouping mosaics by their area-to-bounding-circle-area ratio. |
 | `num_skeleton` | `18` | Eye and object | Number of radial directions sampled to form a shape trace for matching. |
 | `target_similarity` | `0.7` | Eye and object | Minimum trace similarity required to consider two regions a match. |
+| `do_adjust_similarity` | `true` | Eye and object | Multiply rotation similarity by mass-density closeness; set to `false` to use rotation similarity alone. |
 | `show_sub_mosaics` | `true` | Object | Also return each object's child mosaics in the top-level results. Nested child results remain available. |
 | `reference_objects` | None | Object | Reference shapes used for detection. Provide one or more image-path or ASCII-art references. The video CLI requires at least one object reference. |
 | `include_biggest_mosaics_number` | `0` (unlimited) | Each object reference | Maximum number of largest reference mosaics used in comparisons; `0` or omission includes all. |
@@ -578,3 +583,8 @@ use the tracking parameters to compare regions in consecutive frames, and
 object sessions use those same tracking parameters to compare frame regions
 with reference objects. The video CLI's `--session-id` defaults to
 `video-session`.
+
+Use `doAdjustSimilarity` in GraphQL, `do_adjust_similarity` in YAML, or
+`--do-adjust-similarity false` with the CLI's eye or object subcommand. Android
+preview parameters accept an optional `do_adjust_similarity`; `null` retains the
+default. Regenerate Android bindings after updating the backend interface.

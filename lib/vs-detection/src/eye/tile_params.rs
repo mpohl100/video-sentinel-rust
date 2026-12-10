@@ -77,7 +77,7 @@ mod tests {
     #[test]
     fn tile_params_and_eye_params_store_constructor_values() {
         let tile_params = TileParams::new(0.25, 0.5);
-        let eye_params = EyeParams::new(tile_params, 0.2, TraceParams::new(18), 0.85);
+        let eye_params = EyeParams::new(tile_params, 0.2, TraceParams::new(18), 0.85, true);
 
         assert_float_eq(tile_params.relative_tile_x(), 0.25);
         assert_float_eq(tile_params.relative_tile_y(), 0.5);
@@ -165,7 +165,13 @@ mod tests {
         let rectangles = deduce_rectangles(
             bucketed,
             vec![next.clone()],
-            EyeParams::new(TileParams::new(0.5, 0.5), 0.25, TraceParams::new(12), 0.9),
+            EyeParams::new(
+                TileParams::new(0.5, 0.5),
+                0.25,
+                TraceParams::new(12),
+                0.9,
+                true,
+            ),
             surrounding_rectangle,
         )
         .await
@@ -204,7 +210,13 @@ mod tests {
         let rectangles = deduce_rectangles(
             bucketed,
             vec![next],
-            EyeParams::new(TileParams::new(0.5, 0.5), 0.25, TraceParams::new(12), 1.1),
+            EyeParams::new(
+                TileParams::new(0.5, 0.5),
+                0.25,
+                TraceParams::new(12),
+                1.1,
+                true,
+            ),
             surrounding_rectangle,
         )
         .await
@@ -212,6 +224,93 @@ mod tests {
 
         assert_eq!(rectangles.len(), 1);
         assert!(rectangles[0].get_color() == Color::Red);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn eye_and_object_matching_use_similarity_adjustment_setting() {
+        use crate::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
+        use crate::traces::ComparisonParams;
+
+        let surrounding = sample_surrounding_rectangle();
+        let reference = mosaic_from_ranges(
+            &[
+                (3, 3.0, 9.0),
+                (4, 3.0, 9.0),
+                (5, 3.0, 9.0),
+                (6, 3.0, 9.0),
+                (7, 3.0, 9.0),
+            ],
+            [70, 80, 90],
+        );
+        let candidate = mosaic_from_ranges(
+            &[
+                (3, 4.0, 8.0),
+                (4, 4.0, 8.0),
+                (5, 4.0, 8.0),
+                (6, 4.0, 8.0),
+                (7, 4.0, 8.0),
+            ],
+            [70, 80, 90],
+        );
+        let trace_params = TraceParams::new(12);
+        let absolute =
+            MathRectangle::new(surrounding.get_top_left(), surrounding.get_bottom_right());
+        let traced_reference = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(reference.get_mosaic(), absolute.clone()),
+            trace_params,
+        );
+        let traced_candidate = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(candidate.get_mosaic(), absolute),
+            trace_params,
+        );
+        let raw = traced_reference.get_trace().compare_with(
+            ComparisonParams::new(2.0, false),
+            traced_candidate.get_trace(),
+        );
+        let adjusted = traced_reference.get_trace().compare_with(
+            ComparisonParams::new(2.0, true),
+            traced_candidate.get_trace(),
+        );
+        assert!(
+            raw > adjusted && adjusted > 0.0,
+            "raw={raw}, adjusted={adjusted}"
+        );
+        let threshold = f64::midpoint(raw, adjusted);
+        let tile = TileParams::new(1.0, 1.0);
+        let reference_bucket =
+            deduce_bucketed_mosaics(vec![reference], surrounding, tile, 1.0, trace_params)
+                .await
+                .unwrap();
+        let candidate_bucket = deduce_bucketed_mosaics(
+            vec![candidate.clone()],
+            surrounding,
+            tile,
+            1.0,
+            trace_params,
+        )
+        .await
+        .unwrap();
+        let object = ReferenceObject::new("reference".to_owned(), vec![traced_reference]);
+
+        for (adjust, matches) in [(true, false), (false, true)] {
+            let eye = deduce_rectangles(
+                reference_bucket.clone(),
+                vec![candidate.clone()],
+                EyeParams::new(tile, 1.0, trace_params, threshold, adjust),
+                surrounding,
+            )
+            .await
+            .unwrap();
+            assert_eq!(eye[0].get_color() == Color::Blue, matches);
+            let objects = detect_objects(
+                &object,
+                &candidate_bucket,
+                ObjectDetectionParams::new(tile, 1.0, trace_params, threshold, adjust, true),
+                surrounding,
+                Results::Absolute,
+            );
+            assert_eq!(!objects.is_empty(), matches);
+        }
     }
 
     #[test]
@@ -242,10 +341,16 @@ mod tests {
             ),
             trace_params,
         );
-        let similar_at_point_nine =
-            are_mosaics_similar(&traced_relative_mosaic, &traced_relative_mosaic, 0.9);
-        let similar_at_one_point_one =
-            are_mosaics_similar(&traced_relative_mosaic, &traced_relative_mosaic, 1.1);
+        let similar_at_point_nine = are_mosaics_similar(
+            &traced_relative_mosaic,
+            &traced_relative_mosaic,
+            crate::traces::ComparisonParams::new(0.9, true),
+        );
+        let similar_at_one_point_one = are_mosaics_similar(
+            &traced_relative_mosaic,
+            &traced_relative_mosaic,
+            crate::traces::ComparisonParams::new(1.1, true),
+        );
 
         assert!(similar_at_point_nine);
         assert!(!similar_at_one_point_one);

@@ -65,6 +65,7 @@ query FetchSessionState($sessionId: String!) {
         numSkeleton
       }
       targetSimilarity
+      doAdjustSimilarity
     }
     results
   }
@@ -85,6 +86,7 @@ query FetchSessionState($sessionId: String!) {
         numSkeleton
       }
       targetSimilarity
+      doAdjustSimilarity
       showSubMosaics
     }
     objectsToBeDetected {
@@ -1019,6 +1021,99 @@ async fn ordinary_color_filters_select_colored_shapes() {
         !error_messages(&invalid).is_empty(),
         "invalid RGB input must fail: {invalid}"
     );
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn similarity_adjustment_defaults_and_updates_for_both_session_types() {
+    let server = TestServer::spawn().await;
+    for (
+        id,
+        create,
+        create_name,
+        input_name,
+        mut params,
+        update,
+        update_name,
+        result_name,
+        field,
+    ) in [
+        (
+            "adjust-eye",
+            CREATE_EYE_SESSION,
+            "CreateEyeSession",
+            "eyeParams",
+            eye_params_json(0.5, 0.5, 0.25, 12, 0.9),
+            UPDATE_EYE_PARAMS,
+            "UpdateEyeParams",
+            "getEyeSession",
+            "eyeParams",
+        ),
+        (
+            "adjust-object",
+            CREATE_OBJECT_SESSION,
+            "CreateObjectSession",
+            "objectDetectionParams",
+            object_detection_params_json(0.5, 0.5, 0.25, 12, 0.9, None),
+            UPDATE_OBJECT_DETECTION_PARAMS,
+            "UpdateObjectDetectionParams",
+            "getObjectSession",
+            "objectDetectionParams",
+        ),
+    ] {
+        let mut variables = json!({
+            "sessionId": id,
+            "basicParams": basic_params_json(false, 15),
+            "results": "ABSOLUTE"
+        });
+        variables[input_name] = params.clone();
+        let created = server.graphql_json(create, create_name, variables).await;
+        assert_bool_success(
+            &created,
+            if id == "adjust-eye" {
+                "createEyeSession"
+            } else {
+                "createObjectSession"
+            },
+        );
+        let state = server
+            .graphql_json(
+                FETCH_SESSION_STATE,
+                "FetchSessionState",
+                json!({"sessionId": id}),
+            )
+            .await;
+        assert_no_errors(&state);
+        assert_eq!(
+            data(&state, result_name)[field]["doAdjustSimilarity"],
+            Value::Bool(true)
+        );
+
+        params["doAdjustSimilarity"] = Value::Bool(false);
+        let mut variables = json!({"sessionId": id});
+        variables[input_name] = params;
+        let updated = server.graphql_json(update, update_name, variables).await;
+        assert_bool_success(
+            &updated,
+            if id == "adjust-eye" {
+                "updateEyeParams"
+            } else {
+                "updateObjectDetectionParams"
+            },
+        );
+        let state = server
+            .graphql_json(
+                FETCH_SESSION_STATE,
+                "FetchSessionState",
+                json!({"sessionId": id}),
+            )
+            .await;
+        assert_no_errors(&state);
+        assert_eq!(
+            data(&state, result_name)[field]["doAdjustSimilarity"],
+            Value::Bool(false)
+        );
+    }
     server.shutdown().await;
 }
 
