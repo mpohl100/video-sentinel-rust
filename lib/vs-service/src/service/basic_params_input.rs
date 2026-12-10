@@ -458,16 +458,6 @@ mod tests {
         ));
         assert!(matches!(
             service.add_object_to_be_detected_as_ascii_art(
-                "filtered",
-                "ascii-reference",
-                "#####\n#####\n#####\n#####\n#####",
-                None,
-            ),
-            AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
-        ));
-
-        assert!(matches!(
-            service.add_object_to_be_detected_as_ascii_art(
                 "ordinary",
                 "ref-2",
                 &object_ascii_art(),
@@ -754,6 +744,15 @@ mod tests {
                 "reference",
                 &image,
                 Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(16.0, 16.0)),
+                None,
+            ),
+            AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
+        ));
+        assert!(matches!(
+            service.add_object_to_be_detected_as_ascii_art(
+                "filtered",
+                "ascii-reference",
+                "#####\n#####\n#####\n#####\n#####",
                 None,
             ),
             AddObjectToBeDetectedResult::NoReferenceMosaicsDetected
