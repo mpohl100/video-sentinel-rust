@@ -93,3 +93,43 @@ impl Rectangle {
         self.bottom_right.y - self.top_left.y + 1.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Rectangle, Vec2D};
+
+    #[test]
+    fn contains_interior_and_boundary_rectangles() {
+        let outer = Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(10.0, 20.0));
+        let contained = [
+            Rectangle::new(Vec2D::new(3.0, 4.0), Vec2D::new(8.0, 18.0)),
+            outer,
+            Rectangle::new(Vec2D::new(1.0, 4.0), Vec2D::new(8.0, 18.0)),
+            Rectangle::new(Vec2D::new(3.0, 2.0), Vec2D::new(8.0, 18.0)),
+            Rectangle::new(Vec2D::new(3.0, 4.0), Vec2D::new(10.0, 18.0)),
+            Rectangle::new(Vec2D::new(3.0, 4.0), Vec2D::new(8.0, 20.0)),
+            Rectangle::new(Vec2D::new(10.0, 20.0), Vec2D::new(10.0, 20.0)),
+        ];
+
+        for rectangle in contained {
+            assert!(outer.contains(&rectangle));
+        }
+    }
+
+    #[test]
+    fn does_not_contain_rectangles_extending_beyond_any_edge() {
+        let outer = Rectangle::new(Vec2D::new(1.0, 2.0), Vec2D::new(10.0, 20.0));
+        let not_contained = [
+            Rectangle::new(Vec2D::new(0.0, 4.0), Vec2D::new(8.0, 18.0)),
+            Rectangle::new(Vec2D::new(3.0, 1.0), Vec2D::new(8.0, 18.0)),
+            Rectangle::new(Vec2D::new(3.0, 4.0), Vec2D::new(11.0, 18.0)),
+            Rectangle::new(Vec2D::new(3.0, 4.0), Vec2D::new(8.0, 21.0)),
+            Rectangle::new(Vec2D::new(0.0, 1.0), Vec2D::new(11.0, 21.0)),
+            Rectangle::new(Vec2D::new(11.0, 21.0), Vec2D::new(12.0, 22.0)),
+        ];
+
+        for rectangle in not_contained {
+            assert!(!outer.contains(&rectangle));
+        }
+    }
+}
