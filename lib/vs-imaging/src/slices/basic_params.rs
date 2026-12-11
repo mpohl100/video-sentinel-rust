@@ -90,8 +90,8 @@ impl BasicParams {
         Self {
             do_grayscale,
             gradient_threshold,
-            num_mosaic_expansions,
             blur_kernel_size,
+            num_mosaic_expansions,
             include_ascii_art,
             include_complete_image_ascii,
             min_area,

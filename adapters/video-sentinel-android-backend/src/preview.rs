@@ -1493,6 +1493,23 @@ mod tests {
             && actual.ascii_art == expected.ascii_art
     }
 
+    fn frame_with_reference_shapes() -> Vec<u8> {
+        let mut frame = vec![255; 32 * 32 * 3];
+        for y in 8..24 {
+            for x in 8..24 {
+                let offset = (y * 32 + x) * 3;
+                frame[offset..offset + 3].copy_from_slice(&[0, 0, 0]);
+            }
+        }
+        for y in 2..6 {
+            for x in 2..6 {
+                let offset = (y * 32 + x) * 3;
+                frame[offset..offset + 3].copy_from_slice(&[0, 0, 0]);
+            }
+        }
+        frame
+    }
+
     #[test]
     fn enriched_mosaic_conversion_preserves_average_color_and_ascii_art() {
         let color = vs_service::service::RgbColor {
@@ -1741,19 +1758,7 @@ mod tests {
             Some(1),
         )
         .unwrap();
-        let mut frame = vec![255; 32 * 32 * 3];
-        for y in 8..24 {
-            for x in 8..24 {
-                let offset = (y * 32 + x) * 3;
-                frame[offset..offset + 3].copy_from_slice(&[0, 0, 0]);
-            }
-        }
-        for y in 2..6 {
-            for x in 2..6 {
-                let offset = (y * 32 + x) * 3;
-                frame[offset..offset + 3].copy_from_slice(&[0, 0, 0]);
-            }
-        }
+        let frame = frame_with_reference_shapes();
         preview.set_mat(32, 32, frame.clone()).unwrap();
         let pixel_rectangle = scaled_rectangle(&configured_rectangle, 32, 32);
         let scanning_rectangle = preview.scanning.lock().unwrap().get_red_rectangle();
