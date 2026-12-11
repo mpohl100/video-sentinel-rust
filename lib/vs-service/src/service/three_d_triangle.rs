@@ -583,6 +583,7 @@ mod tests {
                 BasicParamsInput {
                     do_grayscale: true,
                     gradient_threshold: 15,
+                    blur_kernel_size: 0,
                     num_mosaic_expansions: 1,
                     include_ascii_art: true,
                     include_complete_image_ascii: false,

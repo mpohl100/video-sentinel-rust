@@ -12,6 +12,7 @@ enum PreviewError { "InvalidFrame", "ServiceLockPoisoned", "SessionConfiguration
 dictionary BasicPreviewParams {
     boolean do_grayscale;
     u8 gradient_threshold;
+    u32 blur_kernel_size;
     u32 num_mosaic_expansions;
     boolean? include_ascii_art;
     boolean? include_complete_image_ascii;

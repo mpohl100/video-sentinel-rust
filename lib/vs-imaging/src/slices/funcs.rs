@@ -10,7 +10,7 @@ use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedPoint2D;
 use num_traits::ToPrimitive;
-use opencv::core::{self, Vector as CvVector};
+use opencv::core::{self, Mat, Point, Size, Vector as CvVector};
 use opencv::imgproc;
 use vs_math2d::math::Vec2D;
 
@@ -214,6 +214,24 @@ pub fn calculate_slices(
         panic!("Rectangle is out of bounds of the image");
     }
 
+    let processed_image = if params.blur_kernel_size() == 0 {
+        image.clone()
+    } else {
+        let kernel_size = i32::try_from(params.blur_kernel_size())
+            .expect("blur kernel size should fit within OpenCV's i32 dimensions");
+        let mut blurred_image = Mat::default();
+        let source_image = image.get_mat();
+        imgproc::blur(
+            &*source_image,
+            &mut blurred_image,
+            Size::new(kernel_size, kernel_size),
+            Point::new(-1, -1),
+            core::BORDER_DEFAULT,
+        )
+        .expect("failed to blur RGB image");
+        WrappedRgbImage::new(blurred_image)
+    };
+
     let mut slice_matrix = SliceMatrix::new_with_options(
         image.clone(),
         params.num_mosaic_expansions(),
@@ -221,7 +239,7 @@ pub fn calculate_slices(
     );
 
     if params.do_grayscale() {
-        let gray_image = image
+        let gray_image = processed_image
             .grayscale_mat()
             .expect("failed to convert image to grayscale");
         let gray_reader =
@@ -279,7 +297,7 @@ pub fn calculate_slices(
         }
         slice_matrix
     } else {
-        let rgb_reader = RgbPixelReader::new(image).expect("failed to access RGB image");
+        let rgb_reader = RgbPixelReader::new(&processed_image).expect("failed to access RGB image");
         let mut current_slice = None;
         let gradient_threshold = f64::from(params.gradient_threshold());
         let threshold_squared = gradient_threshold * gradient_threshold;

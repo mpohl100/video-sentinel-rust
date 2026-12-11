@@ -275,7 +275,7 @@ fn classify_scene_mosaic(
 }
 
 fn basic_params() -> BasicParams {
-    BasicParams::new(false, 15)
+    BasicParams::new(false, 15, 0)
 }
 
 fn global_coordinate_system() -> AnonymizedCoordinateSystem {

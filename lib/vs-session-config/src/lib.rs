@@ -30,6 +30,10 @@ fn default_gradient_threshold() -> u8 {
     15
 }
 
+fn default_blur_kernel_size() -> u32 {
+    0
+}
+
 fn default_num_mosaic_expansions() -> u32 {
     1
 }
@@ -84,6 +88,8 @@ pub struct BasicParamsYaml {
     pub do_grayscale: bool,
     #[serde(default = "default_gradient_threshold")]
     pub gradient_threshold: u8,
+    #[serde(default = "default_blur_kernel_size")]
+    pub blur_kernel_size: u32,
     #[serde(default = "default_num_mosaic_expansions")]
     pub num_mosaic_expansions: u32,
     #[serde(default = "default_include_ascii_art")]
@@ -99,6 +105,7 @@ impl Default for BasicParamsYaml {
         Self {
             do_grayscale: default_do_grayscale(),
             gradient_threshold: default_gradient_threshold(),
+            blur_kernel_size: default_blur_kernel_size(),
             num_mosaic_expansions: default_num_mosaic_expansions(),
             include_ascii_art: default_include_ascii_art(),
             include_complete_image_ascii: default_include_complete_image_ascii(),
@@ -112,6 +119,7 @@ impl BasicParamsYaml {
         BasicParamsInput {
             do_grayscale: self.do_grayscale,
             gradient_threshold: self.gradient_threshold,
+            blur_kernel_size: self.blur_kernel_size,
             num_mosaic_expansions: self.num_mosaic_expansions,
             include_ascii_art: self.include_ascii_art,
             include_complete_image_ascii: self.include_complete_image_ascii,
@@ -672,6 +680,7 @@ mod tests {
 
         assert!(basic_params.do_grayscale);
         assert_eq!(basic_params.gradient_threshold, 15);
+        assert_eq!(basic_params.blur_kernel_size, 0);
         assert_eq!(basic_params.num_mosaic_expansions, 1);
         assert!(basic_params.include_ascii_art);
         assert!(basic_params.include_complete_image_ascii);
@@ -754,7 +763,7 @@ mod tests {
     #[test]
     fn basic_params_yaml_explicit_mosaic_expansion_count_reaches_service() {
         let session: SessionConfig = serde_yaml::from_str(
-            "type: ordinary\nid: ordinary-session\nbasic_params:\n  num_mosaic_expansions: 3\n",
+            "type: ordinary\nid: ordinary-session\nbasic_params:\n  num_mosaic_expansions: 3\n  blur_kernel_size: 5\n",
         )
         .unwrap();
         let mut service = Service::new();
@@ -765,6 +774,13 @@ mod tests {
                 .unwrap()
                 .num_mosaic_expansions(),
             3
+        );
+        assert_eq!(
+            service
+                .get_basic_params("ordinary-session")
+                .unwrap()
+                .blur_kernel_size(),
+            5
         );
     }
 

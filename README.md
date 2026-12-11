@@ -497,6 +497,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    blur_kernel_size: 0
     min_area: 0.0
 ```
 
@@ -509,6 +510,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    blur_kernel_size: 0
     min_area: 0.0
   eye_params:
     tile_params: { tile_x: 0.1, tile_y: 0.1 }
@@ -527,6 +529,7 @@ session:
   basic_params:
     do_grayscale: true
     gradient_threshold: 15
+    blur_kernel_size: 0
     min_area: 0.0
   object_detection_params:
     tile_params: { tile_x: 0.1, tile_y: 0.1 }
@@ -587,15 +590,16 @@ The pipeline processes each frame in stages:
 ## Session parameters
 
 The values below are the generic session defaults. GraphQL create-session
-mutations require parameter inputs explicitly, except that `minArea` defaults
-to `0.0`, and `includeAsciiArt`, `includeCompleteImageAscii`,
-`doAdjustSimilarity`, and `showSubMosaics` default to `true`. ROS 2 YAML applies
-these defaults when fields are omitted.
+mutations require parameter inputs explicitly, except that `blurKernelSize`
+defaults to `0`, `minArea` defaults to `0.0`, and `includeAsciiArt`,
+`includeCompleteImageAscii`, `doAdjustSimilarity`, and `showSubMosaics` default
+to `true`. ROS 2 YAML applies these defaults when fields are omitted.
 
 | Parameter | Default | Applies to | What it configures |
 | --- | --- | --- | --- |
 | `do_grayscale` | `true` | All sessions | Converts the input to grayscale before slice detection. |
 | `gradient_threshold` | `15` | All sessions | Gradient cutoff used to identify image slices. |
+| `blur_kernel_size` | `0` | All sessions | Square RGB blur kernel size applied before slice detection; zero disables blur. |
 | `min_area` | `0.0` | All sessions | Minimum summed slice mass (in pixels) required for a connected component to become a mosaic; components with mass equal to this value are discarded. |
 | `include_ascii_art` | `true` | All sessions | Include ASCII art for enriched mosaics and sub-mosaics. |
 | `include_complete_image_ascii` | `true` | All sessions | Include whole-frame ASCII when `include_ascii_art` is enabled; color-to-glyph keys are shared with mosaic ASCII. |
@@ -619,6 +623,10 @@ with reference objects. The video CLI's `--session-id` defaults to
 Set `min_area` in YAML or GraphQL `basicParams`, or use `--min-area` with the
 CLI. Android's `BasicPreviewParams` accepts an optional `min_area`; omitted
 values default to `0.0`.
+
+Set `blur_kernel_size` in YAML or GraphQL `basicParams`, or use
+`--blur-kernel-size` with the CLI. Android's `BasicPreviewParams` accepts a
+`blur_kernel_size`; set it to `0` to disable blur.
 
 Set `include_complete_image_ascii` in YAML or GraphQL `basicParams`, or use
 `--include-complete-image-ascii` with the CLI. Android's `BasicPreviewParams`

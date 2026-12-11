@@ -43,6 +43,7 @@ query FetchSessionState($sessionId: String!) {
     basicParams {
       doGrayscale
       gradientThreshold
+      blurKernelSize
       numMosaicExpansions
       includeAsciiArt
       includeCompleteImageAscii
@@ -54,6 +55,7 @@ query FetchSessionState($sessionId: String!) {
     basicParams {
       doGrayscale
       gradientThreshold
+      blurKernelSize
       numMosaicExpansions
       includeAsciiArt
       includeCompleteImageAscii
@@ -77,6 +79,7 @@ query FetchSessionState($sessionId: String!) {
     basicParams {
       doGrayscale
       gradientThreshold
+      blurKernelSize
       numMosaicExpansions
       includeAsciiArt
       includeCompleteImageAscii
@@ -115,6 +118,7 @@ query FetchSessionState($sessionId: String!) {
   getBasicParams(sessionId: $sessionId) {
     doGrayscale
     gradientThreshold
+    blurKernelSize
     numMosaicExpansions
     includeAsciiArt
     includeCompleteImageAscii
@@ -629,6 +633,7 @@ fn basic_params_json_with_expansions(
     json!({
         "doGrayscale": do_grayscale,
         "gradientThreshold": gradient_threshold,
+        "blurKernelSize": 0,
         "numMosaicExpansions": num_mosaic_expansions,
         "includeAsciiArt": true,
     })
@@ -1151,15 +1156,20 @@ async fn similarity_adjustment_defaults_and_updates_for_both_session_types() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn basic_min_area_defaults_and_roundtrips_through_graphql() {
+async fn basic_params_min_area_and_blur_kernel_roundtrip_through_graphql() {
     let server = TestServer::spawn().await;
+    let mut basic_params = basic_params_json(false, 15);
+    basic_params
+        .as_object_mut()
+        .unwrap()
+        .remove("blurKernelSize");
     let created = server
         .graphql_json(
             CREATE_ORDINARY_SESSION,
             "CreateOrdinarySession",
             json!({
                 "sessionId": "min-area",
-                "basicParams": basic_params_json(false, 15),
+                "basicParams": basic_params,
                 "results": "ABSOLUTE"
             }),
         )
@@ -1182,6 +1192,10 @@ async fn basic_min_area_defaults_and_roundtrips_through_graphql() {
         data(&defaults, "getOrdinarySession")["basicParams"]["includeCompleteImageAscii"],
         Value::Bool(true)
     );
+    assert_eq!(
+        data(&defaults, "getOrdinarySession")["basicParams"]["blurKernelSize"],
+        Value::from(0)
+    );
 
     let update = server
         .graphql_json(
@@ -1192,6 +1206,7 @@ async fn basic_min_area_defaults_and_roundtrips_through_graphql() {
                 "basicParams": {
                     "doGrayscale": false,
                     "gradientThreshold": 15,
+                    "blurKernelSize": 7,
                     "minArea": 12.5
                 }
             }),
@@ -1209,6 +1224,10 @@ async fn basic_min_area_defaults_and_roundtrips_through_graphql() {
     assert_eq!(
         data(&updated, "getOrdinarySession")["basicParams"]["minArea"],
         Value::from(12.5)
+    );
+    assert_eq!(
+        data(&updated, "getOrdinarySession")["basicParams"]["blurKernelSize"],
+        Value::from(7)
     );
     server.shutdown().await;
 }
@@ -1345,6 +1364,7 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
     let server = TestServer::spawn().await;
     let session_id = "ordinary-session";
     let mut basic_params = basic_params_json(false, 15);
+    basic_params["blurKernelSize"] = Value::from(4);
     basic_params
         .as_object_mut()
         .unwrap()
@@ -1379,6 +1399,10 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
     assert_eq!(
         data(&created_state, "getBasicParams")["numMosaicExpansions"],
         Value::from(1)
+    );
+    assert_eq!(
+        data(&created_state, "getBasicParams")["blurKernelSize"],
+        Value::from(4)
     );
     assert_eq!(
         data(&created_state, "getBasicParams")["includeAsciiArt"],
