@@ -489,7 +489,8 @@ impl Service {
                             let global_bounding_box = coordinated_bounding_box.to_global_rectangle();
                             let bounding_box =
                                 Rectangle::new_from_math_rectangle(&global_bounding_box);
-                            bounding_box.overlaps(&surrounding_rectangle)
+                            // TODO use new method contains
+                            bounding_box.contains(&surrounding_rectangle)
                                 && mosaic_matches_color_filters(mosaic, &object_session.color_filters)
                         })
                         .map(|mosaic| TracedRelativeMosaic::new(
