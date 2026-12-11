@@ -102,8 +102,8 @@ mod tests {
         ["##", "##"].join("\n")
     }
 
-    fn tiny_surrounding_rectangle() -> Rectangle {
-        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(2.0, 2.0))
+    fn object_image_rectangle() -> Rectangle {
+        Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(7.0, 7.0))
     }
 
     fn object_image() -> WrappedRgbImage {
@@ -423,7 +423,7 @@ mod tests {
                 "object",
                 "ref-0",
                 &object_image(),
-                tiny_surrounding_rectangle(),
+                object_image_rectangle(),
                 None,
             ),
             AddObjectToBeDetectedResult::Success
