@@ -4,8 +4,8 @@ use vs_core::slices::{Rectangle, WrappedRgbImage};
 use vs_math3d::math::Vec3d;
 use vs_service::service::{
     AddColorFilterResult, AddObjectToBeDetectedResult, BasicParamsInput, EnrichedMosaic,
-    GetRectanglesResult, MosaicType, ObjectDetectionParamsInput, RgbColor, Service,
-    TileParamsInput, TraceParamsInput, UpdateBasicParamsResult,
+    GetRectanglesResult, GetRectanglesSuccess, MosaicType, ObjectDetectionParamsInput, RgbColor,
+    Service, TileParamsInput, TraceParamsInput, UpdateBasicParamsResult,
 };
 
 fn rgb(red: u8, green: u8, blue: u8) -> RgbColor {
@@ -85,6 +85,108 @@ async fn rectangles(service: &Service, image: WrappedRgbImage) -> Vec<EnrichedMo
         GetRectanglesResult::SessionNotFound => panic!("missing session"),
         GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
     }
+}
+
+fn assert_mosaic_ascii_matches_complete_image(frame_result: &GetRectanglesSuccess) {
+    let complete_image_ascii = frame_result
+        .complete_image_ascii
+        .as_ref()
+        .expect("complete-frame ASCII should be enabled");
+    let glyph_by_color = complete_image_ascii
+        .color_map
+        .iter()
+        .map(|(glyph, color)| ([color.red, color.green, color.blue], *glyph))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for ascii_art in frame_result
+        .mosaics
+        .iter()
+        .filter_map(|mosaic| mosaic.ascii_art.as_ref())
+        .chain(
+            frame_result
+                .mosaics
+                .iter()
+                .flat_map(|mosaic| &mosaic.sub_mosaics)
+                .filter_map(|mosaic| mosaic.ascii_art.as_ref()),
+        )
+    {
+        for (glyph, color) in &ascii_art.color_map {
+            assert_eq!(
+                glyph_by_color.get(&[color.red, color.green, color.blue]),
+                Some(glyph),
+                "mosaic and nested sub-mosaic glyphs should match complete-frame colors"
+            );
+        }
+    }
+}
+
+fn assert_multi_mosaic_structure(matches: &[EnrichedMosaic]) {
+    assert!(
+        !matches.is_empty(),
+        "the two matching shapes should form a candidate"
+    );
+    let multi_mosaic_object = matches
+        .iter()
+        .find(|mosaic| mosaic.mosaic_type == MosaicType::Object && mosaic.sub_mosaics.len() > 1)
+        .expect("detected objects should preserve every constituent mosaic");
+    let object_count = matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+        .count();
+    let nested_child_count: usize = matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+        .map(|mosaic| mosaic.sub_mosaics.len())
+        .sum();
+    let top_level_children = matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Mosaic)
+        .collect::<Vec<_>>();
+    assert_eq!(top_level_children.len(), nested_child_count);
+    assert_eq!(matches.len(), object_count + nested_child_count);
+    assert!(
+        matches
+            .iter()
+            .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+            .all(|mosaic| mosaic.color == vs_core::slices::Color::Green)
+    );
+    assert!(
+        top_level_children
+            .iter()
+            .all(|mosaic| mosaic.color == vs_core::slices::Color::Blue)
+    );
+    for parent in matches
+        .iter()
+        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
+    {
+        assert!(
+            parent.sub_mosaics.iter().all(|child| {
+                child.color == vs_core::slices::Color::Blue
+                    && top_level_children
+                        .iter()
+                        .any(|flattened| flattened.uuid == child.uuid)
+            }),
+            "nested child identities should appear in the top-level output"
+        );
+    }
+    let child_area: f64 = multi_mosaic_object
+        .sub_mosaics
+        .iter()
+        .map(|mosaic| mosaic.area)
+        .sum();
+    assert!((multi_mosaic_object.area - child_area).abs() < 1e-6);
+    let child_center = multi_mosaic_object
+        .sub_mosaics
+        .iter()
+        .fold(Vec2D::new(0.0, 0.0), |sum, mosaic| {
+            sum + mosaic.center_of_mass * mosaic.area
+        })
+        / child_area;
+    assert!((multi_mosaic_object.center_of_mass - child_center).norm() < 1e-6);
+    let ascii_art = multi_mosaic_object
+        .ascii_art
+        .as_ref()
+        .expect("object ASCII art should include slice colors");
+    assert!(ascii_art.color_map.len() > 1);
 }
 
 #[test]
@@ -268,101 +370,8 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
         GetRectanglesResult::SessionNotFound => panic!("missing session"),
         GetRectanglesResult::ComputationFailed(error) => panic!("detection failed: {error}"),
     };
-    let complete_image_ascii = frame_result
-        .complete_image_ascii
-        .as_ref()
-        .expect("complete-frame ASCII should be enabled");
-    let glyph_by_color = complete_image_ascii
-        .color_map
-        .iter()
-        .map(|(glyph, color)| ([color.red, color.green, color.blue], *glyph))
-        .collect::<std::collections::BTreeMap<_, _>>();
-    let matches = &frame_result.mosaics;
-    for ascii_art in matches
-        .iter()
-        .filter_map(|mosaic| mosaic.ascii_art.as_ref())
-        .chain(
-            matches
-                .iter()
-                .flat_map(|mosaic| &mosaic.sub_mosaics)
-                .filter_map(|mosaic| mosaic.ascii_art.as_ref()),
-        )
-    {
-        for (glyph, color) in &ascii_art.color_map {
-            assert_eq!(
-                glyph_by_color.get(&[color.red, color.green, color.blue]),
-                Some(glyph),
-                "mosaic and nested sub-mosaic glyphs should match complete-frame colors"
-            );
-        }
-    }
-    assert!(
-        !matches.is_empty(),
-        "the two matching shapes should form a candidate"
-    );
-    let multi_mosaic_object = matches
-        .iter()
-        .find(|mosaic| mosaic.mosaic_type == MosaicType::Object && mosaic.sub_mosaics.len() > 1)
-        .expect("detected objects should preserve every constituent mosaic");
-    let object_count = matches
-        .iter()
-        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
-        .count();
-    let nested_child_count: usize = matches
-        .iter()
-        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
-        .map(|mosaic| mosaic.sub_mosaics.len())
-        .sum();
-    let top_level_children = matches
-        .iter()
-        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Mosaic)
-        .collect::<Vec<_>>();
-    assert_eq!(top_level_children.len(), nested_child_count);
-    assert_eq!(matches.len(), object_count + nested_child_count);
-    assert!(
-        matches
-            .iter()
-            .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
-            .all(|mosaic| mosaic.color == vs_core::slices::Color::Green)
-    );
-    assert!(
-        top_level_children
-            .iter()
-            .all(|mosaic| mosaic.color == vs_core::slices::Color::Blue)
-    );
-    for parent in matches
-        .iter()
-        .filter(|mosaic| mosaic.mosaic_type == MosaicType::Object)
-    {
-        assert!(
-            parent.sub_mosaics.iter().all(|child| {
-                child.color == vs_core::slices::Color::Blue
-                    && top_level_children
-                        .iter()
-                        .any(|flattened| flattened.uuid == child.uuid)
-            }),
-            "nested child identities should appear in the top-level output"
-        );
-    }
-    let child_area: f64 = multi_mosaic_object
-        .sub_mosaics
-        .iter()
-        .map(|mosaic| mosaic.area)
-        .sum();
-    assert!((multi_mosaic_object.area - child_area).abs() < 1e-6);
-    let child_center = multi_mosaic_object
-        .sub_mosaics
-        .iter()
-        .fold(Vec2D::new(0.0, 0.0), |sum, mosaic| {
-            sum + mosaic.center_of_mass * mosaic.area
-        })
-        / child_area;
-    assert!((multi_mosaic_object.center_of_mass - child_center).norm() < 1e-6);
-    let ascii_art = multi_mosaic_object
-        .ascii_art
-        .as_ref()
-        .expect("object ASCII art should include slice colors");
-    assert!(ascii_art.color_map.len() > 1);
+    assert_mosaic_ascii_matches_complete_image(&frame_result);
+    assert_multi_mosaic_structure(&frame_result.mosaics);
     assert!(rectangles(&service, scene([0, 0, 255])).await.is_empty());
     add_filter(&mut service, rgb(0, 0, 255));
     assert!(!rectangles(&service, scene([0, 0, 255])).await.is_empty());
