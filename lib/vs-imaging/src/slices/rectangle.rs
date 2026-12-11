@@ -76,6 +76,14 @@ impl Rectangle {
     }
 
     #[must_use]
+    pub fn contains(&self, other: &Rectangle) -> bool {
+        self.top_left.x <= other.top_left.x
+            && self.top_left.y <= other.top_left.y
+            && self.bottom_right.x >= other.bottom_right.x
+            && self.bottom_right.y >= other.bottom_right.y
+    }
+
+    #[must_use]
     pub fn get_width(&self) -> f64 {
         self.bottom_right.x - self.top_left.x + 1.0
     }
