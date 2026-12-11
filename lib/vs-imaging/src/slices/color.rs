@@ -341,7 +341,7 @@ mod tests {
             12.0,
             Vec3d::new(11.0, 22.0, 33.0),
         );
-        let basic = BasicParams::new(true, 17);
+        let basic = BasicParams::new(true, 17, 3);
 
         assert_vec_eq(
             cached
@@ -359,6 +359,7 @@ mod tests {
         assert_color_eq(cached.get_average_color_vec(), Vec3d::new(11.0, 22.0, 33.0));
         assert!(basic.do_grayscale());
         assert_eq!(basic.gradient_threshold(), 17);
+        assert_eq!(basic.blur_kernel_size(), 3);
     }
 
     #[test]
@@ -490,8 +491,8 @@ mod tests {
         let ascii = "#######\n#######\n#######\n#######\n#######\n#######\n#######";
         let image = WrappedRgbImage::new_from_ascii_art(ascii);
         let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(7.0, 7.0));
-        let grayscale = calculate_slices(&image, rectangle, BasicParams::new(true, 0));
-        let color = calculate_slices(&image, rectangle, BasicParams::new(false, 0));
+        let grayscale = calculate_slices(&image, rectangle, BasicParams::new(true, 0, 0));
+        let color = calculate_slices(&image, rectangle, BasicParams::new(false, 0, 0));
 
         assert_eq!(grayscale.get_slice_lines().len(), 3);
         assert_eq!(grayscale.get_slice_lines()[0].get_line_number(), 2);
@@ -522,6 +523,40 @@ mod tests {
     }
 
     #[test]
+    fn calculate_slices_blurs_rgb_before_grayscale_and_color_gradients() {
+        let image = WrappedRgbImage::new_with_color(11, 11, [0, 0, 0]);
+        for y in 0..11 {
+            for x in 5..11 {
+                image.set_pixel(x, y, [255, 255, 255]);
+            }
+        }
+        let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(11.0, 11.0));
+
+        for do_grayscale in [true, false] {
+            let without_blur =
+                calculate_slices(&image, rectangle, BasicParams::new(do_grayscale, 255, 0));
+            let with_blur =
+                calculate_slices(&image, rectangle, BasicParams::new(do_grayscale, 255, 5));
+            let slice_count = |matrix: &SliceMatrix| {
+                matrix
+                    .get_slice_lines()
+                    .iter()
+                    .map(|line| line.get_slices().len())
+                    .sum::<usize>()
+            };
+
+            let without_blur_count = slice_count(&without_blur);
+            let with_blur_count = slice_count(&with_blur);
+            assert!(
+                with_blur_count < without_blur_count,
+                "expected blur to reduce detected gradients in grayscale={do_grayscale}: \
+                 {with_blur_count} vs {without_blur_count}"
+            );
+        }
+        assert_eq!(image.get_pixel(5, 5), [255, 255, 255]);
+    }
+
+    #[test]
     #[should_panic(expected = "Rectangle is out of bounds of the image")]
     fn calculate_slices_panics_when_rectangle_is_out_of_bounds() {
         let image = WrappedRgbImage::new_from_ascii_art(
@@ -530,7 +565,7 @@ mod tests {
         let _ = calculate_slices(
             &image,
             Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(8.0, 7.0)),
-            BasicParams::new(true, 0),
+            BasicParams::new(true, 0, 0),
         );
     }
 

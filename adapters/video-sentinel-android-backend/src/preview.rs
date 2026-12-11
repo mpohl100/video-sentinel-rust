@@ -101,6 +101,8 @@ pub struct BasicPreviewParams {
     pub do_grayscale: bool,
     /// Gradient threshold forwarded to Service.
     pub gradient_threshold: u8,
+    /// Square RGB blur kernel size; zero disables blur.
+    pub blur_kernel_size: u32,
     /// Number of slice-matrix expansions applied when constructing mosaics.
     pub num_mosaic_expansions: u32,
     /// Include ASCII art in preview results; defaults to false.
@@ -115,6 +117,7 @@ impl From<BasicPreviewParams> for BasicParamsInput {
         Self {
             do_grayscale: p.do_grayscale,
             gradient_threshold: p.gradient_threshold,
+            blur_kernel_size: p.blur_kernel_size,
             num_mosaic_expansions: p.num_mosaic_expansions,
             include_ascii_art: p.include_ascii_art.unwrap_or(false),
             include_complete_image_ascii: p.include_complete_image_ascii.unwrap_or(true),
@@ -1428,6 +1431,7 @@ mod tests {
         BasicPreviewParams {
             do_grayscale: false,
             gradient_threshold: 15,
+            blur_kernel_size: 0,
             num_mosaic_expansions: 1,
             include_ascii_art: Some(true),
             include_complete_image_ascii: Some(true),
@@ -1586,14 +1590,17 @@ mod tests {
     }
 
     #[test]
-    fn android_basic_params_min_area_defaults_to_zero_and_accepts_value() {
+    fn android_basic_params_defaults_and_explicit_values_are_forwarded() {
         let default_input: BasicParamsInput = basic().into();
+        assert_eq!(default_input.blur_kernel_size, 0);
         assert_eq!(default_input.min_area, 0.0);
         let explicit: BasicParamsInput = BasicPreviewParams {
             min_area: Some(12.5),
+            blur_kernel_size: 5,
             ..basic()
         }
         .into();
+        assert_eq!(explicit.blur_kernel_size, 5);
         assert_eq!(explicit.min_area, 12.5);
     }
 

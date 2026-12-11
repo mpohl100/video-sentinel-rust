@@ -237,7 +237,7 @@ mod tests {
     }
 
     fn basic_params() -> BasicParams {
-        BasicParams::new(false, 15)
+        BasicParams::new(false, 15, 0)
     }
 
     fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {

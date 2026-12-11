@@ -13,6 +13,8 @@ use async_graphql::InputObject;
 pub struct BasicParamsInputGql {
     do_grayscale: bool,
     gradient_threshold: u8,
+    #[graphql(default = 0)]
+    blur_kernel_size: u32,
     #[graphql(default = 1)]
     num_mosaic_expansions: u32,
     #[graphql(default = true)]
@@ -28,6 +30,7 @@ impl From<BasicParamsInputGql> for BasicParamsInput {
         Self {
             do_grayscale: value.do_grayscale,
             gradient_threshold: value.gradient_threshold,
+            blur_kernel_size: value.blur_kernel_size,
             num_mosaic_expansions: value.num_mosaic_expansions,
             include_ascii_art: value.include_ascii_art,
             include_complete_image_ascii: value.include_complete_image_ascii,

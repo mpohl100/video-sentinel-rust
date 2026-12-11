@@ -23,6 +23,7 @@ fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
         BasicParamsInput {
             do_grayscale: false,
             gradient_threshold: 15,
+            blur_kernel_size: 0,
             num_mosaic_expansions: 0,
             include_ascii_art,
             include_complete_image_ascii: false,
@@ -208,6 +209,7 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
             BasicParamsInput {
                 do_grayscale: false,
                 gradient_threshold: 15,
+                blur_kernel_size: 0,
                 num_mosaic_expansions: 0,
                 include_ascii_art: true,
                 include_complete_image_ascii: true,
@@ -415,6 +417,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
         BasicParamsInput {
             do_grayscale: true,
             gradient_threshold: 15,
+            blur_kernel_size: 0,
             num_mosaic_expansions: 0,
             include_ascii_art: false,
             include_complete_image_ascii: false,
@@ -461,6 +464,7 @@ async fn slice_colors_are_calculated_only_for_ascii_art_or_object_detection() {
         BasicParamsInput {
             do_grayscale: false,
             gradient_threshold: 15,
+            blur_kernel_size: 0,
             num_mosaic_expansions: 0,
             include_ascii_art: false,
             include_complete_image_ascii: false,

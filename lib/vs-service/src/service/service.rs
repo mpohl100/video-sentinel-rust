@@ -113,6 +113,7 @@ impl Service {
             basic_params_input.include_ascii_art,
             basic_params_input.min_area,
             basic_params_input.include_complete_image_ascii,
+            basic_params_input.blur_kernel_size,
         );
         if self.session_id_exists(session_id) {
             return CreateOrdinarySessionResult::SessionAlreadyExists;
@@ -175,6 +176,7 @@ impl Service {
             basic_params_input.include_ascii_art,
             basic_params_input.min_area,
             basic_params_input.include_complete_image_ascii,
+            basic_params_input.blur_kernel_size,
         );
         let tile_params = TileParams::new(
             eye_params_input.tile_params.tile_x,
@@ -225,6 +227,7 @@ impl Service {
             basic_params_input.include_ascii_art,
             basic_params_input.min_area,
             basic_params_input.include_complete_image_ascii,
+            basic_params_input.blur_kernel_size,
         );
         let tile_params = TileParams::new(
             object_detection_params_input.tile_params.tile_x,
@@ -271,6 +274,7 @@ impl Service {
                         basic_params_input.include_ascii_art,
                         basic_params_input.min_area,
                         basic_params_input.include_complete_image_ascii,
+                        basic_params_input.blur_kernel_size,
                     );
                 }
                 Session::Eye(eye_session) => {
@@ -281,6 +285,7 @@ impl Service {
                         basic_params_input.include_ascii_art,
                         basic_params_input.min_area,
                         basic_params_input.include_complete_image_ascii,
+                        basic_params_input.blur_kernel_size,
                     );
                     reset_eye_cache(eye_session);
                 }
@@ -292,6 +297,7 @@ impl Service {
                         basic_params_input.include_ascii_art,
                         basic_params_input.min_area,
                         basic_params_input.include_complete_image_ascii,
+                        basic_params_input.blur_kernel_size,
                     );
                 }
             }

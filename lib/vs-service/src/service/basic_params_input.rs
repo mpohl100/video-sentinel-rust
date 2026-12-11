@@ -10,6 +10,7 @@
 pub struct BasicParamsInput {
     pub do_grayscale: bool,
     pub gradient_threshold: u8,
+    pub blur_kernel_size: u32,
     pub num_mosaic_expansions: u32,
     pub include_ascii_art: bool,
     pub include_complete_image_ascii: bool,
@@ -44,6 +45,7 @@ mod tests {
         BasicParamsInput {
             do_grayscale: false,
             gradient_threshold: 15,
+            blur_kernel_size: 0,
             num_mosaic_expansions: 1,
             include_ascii_art: true,
             include_complete_image_ascii: false,
@@ -220,6 +222,7 @@ mod tests {
                 BasicParamsInput {
                     do_grayscale: true,
                     gradient_threshold: 7,
+                    blur_kernel_size: 5,
                     num_mosaic_expansions: 3,
                     include_ascii_art: false,
                     include_complete_image_ascii: true,
@@ -242,6 +245,13 @@ mod tests {
                 .unwrap()
                 .num_mosaic_expansions(),
             3
+        );
+        assert_eq!(
+            service
+                .get_basic_params("ordinary")
+                .unwrap()
+                .blur_kernel_size(),
+            5
         );
         assert!(
             !service
@@ -266,6 +276,7 @@ mod tests {
                     BasicParamsInput {
                         do_grayscale: true,
                         gradient_threshold: 7,
+                        blur_kernel_size: 0,
                         num_mosaic_expansions: 1,
                         include_ascii_art: false,
                         include_complete_image_ascii: false,
@@ -534,14 +545,14 @@ mod tests {
         );
 
         let mosaics = calculate_ordinary_mosaics(
-            BasicParams::new(false, 15),
+            BasicParams::new(false, 15, 0),
             Results::Absolute,
             &larger_solid_image([255, 255, 255]),
         );
         assert!(!mosaics.is_empty());
 
         let relative_mosaics = calculate_ordinary_mosaics(
-            BasicParams::new(false, 15),
+            BasicParams::new(false, 15, 0),
             Results::Relative,
             &larger_solid_image([255, 255, 255]),
         );
@@ -582,6 +593,7 @@ mod tests {
             BasicParamsInput {
                 do_grayscale: true,
                 gradient_threshold: 0,
+                blur_kernel_size: 0,
                 num_mosaic_expansions: 2,
                 include_ascii_art: true,
                 include_complete_image_ascii: false,
@@ -772,6 +784,7 @@ mod tests {
             BasicParamsInput {
                 do_grayscale: true,
                 gradient_threshold: 0,
+                blur_kernel_size: 0,
                 num_mosaic_expansions: 1,
                 include_ascii_art: false,
                 include_complete_image_ascii: true,

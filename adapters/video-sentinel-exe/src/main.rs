@@ -55,6 +55,9 @@ struct CliArgs {
     gradient_threshold: Option<u8>,
 
     #[arg(long, conflicts_with = "config")]
+    blur_kernel_size: Option<u32>,
+
+    #[arg(long, conflicts_with = "config")]
     num_mosaic_expansions: Option<u32>,
 
     #[arg(long, conflicts_with = "config")]
@@ -223,6 +226,7 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
         && (args.session_id.is_some()
             || args.do_grayscale.is_some()
             || args.gradient_threshold.is_some()
+            || args.blur_kernel_size.is_some()
             || args.num_mosaic_expansions.is_some()
             || args.results.is_some())
     {
@@ -521,6 +525,7 @@ fn basic_params_input(args: &CliArgs) -> BasicParamsInput {
     BasicParamsInput {
         do_grayscale: args.do_grayscale.unwrap_or(true),
         gradient_threshold: args.gradient_threshold.unwrap_or(15),
+        blur_kernel_size: args.blur_kernel_size.unwrap_or(0),
         num_mosaic_expansions: args.num_mosaic_expansions.unwrap_or(1),
         include_ascii_art: ascii_art_override(args).unwrap_or(true),
         include_complete_image_ascii: args.include_complete_image_ascii.unwrap_or(true),
@@ -725,6 +730,7 @@ mod tests {
         ])
         .expect("default CLI args should parse");
         let default_params = basic_params_input(&default_args);
+        assert_eq!(default_params.blur_kernel_size, 0);
         assert_eq!(default_params.num_mosaic_expansions, 1);
         assert!(default_params.include_ascii_art);
         assert!(default_params.include_complete_image_ascii);
@@ -736,11 +742,14 @@ mod tests {
             "input.mp4",
             "--output-video",
             "output.mp4",
+            "--blur-kernel-size",
+            "5",
             "--num-mosaic-expansions",
             "3",
             "ordinary",
         ])
         .expect("CLI args with explicit expansions should parse");
+        assert_eq!(basic_params_input(&explicit_args).blur_kernel_size, 5);
         assert_eq!(basic_params_input(&explicit_args).num_mosaic_expansions, 3);
     }
 

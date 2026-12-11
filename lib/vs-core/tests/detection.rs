@@ -191,7 +191,7 @@ fn generate_shape_data() -> ShapesData {
 }
 
 fn basic_params(do_grayscale: bool) -> BasicParams {
-    BasicParams::new(do_grayscale, 15)
+    BasicParams::new(do_grayscale, 15, 0)
 }
 
 fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
