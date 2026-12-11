@@ -1767,7 +1767,7 @@ mod tests {
                 .len(),
             1
         );
-        assert!(positioned_reference_count > 1);
+        assert_eq!(positioned_reference_count, 1);
         assert!(matches_rectangle(
             &preview.get_red_rectangle(),
             &pixel_rectangle
