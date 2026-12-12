@@ -62,12 +62,18 @@ mkdir -p /tmp/video-sentinel-previews
 cargo run --release --quiet -p video-sentinel-exe -- \
   --input-video "<video-path>" \
   --output-mode file-per-frame-with-json \
+  --time-range "<start-seconds>" "<end-seconds>" \
   --frame-width 320 \
   --max-files 10000 \
   --frame-output-filename "/tmp/video-sentinel-previews/frame-{frame_index}.png" \
   --use-previews \
   --config "<temporary-session-yaml-path>"
 ```
+
+Set `--time-range` to the desired video-start-relative seconds interval. It
+includes the start and excludes the end; frames before the start are decoded
+but not analyzed, and processing stops at the end. Remove the option to
+process the full video.
 
 Each JSON file contains one frame envelope with `frameIndex`, `timestampMs`,
 `completeImageAscii`, and `mosaics`; its PNG is the original decoded frame
@@ -86,8 +92,9 @@ Keep output files outside the repository and remove them when finished.
 
 For JSON Lines on stdout instead of per-frame files, use `--output-mode stream`;
 the two output modes cannot be combined. For a quick preview,
-`--finish-after-two-frames` limits processing to the first two decoded frames;
-do not use it when the request requires changes across the full video.
+`--finish-after-two-frames` limits processing to the first two eligible frames
+(within the selected range, if present); do not use it when the request
+requires changes across the full video.
 
 Report if decoding fails or ASCII output is unavailable. If the ASCII string
 or color map is missing, describe that limitation rather than guessing.

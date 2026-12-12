@@ -56,6 +56,14 @@ struct CliArgs {
     #[arg(long)]
     frame_output_filename: Option<String>,
 
+    #[arg(
+        long,
+        num_args = 2,
+        value_names = ["START_SECONDS", "END_SECONDS"],
+        allow_hyphen_values = true
+    )]
+    time_range: Option<Vec<f64>>,
+
     #[arg(long, conflicts_with = "config")]
     session_id: Option<String>,
 
@@ -156,6 +164,84 @@ enum OutputModeArg {
     FilePerFrameWithJson,
 }
 
+#[derive(Clone, Copy)]
+struct VideoTimeRange {
+    start_seconds: f64,
+    end_seconds: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FrameTimeRangePosition {
+    Before,
+    Inside,
+    After,
+}
+
+struct VideoTimeRangeFilter {
+    range: Option<VideoTimeRange>,
+    origin_seconds: Option<f64>,
+}
+
+impl VideoTimeRangeFilter {
+    fn from_args(args: &CliArgs) -> Self {
+        let range = args.time_range.as_ref().map(|range| VideoTimeRange {
+            start_seconds: range[0],
+            end_seconds: range[1],
+        });
+        Self {
+            range,
+            origin_seconds: None,
+        }
+    }
+
+    fn classify_timestamp(
+        &mut self,
+        timestamp: video_rs::Time,
+    ) -> Result<FrameTimeRangePosition, Box<dyn Error>> {
+        if self.range.is_none() {
+            return Ok(FrameTimeRangePosition::Inside);
+        }
+        let timestamp_seconds = timestamp
+            .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000_000))
+            .into_value()
+            .ok_or("decoded video frame is missing its timestamp")?
+            .to_f64()
+            .ok_or("decoded video timestamp cannot be represented in seconds")?
+            / 1_000_000.0;
+        if !timestamp_seconds.is_finite() {
+            return Err("decoded video timestamp is not finite".into());
+        }
+        Ok(self.classify_seconds(timestamp_seconds))
+    }
+
+    fn classify_seconds(&mut self, timestamp_seconds: f64) -> FrameTimeRangePosition {
+        let Some(range) = self.range else {
+            return FrameTimeRangePosition::Inside;
+        };
+        let origin_seconds = *self.origin_seconds.get_or_insert(timestamp_seconds);
+        let relative_seconds = timestamp_seconds - origin_seconds;
+        if relative_seconds < range.start_seconds {
+            FrameTimeRangePosition::Before
+        } else if relative_seconds >= range.end_seconds {
+            FrameTimeRangePosition::After
+        } else {
+            FrameTimeRangePosition::Inside
+        }
+    }
+}
+
+fn report_empty_time_range(args: &CliArgs, eligible_frame_count: usize) {
+    if eligible_frame_count != 0 {
+        return;
+    }
+    if let Some(time_range) = &args.time_range {
+        eprintln!(
+            "no decoded frames in requested time range [{}, {}) seconds",
+            time_range[0], time_range[1]
+        );
+    }
+}
+
 #[derive(clap::Args, Clone)]
 struct TrackingParamsArgs {
     #[arg(long, default_value_t = 0.1)]
@@ -233,6 +319,25 @@ async fn run() -> Result<(), Box<dyn Error>> {
 fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
     if args.input_video.is_some() == args.image_file.is_some() {
         return Err("provide exactly one of --input-video or --image-file".into());
+    }
+    if let Some(time_range) = &args.time_range {
+        if args.input_video.is_none() {
+            return Err("--time-range requires --input-video".into());
+        }
+        if time_range.len() != 2 {
+            return Err("--time-range requires start and end seconds".into());
+        }
+        let [start_seconds, end_seconds] = [time_range[0], time_range[1]];
+        if !start_seconds.is_finite()
+            || !end_seconds.is_finite()
+            || start_seconds < 0.0
+            || end_seconds < 0.0
+            || start_seconds >= end_seconds
+        {
+            return Err(
+                "--time-range requires finite, non-negative seconds with start before end".into(),
+            );
+        }
     }
     let file_mode = matches!(
         args.output_mode,
@@ -446,10 +551,17 @@ async fn process_video(
         None
     };
     let mut file_writer = FrameFileWriter::from_args(args);
+    let mut time_range_filter = VideoTimeRangeFilter::from_args(args);
+    let mut eligible_frame_count = 0;
 
     for (frame_index, frame_result) in decoder.decode_iter().enumerate() {
         let (timestamp, frame) = frame_result
             .map_err(|error| format!("failed to decode frame {frame_index}: {error}"))?;
+        match time_range_filter.classify_timestamp(timestamp)? {
+            FrameTimeRangePosition::Before => continue,
+            FrameTimeRangePosition::After => break,
+            FrameTimeRangePosition::Inside => eligible_frame_count += 1,
+        }
 
         eprintln!("processing frame {frame_index} at timestamp {timestamp} ms");
         let wrapped_rgb_image = frame_to_rgb_image(&frame)?;
@@ -465,12 +577,17 @@ async fn process_video(
             frame_result,
         )?;
 
-        if args.finish_after_two_frames && frame_index >= 1 {
-            eprintln!("stopping early after processing two frames");
+        if args.finish_after_two_frames && eligible_frame_count >= 2 {
+            if args.time_range.is_some() {
+                eprintln!("stopping early after processing two frames in the time range");
+            } else {
+                eprintln!("stopping early after processing two frames");
+            }
             break;
         }
     }
 
+    report_empty_time_range(args, eligible_frame_count);
     if let Some(mut encoder) = encoder {
         encoder.finish()?;
         eprintln!(
@@ -512,6 +629,8 @@ async fn process_video_with_previews(
     let mut cadence = tokio::time::interval(Duration::from_millis(30));
     cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut pending_frame = None;
+    let mut time_range_filter = VideoTimeRangeFilter::from_args(args);
+    let mut eligible_frame_count = 0;
 
     let mut emit_frame =
         |frame_index: usize,
@@ -532,14 +651,25 @@ async fn process_video_with_previews(
     for (frame_index, frame_result) in decoder.decode_iter().enumerate() {
         let (timestamp, frame) = frame_result
             .map_err(|error| format!("failed to decode frame {frame_index}: {error}"))?;
+        match time_range_filter.classify_timestamp(timestamp)? {
+            FrameTimeRangePosition::Before => continue,
+            FrameTimeRangePosition::After => break,
+            FrameTimeRangePosition::Inside => eligible_frame_count += 1,
+        }
         cadence.tick().await;
 
         if pending_frame.is_some() {
             match preview.get_frame_calculation_status_async().await? {
                 FrameCalculationStatus::InProgress => {
                     eprintln!("skipping frame {frame_index}: preview is still processing");
-                    if args.finish_after_two_frames && frame_index >= 1 {
-                        eprintln!("stopping early after processing two frames");
+                    if args.finish_after_two_frames && eligible_frame_count >= 2 {
+                        if args.time_range.is_some() {
+                            eprintln!(
+                                "stopping early after processing two frames in the time range"
+                            );
+                        } else {
+                            eprintln!("stopping early after processing two frames");
+                        }
                         break;
                     }
                     continue;
@@ -569,8 +699,12 @@ async fn process_video_with_previews(
             eprintln!("skipping frame {frame_index}: preview is still processing");
         }
 
-        if args.finish_after_two_frames && frame_index >= 1 {
-            eprintln!("stopping early after processing two frames");
+        if args.finish_after_two_frames && eligible_frame_count >= 2 {
+            if args.time_range.is_some() {
+                eprintln!("stopping early after processing two frames in the time range");
+            } else {
+                eprintln!("stopping early after processing two frames");
+            }
             break;
         }
     }
@@ -589,6 +723,7 @@ async fn process_video_with_previews(
     }
     drop(emit_frame);
 
+    report_empty_time_range(args, eligible_frame_count);
     if let Some(mut encoder) = encoder {
         encoder.finish()?;
         eprintln!(
@@ -990,8 +1125,9 @@ fn rgb_image_to_frame(image: &WrappedRgbImage) -> Result<Frame, Box<dyn Error>> 
 #[cfg(test)]
 mod tests {
     use super::{
-        CliArgs, FrameFileWriter, OutputModeArg, SessionArgs, basic_params_input,
-        parse_reference_mosaic_limits, serialize_frame_record, validate_cli_args,
+        CliArgs, FrameFileWriter, FrameTimeRangePosition, OutputModeArg, SessionArgs,
+        VideoTimeRange, VideoTimeRangeFilter, basic_params_input, parse_reference_mosaic_limits,
+        serialize_frame_record, validate_cli_args,
     };
     use clap::Parser;
     use std::collections::HashMap;
@@ -1299,6 +1435,84 @@ mod tests {
         ])
         .expect("still-image output with the ordinary session should parse");
         assert!(!basic_params_input(&no_ascii_args).include_ascii_art);
+    }
+
+    #[test]
+    fn time_range_requires_video_and_valid_bounds() {
+        let valid_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "stream",
+            "--time-range",
+            "1.25",
+            "2.5",
+            "--use-previews",
+            "--finish-after-two-frames",
+            "ordinary",
+        ])
+        .unwrap();
+        validate_cli_args(&valid_args).unwrap();
+
+        let image_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.png",
+            "--output-mode",
+            "stream",
+            "--time-range",
+            "0",
+            "1",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&image_args).is_err());
+
+        for bounds in [["-1", "2"], ["2", "2"], ["3", "2"], ["NaN", "2"]] {
+            let args = CliArgs::try_parse_from([
+                "video-sentinel-exe",
+                "--input-video",
+                "input.mp4",
+                "--output-mode",
+                "stream",
+                "--time-range",
+                bounds[0],
+                bounds[1],
+                "ordinary",
+            ])
+            .unwrap();
+            assert!(validate_cli_args(&args).is_err(), "accepted {bounds:?}");
+        }
+    }
+
+    #[test]
+    fn time_range_is_relative_to_first_timestamp_and_end_exclusive() {
+        let mut filter = VideoTimeRangeFilter {
+            range: Some(VideoTimeRange {
+                start_seconds: 1.0,
+                end_seconds: 3.0,
+            }),
+            origin_seconds: None,
+        };
+
+        assert_eq!(
+            filter.classify_seconds(10.0),
+            FrameTimeRangePosition::Before
+        );
+        assert_eq!(
+            filter.classify_seconds(10.999),
+            FrameTimeRangePosition::Before
+        );
+        assert_eq!(
+            filter.classify_seconds(11.0),
+            FrameTimeRangePosition::Inside
+        );
+        assert_eq!(
+            filter.classify_seconds(12.999),
+            FrameTimeRangePosition::Inside
+        );
+        assert_eq!(filter.classify_seconds(13.0), FrameTimeRangePosition::After);
     }
 
     #[test]
