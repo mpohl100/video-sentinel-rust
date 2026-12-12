@@ -373,6 +373,16 @@ enabled) is removed as each new eligible frame is written. In
 `file-per-frame-with-json`, each PNG/JSON pair counts as one frame output.
 Video preview processing can skip frames in either file mode.
 
+For video input, `--time-range START_SECONDS END_SECONDS` limits processing to
+a video-start-relative interval. Both bounds must be finite and non-negative,
+with start before end. The interval includes the start and excludes the end;
+frames before it are decoded but not analyzed, and decoding stops when the end
+is reached. This uses decoded timestamps rather than frame-rate estimates and
+applies to every video output mode. Original frame indices and timestamps are
+preserved. With `--use-previews`, only in-range frames are submitted; when
+combined with `--finish-after-two-frames`, the limit counts the first two
+in-range decoded frames. Omitting `--time-range` keeps full-video processing.
+
 Video records include `frameIndex`, `timestampMs`, and `mosaics`; a still-image
 record uses `frameIndex: 0` and `timestampMs: null`. Each mosaic uses the
 GraphQL enriched-mosaic JSON projection. When enabled, each frame record also
@@ -410,6 +420,7 @@ cargo run --release -p video-sentinel-exe -- \
 mkdir -p frames
 cargo run --release -p video-sentinel-exe -- \
   --input-video input.mp4 --output-mode file-per-frame-with-json \
+  --time-range 10 20 \
   --frame-width 320 --max-files 64 \
   --frame-output-filename 'frames/frame-{frame_index}.png' \
   --config session.yaml
