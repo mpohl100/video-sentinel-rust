@@ -29,7 +29,7 @@ use frame_publisher::{ConsoleFramePublisher, FileFramePublisher, FrameResultPubl
 use rabbitmq_publisher::RabbitMqFramePublisher;
 use vs_graphql::graphql::{GraphqlAppState, VideoSentinelSchema, create_schema_with_state};
 use vs_service::service::Service;
-use vs_session_config::{SessionConfig, load_session_config};
+use vs_session_config::{SessionConfig, load_session_config, load_session_config_from_str};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "kebab-case")]
@@ -50,7 +50,10 @@ struct CliArgs {
     whep_url: String,
 
     #[arg(long)]
-    config: PathBuf,
+    config: Option<PathBuf>,
+
+    #[arg(long, conflicts_with = "config")]
+    inline_yaml_config: Option<String>,
 
     #[arg(long, default_value_t = 8080)]
     graphql_port: u16,
@@ -108,7 +111,17 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return Err("WHEP URL must use http or https".into());
     }
 
-    let mut config = load_session_config(&args.config)?;
+    let mut config = if let Some(config_path) = args.config.as_deref() {
+        load_session_config(config_path)?
+    } else {
+        let base_dir = std::env::current_dir()?;
+        load_session_config_from_str(
+            args.inline_yaml_config
+                .as_deref()
+                .expect("one YAML config source was validated"),
+            &base_dir,
+        )?
+    };
     if matches!(config, SessionConfig::ThreeDTriangle { .. }) {
         return Err(
             "video-sentinel-webrtc-exe accepts only ordinary, eye, or object RGB sessions".into(),
@@ -234,6 +247,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
 }
 
 fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
+    if args.config.is_some() == args.inline_yaml_config.is_some() {
+        return Err("provide exactly one of --config or --inline-yaml-config".into());
+    }
+
     let file_mode = matches!(
         args.output,
         OutputMode::FilePerFrame | OutputMode::FilePerFrameWithJson
@@ -404,6 +421,41 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(args.output, OutputMode::Console);
+    }
+
+    #[test]
+    fn inline_yaml_config_replaces_the_config_file() {
+        let inline_yaml = "type: ordinary\nid: inline-session\n";
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--inline-yaml-config",
+            inline_yaml,
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        assert_eq!(args.inline_yaml_config.as_deref(), Some(inline_yaml));
+        assert!(args.config.is_none());
+
+        let missing_config = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&missing_config).is_err());
+
+        let both_sources = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--inline-yaml-config",
+            inline_yaml,
+        ]);
+        assert!(both_sources.is_err());
     }
 
     #[test]

@@ -408,6 +408,10 @@ impl SessionConfig {
         let Some(base_dir) = yaml_path.parent() else {
             return;
         };
+        self.resolve_paths_relative_to(base_dir);
+    }
+
+    pub fn resolve_paths_relative_to(&mut self, base_dir: &Path) {
         if let Self::Object {
             reference_objects, ..
         } = self
@@ -656,6 +660,16 @@ pub fn load_session_config(path: &Path) -> Result<SessionConfig, Box<dyn Error>>
     Ok(config)
 }
 
+pub fn load_session_config_from_str(
+    contents: &str,
+    base_dir: &Path,
+) -> Result<SessionConfig, Box<dyn Error>> {
+    let mut config = parse_session_config(contents)?;
+    config.resolve_paths_relative_to(base_dir);
+    config.validate_reference_objects()?;
+    Ok(config)
+}
+
 fn parse_session_config(contents: &str) -> Result<SessionConfig, serde_yaml::Error> {
     let document: serde_yaml::Value = serde_yaml::from_str(contents)?;
     let session = document.get("session").cloned().unwrap_or(document);
@@ -665,6 +679,51 @@ fn parse_session_config(contents: &str) -> Result<SessionConfig, serde_yaml::Err
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn inline_yaml_resolves_reference_paths_from_the_supplied_base_directory() {
+        let unique_id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after Unix epoch")
+            .as_nanos();
+        let base_dir = std::env::temp_dir().join(format!(
+            "video-sentinel-inline-config-{}-{unique_id}",
+            std::process::id()
+        ));
+        fs::create_dir(&base_dir).unwrap();
+        fs::write(base_dir.join("reference.png"), []).unwrap();
+
+        let yaml = r"
+type: object
+id: inline-object
+reference_objects:
+  - source: image_path
+    object_id: reference
+    image_path: reference.png
+    surrounding_rectangle:
+      top_left: { x: 0.0, y: 0.0 }
+      bottom_right: { x: 1.0, y: 1.0 }
+";
+        let config = load_session_config_from_str(yaml, &base_dir).unwrap();
+        let SessionConfig::Object {
+            reference_objects, ..
+        } = config
+        else {
+            panic!("expected object session");
+        };
+        let ReferenceObjectYaml::ImagePath { image_path, .. } = &reference_objects[0] else {
+            panic!("expected image-path reference");
+        };
+        assert_eq!(image_path, &base_dir.join("reference.png"));
+        fs::remove_dir_all(base_dir).unwrap();
+    }
+
+    #[test]
+    fn inline_yaml_rejects_malformed_and_invalid_configs() {
+        assert!(load_session_config_from_str("type: not-a-session", Path::new(".")).is_err());
+        assert!(load_session_config_from_str("type: ordinary", Path::new(".")).is_err());
+    }
 
     #[test]
     fn yaml_defaults_match_existing_ros_session_defaults() {
