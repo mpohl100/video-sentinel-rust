@@ -56,6 +56,9 @@ struct CliArgs {
     #[arg(long)]
     frame_output_filename: Option<String>,
 
+    #[arg(long)]
+    frame_output_directory: Option<String>,
+
     #[arg(
         long,
         num_args = 2,
@@ -162,6 +165,7 @@ enum OutputModeArg {
     Stream,
     FilesPerFrame,
     FilePerFrameWithJson,
+    DirectoryPerFrameWithMosaicFile,
 }
 
 #[derive(Clone, Copy)]
@@ -343,6 +347,7 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
         args.output_mode,
         OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson
     );
+    let directory_mode = args.output_mode == OutputModeArg::DirectoryPerFrameWithMosaicFile;
     match args.output_mode {
         OutputModeArg::Same if args.output.is_none() => {
             return Err("--output is required in Same output mode".into());
@@ -351,7 +356,9 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
             return Err("--output is only valid in Same output mode".into());
         }
         OutputModeArg::Same | OutputModeArg::Stream => {}
-        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson => {
+        OutputModeArg::FilesPerFrame
+        | OutputModeArg::FilePerFrameWithJson
+        | OutputModeArg::DirectoryPerFrameWithMosaicFile => {
             if args.output.is_some() {
                 return Err("--output is only valid in Same output mode".into());
             }
@@ -360,35 +367,59 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
             }
         }
     }
-    if file_mode {
-        if args.frame_width.is_none()
-            || args.max_files.is_none()
-            || args.frame_output_filename.is_none()
-        {
-            return Err(
-                "per-frame output modes require --frame-width, --max-files, and --frame-output-filename"
-                    .into(),
-            );
+    if file_mode || directory_mode {
+        if args.frame_width.is_none() || args.max_files.is_none() {
+            return Err("per-frame output modes require --frame-width and --max-files".into());
         }
         if args.frame_width == Some(0) || args.max_files == Some(0) {
             return Err("--frame-width and --max-files must be positive".into());
         }
-        let filename = args
-            .frame_output_filename
-            .as_deref()
-            .expect("validated frame filename");
-        if filename.matches("{frame_index}").count() != 1 {
-            return Err("--frame-output-filename must contain exactly one {frame_index}".into());
-        }
-        if Path::new(filename).extension().and_then(|ext| ext.to_str()) != Some("png") {
-            return Err("--frame-output-filename must have a .png extension".into());
+        if directory_mode {
+            if args.frame_output_filename.is_some() || args.frame_output_directory.is_none() {
+                return Err(
+                    "directory-per-frame-with-mosaic-file requires --frame-output-directory and does not accept --frame-output-filename"
+                        .into(),
+                );
+            }
+            if args
+                .frame_output_directory
+                .as_deref()
+                .expect("validated frame output directory")
+                .matches("{frame_index}")
+                .count()
+                != 1
+            {
+                return Err(
+                    "--frame-output-directory must contain exactly one {frame_index}".into(),
+                );
+            }
+        } else {
+            if args.frame_output_directory.is_some() || args.frame_output_filename.is_none() {
+                return Err(
+                    "per-frame file output modes require --frame-output-filename and do not accept --frame-output-directory"
+                        .into(),
+                );
+            }
+            let filename = args
+                .frame_output_filename
+                .as_deref()
+                .expect("validated frame filename");
+            if filename.matches("{frame_index}").count() != 1 {
+                return Err(
+                    "--frame-output-filename must contain exactly one {frame_index}".into(),
+                );
+            }
+            if Path::new(filename).extension().and_then(|ext| ext.to_str()) != Some("png") {
+                return Err("--frame-output-filename must have a .png extension".into());
+            }
         }
     } else if args.frame_width.is_some()
         || args.max_files.is_some()
         || args.frame_output_filename.is_some()
+        || args.frame_output_directory.is_some()
     {
         return Err(
-            "--frame-width, --max-files, and --frame-output-filename require a per-frame output mode"
+            "--frame-width, --max-files, --frame-output-filename, and --frame-output-directory require a per-frame output mode"
                 .into(),
         );
     }
@@ -411,29 +442,60 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+enum FrameOutputTarget {
+    Files {
+        filename_template: String,
+        include_json: bool,
+    },
+    Directory {
+        directory_template: String,
+    },
+}
+
+enum RetainedFrameOutput {
+    Files {
+        png_path: PathBuf,
+        json_path: Option<PathBuf>,
+    },
+    Directory(PathBuf),
+}
+
 struct FrameFileWriter {
-    filename_template: String,
+    target: FrameOutputTarget,
     frame_width: u32,
     max_files: usize,
-    include_json: bool,
-    recent_outputs: VecDeque<(PathBuf, Option<PathBuf>)>,
+    recent_outputs: VecDeque<RetainedFrameOutput>,
 }
 
 impl FrameFileWriter {
     fn from_args(args: &CliArgs) -> Option<Self> {
-        let include_json = match args.output_mode {
-            OutputModeArg::FilesPerFrame => false,
-            OutputModeArg::FilePerFrameWithJson => true,
+        let target = match args.output_mode {
+            OutputModeArg::FilesPerFrame => FrameOutputTarget::Files {
+                filename_template: args
+                    .frame_output_filename
+                    .clone()
+                    .expect("validated frame output filename"),
+                include_json: false,
+            },
+            OutputModeArg::FilePerFrameWithJson => FrameOutputTarget::Files {
+                filename_template: args
+                    .frame_output_filename
+                    .clone()
+                    .expect("validated frame output filename"),
+                include_json: true,
+            },
+            OutputModeArg::DirectoryPerFrameWithMosaicFile => FrameOutputTarget::Directory {
+                directory_template: args
+                    .frame_output_directory
+                    .clone()
+                    .expect("validated frame output directory"),
+            },
             OutputModeArg::Same | OutputModeArg::Stream => return None,
         };
         Some(Self {
-            filename_template: args
-                .frame_output_filename
-                .clone()
-                .expect("validated frame output filename"),
+            target,
             frame_width: args.frame_width.expect("validated frame width"),
             max_files: args.max_files.expect("validated file count"),
-            include_json,
             recent_outputs: VecDeque::new(),
         })
     }
@@ -445,12 +507,19 @@ impl FrameFileWriter {
         source_image: &WrappedRgbImage,
         frame_result: vs_service::service::GetRectanglesSuccess,
     ) -> Result<(), Box<dyn Error>> {
-        let png_path = PathBuf::from(
-            self.filename_template
-                .replace("{frame_index}", &frame_index.to_string()),
+        let include_json = matches!(
+            &self.target,
+            FrameOutputTarget::Files {
+                include_json: true,
+                ..
+            } | FrameOutputTarget::Directory { .. }
         );
-        let json_path = self.include_json.then(|| png_path.with_extension("json"));
-        let json = if self.include_json {
+        let mosaic_images = if matches!(&self.target, FrameOutputTarget::Directory { .. }) {
+            Some(mosaic_pngs(&frame_result.mosaics)?)
+        } else {
+            None
+        };
+        let json = if include_json {
             Some(serialize_frame_record(
                 frame_index,
                 timestamp_ms,
@@ -459,27 +528,120 @@ impl FrameFileWriter {
         } else {
             None
         };
-
-        source_image
-            .resize_to_width(self.frame_width)?
-            .save_to_file(path_as_str(&png_path)?)?;
-        if let (Some(path), Some(contents)) = (&json_path, json) {
-            fs::write(path, contents)?;
-        }
-
-        self.recent_outputs.push_back((png_path, json_path));
-        if self.recent_outputs.len() > self.max_files {
-            let (old_png_path, old_json_path) = self
-                .recent_outputs
-                .pop_front()
-                .expect("oldest output exists after capacity is exceeded");
-            fs::remove_file(old_png_path)?;
-            if let Some(old_json_path) = old_json_path {
-                fs::remove_file(old_json_path)?;
+        let resized_image = source_image.resize_to_width(self.frame_width)?;
+        let retained_output = match &self.target {
+            FrameOutputTarget::Files {
+                filename_template, ..
+            } => {
+                let png_path = PathBuf::from(
+                    filename_template.replace("{frame_index}", &frame_index.to_string()),
+                );
+                let json_path = include_json.then(|| png_path.with_extension("json"));
+                resized_image.save_to_file(path_as_str(&png_path)?)?;
+                if let (Some(path), Some(contents)) = (&json_path, json) {
+                    fs::write(path, contents)?;
+                }
+                RetainedFrameOutput::Files {
+                    png_path,
+                    json_path,
+                }
             }
+            FrameOutputTarget::Directory { directory_template } => {
+                let output_directory = PathBuf::from(
+                    directory_template.replace("{frame_index}", &frame_index.to_string()),
+                );
+                if let Some(parent) = output_directory
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::create_dir(&output_directory)?;
+                let write_result = (|| -> Result<(), Box<dyn Error>> {
+                    resized_image
+                        .save_to_file(path_as_str(&output_directory.join("frame.png"))?)?;
+                    fs::write(
+                        output_directory.join("frame.json"),
+                        json.expect("directory mode includes JSON"),
+                    )?;
+                    for (uuid, image) in mosaic_images.expect("directory mode has mosaic images") {
+                        image.save_to_file(path_as_str(
+                            &output_directory.join(format!("mosaic-{uuid}.png")),
+                        )?)?;
+                    }
+                    Ok(())
+                })();
+                if let Err(error) = write_result {
+                    return match fs::remove_dir_all(&output_directory) {
+                        Ok(()) => Err(error),
+                        Err(cleanup_error) => Err(format!(
+                            "{error}; failed to remove incomplete output directory {}: {cleanup_error}",
+                            output_directory.display()
+                        )
+                        .into()),
+                    };
+                }
+                RetainedFrameOutput::Directory(output_directory)
+            }
+        };
+
+        self.recent_outputs.push_back(retained_output);
+        if self.recent_outputs.len() > self.max_files {
+            let oldest_output = self
+                .recent_outputs
+                .front()
+                .expect("oldest output exists after capacity is exceeded");
+            match oldest_output {
+                RetainedFrameOutput::Files {
+                    png_path,
+                    json_path,
+                } => {
+                    fs::remove_file(png_path)?;
+                    if let Some(json_path) = json_path {
+                        fs::remove_file(json_path)?;
+                    }
+                }
+                RetainedFrameOutput::Directory(path) => fs::remove_dir_all(path)?,
+            }
+            self.recent_outputs.pop_front();
         }
         Ok(())
     }
+}
+
+fn mosaic_pngs(
+    mosaics: &[vs_service::service::EnrichedMosaic],
+) -> Result<Vec<(String, WrappedRgbImage)>, Box<dyn Error>> {
+    let mut images = Vec::new();
+    for mosaic in mosaics {
+        images.push((
+            mosaic.uuid.to_string(),
+            ascii_art_image(mosaic.uuid, mosaic.ascii_art.as_ref())?,
+        ));
+        for sub_mosaic in &mosaic.sub_mosaics {
+            images.push((
+                sub_mosaic.uuid.to_string(),
+                ascii_art_image(sub_mosaic.uuid, sub_mosaic.ascii_art.as_ref())?,
+            ));
+        }
+    }
+    Ok(images)
+}
+
+fn ascii_art_image(
+    uuid: impl std::fmt::Display,
+    ascii_art: Option<&vs_service::service::AsciiArt>,
+) -> Result<WrappedRgbImage, Box<dyn Error>> {
+    let ascii_art = ascii_art.ok_or_else(|| format!("mosaic {uuid} has no ASCII art"))?;
+    let color_map = ascii_art
+        .color_map
+        .iter()
+        .map(|(character, color)| (*character, [color.red, color.green, color.blue]))
+        .collect();
+    Ok(WrappedRgbImage::new_from_ascii_art_with_colors(
+        &ascii_art.ascii_str,
+        &color_map,
+    ))
 }
 
 fn emit_video_frame(
@@ -507,8 +669,14 @@ fn emit_video_frame(
                 .ok_or("decoded video frame is missing its timestamp")?;
             write_frame_record(frame_index, Some(timestamp_ms), frame_result)?;
         }
-        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson => {
-            let timestamp_ms = if args.output_mode == OutputModeArg::FilePerFrameWithJson {
+        OutputModeArg::FilesPerFrame
+        | OutputModeArg::FilePerFrameWithJson
+        | OutputModeArg::DirectoryPerFrameWithMosaicFile => {
+            let timestamp_ms = if matches!(
+                args.output_mode,
+                OutputModeArg::FilePerFrameWithJson
+                    | OutputModeArg::DirectoryPerFrameWithMosaicFile
+            ) {
                 Some(
                     timestamp
                         .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
@@ -757,7 +925,9 @@ async fn process_image(
             output_image.save_to_file(path_as_str(output_path)?)?;
             eprintln!("wrote annotated image to {}", output_path.display());
         }
-        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson => {
+        OutputModeArg::FilesPerFrame
+        | OutputModeArg::FilePerFrameWithJson
+        | OutputModeArg::DirectoryPerFrameWithMosaicFile => {
             return Err("per-frame output modes require --input-video".into());
         }
     }
@@ -946,7 +1116,9 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Bo
 }
 
 fn ascii_art_override(args: &CliArgs) -> Option<bool> {
-    if args.no_ascii {
+    if args.output_mode == OutputModeArg::DirectoryPerFrameWithMosaicFile {
+        Some(true)
+    } else if args.no_ascii {
         Some(false)
     } else {
         args.include_ascii_art
@@ -1574,6 +1746,195 @@ mod tests {
         ])
         .unwrap();
         assert!(validate_cli_args(&invalid_filename).is_err());
+    }
+
+    #[test]
+    fn directory_mode_requires_its_template_and_forces_mosaic_ascii() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let directory_template = temp_dir
+            .path()
+            .join("frame-{frame_index}")
+            .to_string_lossy()
+            .into_owned();
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "directory-per-frame-with-mosaic-file",
+            "--frame-width",
+            "2",
+            "--max-files",
+            "3",
+            "--frame-output-directory",
+            &directory_template,
+            "--no-ascii",
+            "ordinary",
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        assert!(basic_params_input(&args).include_ascii_art);
+        assert!(FrameFileWriter::from_args(&args).is_some());
+
+        let missing_directory = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "directory-per-frame-with-mosaic-file",
+            "--frame-width",
+            "2",
+            "--max-files",
+            "3",
+            "--frame-output-filename",
+            "frame-{frame_index}.png",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&missing_directory).is_err());
+    }
+
+    #[test]
+    fn directory_mode_writes_frame_json_and_nested_mosaic_pngs_then_rolls_directories() {
+        use vs_core::math::Vec2D;
+        use vs_core::mosaics::Results;
+        use vs_core::slices::{Color, Rectangle};
+        use vs_service::service::{
+            AsciiArt, Circle, EnrichedMosaic, MosaicType, RgbColor, SubEnrichedMosaic,
+        };
+
+        fn color(red: u8, green: u8, blue: u8) -> RgbColor {
+            RgbColor { red, green, blue }
+        }
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let directory_template = temp_dir
+            .path()
+            .join("frame-{frame_index}")
+            .to_string_lossy()
+            .into_owned();
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "directory-per-frame-with-mosaic-file",
+            "--frame-width",
+            "2",
+            "--max-files",
+            "1",
+            "--frame-output-directory",
+            &directory_template,
+            "ordinary",
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        let mut writer = FrameFileWriter::from_args(&args).unwrap();
+        let source = WrappedRgbImage::new_with_color(4, 2, [10, 20, 30]);
+        let root_uuid = uuid::Uuid::new_v4();
+        let sub_uuid = uuid::Uuid::new_v4();
+        let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0));
+        let circle = Circle {
+            center: Vec2D::new(0.5, 0.5),
+            radius: 1.0,
+        };
+        let root_mosaic = EnrichedMosaic {
+            uuid: root_uuid,
+            mosaic_type: MosaicType::Mosaic,
+            bounding_box: rectangle,
+            bounding_circle: circle,
+            color: Color::Red,
+            label: None,
+            area: 1.0,
+            center_of_mass: Vec2D::new(0.5, 0.5),
+            slice_matrix: Vec::new(),
+            average_color: color(10, 20, 30),
+            ascii_art: Some(AsciiArt {
+                ascii_str: "R".to_owned(),
+                color_map: std::collections::BTreeMap::from([('R', color(10, 20, 30))]),
+            }),
+            results: Results::Absolute,
+            sub_mosaics: vec![SubEnrichedMosaic {
+                uuid: sub_uuid,
+                bounding_box: rectangle,
+                bounding_circle: circle,
+                color: Color::Blue,
+                label: None,
+                area: 1.0,
+                center_of_mass: Vec2D::new(0.5, 0.5),
+                slice_matrix: Vec::new(),
+                average_color: color(40, 50, 60),
+                ascii_art: Some(AsciiArt {
+                    ascii_str: "S".to_owned(),
+                    color_map: std::collections::BTreeMap::from([('S', color(40, 50, 60))]),
+                }),
+                results: Results::Absolute,
+            }],
+        };
+
+        writer
+            .write_frame(
+                0,
+                Some(10),
+                &source,
+                vs_service::service::GetRectanglesSuccess {
+                    mosaics: Vec::new(),
+                    complete_image_ascii: None,
+                },
+            )
+            .unwrap();
+        writer
+            .write_frame(
+                1,
+                Some(20),
+                &source,
+                vs_service::service::GetRectanglesSuccess {
+                    mosaics: vec![root_mosaic],
+                    complete_image_ascii: None,
+                },
+            )
+            .unwrap();
+
+        let old_directory = temp_dir.path().join("frame-0");
+        let output_directory = temp_dir.path().join("frame-1");
+        assert!(!old_directory.exists());
+        assert!(output_directory.join("frame.png").exists());
+        let resized =
+            WrappedRgbImage::from_file(output_directory.join("frame.png").to_str().unwrap())
+                .unwrap();
+        assert_eq!((resized.width(), resized.height()), (2, 1));
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(output_directory.join("frame.json")).unwrap())
+                .unwrap();
+        assert_eq!(json["frameIndex"], 1);
+        assert_eq!(json["timestampMs"], 20);
+        assert_eq!(json["mosaics"].as_array().unwrap().len(), 1);
+
+        for (uuid, expected_color) in [(root_uuid, [10, 20, 30]), (sub_uuid, [40, 50, 60])] {
+            let path = output_directory.join(format!("mosaic-{uuid}.png"));
+            let mosaic_image = WrappedRgbImage::from_file(path.to_str().unwrap()).unwrap();
+            assert_eq!((mosaic_image.width(), mosaic_image.height()), (1, 1));
+            assert_eq!(mosaic_image.get_pixel(0, 0), expected_color);
+        }
+
+        let collision_directory = temp_dir.path().join("frame-2");
+        fs::create_dir(&collision_directory).unwrap();
+        let marker = collision_directory.join("keep.txt");
+        fs::write(&marker, "preserve").unwrap();
+        assert!(
+            writer
+                .write_frame(
+                    2,
+                    Some(30),
+                    &source,
+                    vs_service::service::GetRectanglesSuccess {
+                        mosaics: Vec::new(),
+                        complete_image_ascii: None,
+                    },
+                )
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(marker).unwrap(), "preserve");
     }
 
     #[test]

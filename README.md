@@ -233,6 +233,17 @@ the same filename stem with a `.json` extension. The newest N frame outputs are
 retained, with each PNG/JSON pair counting as one output. Frame indices remain
 sequential across WHEP reconnects.
 
+Select `--output directory-per-frame-with-mosaic-file` to create one directory
+per frame. It requires the same positive `--frame-width` and `--max-files`
+settings plus `--frame-output-directory` with exactly one `{frame_index}`
+placeholder (for example, `frames/frame-{frame_index}`). Each directory
+contains the resized source frame as `frame.png`, the Console-format frame
+envelope as `frame.json`, and `mosaic-<uuid>.png` for every top-level and nested
+sub-mosaic. Mosaic PNGs render the mosaic's ASCII art using its color map; this
+mode enables mosaic ASCII generation while preserving the other session
+settings. `--max-files` counts whole frame directories, which are removed as a
+unit when they roll out. Existing target directories are not overwritten.
+
 The WHEP receiver runs continuously, so bound a capture externally. The
 timeout exit status is expected when the requested capture period expires:
 
@@ -251,6 +262,22 @@ After capture, inspect the matching `.json` records for ASCII art and
 timestamps and use their `.png` files for full-color frame previews. Size
 `--max-files` to retain the desired portion of the capture, then remove the
 temporary output directory.
+
+To capture mosaic PNGs as well, use the directory output mode:
+
+```sh
+output_dir="$(mktemp -d /tmp/video-sentinel-webrtc-frames.XXXXXX)"
+timeout --signal=TERM 30s cargo run --release -p video-sentinel-webrtc-exe -- \
+  --whep-url 'https://media.example/whep/camera-1' \
+  --config adapters/video-sentinel-webrtc-exe/config/session.example.yaml \
+  --output directory-per-frame-with-mosaic-file \
+  --frame-width 320 \
+  --max-files 1000 \
+  --frame-output-directory "$output_dir/frame-{frame_index}"
+```
+
+Each retained frame directory contains `frame.png`, `frame.json`, and PNGs for
+all top-level and nested mosaics. ASCII generation is enabled for this mode.
 
 ### RabbitMQ frame-result publishing
 
@@ -393,16 +420,23 @@ mode with `--output-mode`:
   frames, without rectangle overlays.
 - `file-per-frame-with-json` writes those PNGs plus one JSON file per frame.
   Each JSON file contains the same envelope as one `stream` record.
+- `directory-per-frame-with-mosaic-file` writes one directory per frame with a
+  downscaled source PNG, the `stream`-format JSON envelope, and a PNG for every
+  top-level and nested mosaic.
 
-The two per-frame modes require `--frame-width`, `--max-files`, and
+The two file-per-frame modes require `--frame-width`, `--max-files`, and
 `--frame-output-filename`. Width preserves the source aspect ratio. The
 filename must end in `.png` and contain exactly one `{frame_index}` placeholder,
 for example `frames/frame-{frame_index}.png`; the paired JSON uses the same
-stem with a `.json` extension. `--max-files` is a rolling capacity of frame
-outputs: after it is reached, the oldest PNG (and its paired JSON, when
-enabled) is removed as each new eligible frame is written. In
-`file-per-frame-with-json`, each PNG/JSON pair counts as one frame output.
-Video preview processing can skip frames in either file mode.
+stem with a `.json` extension. The directory mode uses the same width and
+rolling capacity with `--frame-output-directory`, which must contain exactly
+one `{frame_index}` placeholder, for example
+`frames/frame-{frame_index}`. Each directory contains `frame.png`, `frame.json`,
+and `mosaic-<uuid>.png` images rendered from mosaic ASCII art and its color map;
+mosaic ASCII generation is enabled automatically. `--max-files` retains the
+newest frame outputs, counting a PNG/JSON pair or a complete directory as one
+output. Old directories are removed as a unit, and existing target directories
+are not overwritten. Video preview processing can skip frames in any file mode.
 
 For video input, `--time-range START_SECONDS END_SECONDS` limits processing to
 a video-start-relative interval. Both bounds must be finite and non-negative,
@@ -447,13 +481,13 @@ cargo run --release -p video-sentinel-exe -- \
 cargo run --release -p video-sentinel-exe -- \
   --image-file input.webp --output-mode stream --config session.yaml
 
-# Save a rolling set of downscaled video frames and JSON records
+# Save a rolling set of downscaled video frames, JSON records, and mosaic PNGs
 mkdir -p frames
 cargo run --release -p video-sentinel-exe -- \
-  --input-video input.mp4 --output-mode file-per-frame-with-json \
+--input-video input.mp4 --output-mode directory-per-frame-with-mosaic-file \
   --time-range 10 20 \
   --frame-width 320 --max-files 64 \
-  --frame-output-filename 'frames/frame-{frame_index}.png' \
+--frame-output-directory 'frames/frame-{frame_index}' \
   --config session.yaml
 
 # Save an annotated still image with an object-detection session

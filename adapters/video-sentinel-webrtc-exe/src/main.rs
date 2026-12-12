@@ -40,6 +40,7 @@ enum OutputMode {
     Console,
     FilePerFrame,
     FilePerFrameWithJson,
+    DirectoryPerFrameWithMosaicFile,
 }
 
 #[derive(Parser)]
@@ -65,6 +66,9 @@ struct CliArgs {
 
     #[arg(long)]
     frame_output_filename: Option<String>,
+
+    #[arg(long)]
+    frame_output_directory: Option<String>,
 
     #[arg(long)]
     rabbitmq_uri: Option<String>,
@@ -101,11 +105,14 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return Err("WHEP URL must use http or https".into());
     }
 
-    let config = load_session_config(&args.config)?;
+    let mut config = load_session_config(&args.config)?;
     if matches!(config, SessionConfig::ThreeDTriangle { .. }) {
         return Err(
             "video-sentinel-webrtc-exe accepts only ordinary, eye, or object RGB sessions".into(),
         );
+    }
+    if args.output == OutputMode::DirectoryPerFrameWithMosaicFile {
+        set_config_ascii_art(&mut config, true);
     }
 
     let session_id = config.id().to_owned();
@@ -199,6 +206,26 @@ async fn run() -> Result<(), Box<dyn Error>> {
             .await
             .map_err(Into::into)
         }
+        OutputMode::DirectoryPerFrameWithMosaicFile => {
+            let publisher = FileFramePublisher::new_directory(
+                args.frame_output_directory
+                    .clone()
+                    .expect("validated frame output directory"),
+                args.frame_width.expect("validated frame width"),
+                args.max_files.expect("validated file count"),
+            );
+            whep_receiver::run_forever(
+                common.0,
+                common.1,
+                common.2,
+                common.3,
+                common.4,
+                FrameResultPublisher::Files(publisher),
+                common.5,
+            )
+            .await
+            .map_err(Into::into)
+        }
     }
 }
 
@@ -207,43 +234,79 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
         args.output,
         OutputMode::FilePerFrame | OutputMode::FilePerFrameWithJson
     );
-    if file_mode {
-        if args.frame_width.is_none()
-            || args.max_files.is_none()
-            || args.frame_output_filename.is_none()
-        {
-            return Err(
-                "per-frame output modes require --frame-width, --max-files, and --frame-output-filename"
-                    .into(),
-            );
+    let directory_mode = args.output == OutputMode::DirectoryPerFrameWithMosaicFile;
+    if file_mode || directory_mode {
+        if args.frame_width.is_none() || args.max_files.is_none() {
+            return Err("per-frame output modes require --frame-width and --max-files".into());
         }
         if args.frame_width == Some(0) || args.max_files == Some(0) {
             return Err("--frame-width and --max-files must be positive".into());
         }
-        let filename = args
-            .frame_output_filename
-            .as_deref()
-            .expect("validated frame output filename");
-        if filename.matches("{frame_index}").count() != 1 {
-            return Err("--frame-output-filename must contain exactly one {frame_index}".into());
-        }
-        if PathBuf::from(filename)
-            .extension()
-            .and_then(|ext| ext.to_str())
-            != Some("png")
-        {
-            return Err("--frame-output-filename must have a .png extension".into());
+        if directory_mode {
+            if args.frame_output_filename.is_some() || args.frame_output_directory.is_none() {
+                return Err(
+                    "directory-per-frame-with-mosaic-file requires --frame-output-directory and does not accept --frame-output-filename"
+                        .into(),
+                );
+            }
+            if args
+                .frame_output_directory
+                .as_deref()
+                .expect("validated frame output directory")
+                .matches("{frame_index}")
+                .count()
+                != 1
+            {
+                return Err(
+                    "--frame-output-directory must contain exactly one {frame_index}".into(),
+                );
+            }
+        } else {
+            if args.frame_output_directory.is_some() || args.frame_output_filename.is_none() {
+                return Err(
+                    "per-frame file output modes require --frame-output-filename and do not accept --frame-output-directory"
+                        .into(),
+                );
+            }
+            let filename = args
+                .frame_output_filename
+                .as_deref()
+                .expect("validated frame output filename");
+            if filename.matches("{frame_index}").count() != 1 {
+                return Err(
+                    "--frame-output-filename must contain exactly one {frame_index}".into(),
+                );
+            }
+            if PathBuf::from(filename)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                != Some("png")
+            {
+                return Err("--frame-output-filename must have a .png extension".into());
+            }
         }
     } else if args.frame_width.is_some()
         || args.max_files.is_some()
         || args.frame_output_filename.is_some()
+        || args.frame_output_directory.is_some()
     {
         return Err(
-            "--frame-width, --max-files, and --frame-output-filename require a per-frame output mode"
+            "--frame-width, --max-files, --frame-output-filename, and --frame-output-directory require a per-frame output mode"
                 .into(),
         );
     }
     Ok(())
+}
+
+fn set_config_ascii_art(config: &mut SessionConfig, include_ascii_art: bool) {
+    match config {
+        SessionConfig::Ordinary { basic_params, .. }
+        | SessionConfig::Eye { basic_params, .. }
+        | SessionConfig::Object { basic_params, .. } => {
+            basic_params.include_ascii_art = include_ascii_art;
+        }
+        SessionConfig::ThreeDTriangle { .. } => {}
+    }
 }
 
 async fn run_graphql_server(
@@ -289,8 +352,10 @@ async fn graphql_playground() -> Html<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CliArgs, OutputMode, validate_cli_args};
+    use super::{CliArgs, OutputMode, set_config_ascii_art, validate_cli_args};
     use clap::Parser;
+    use std::fs;
+    use vs_session_config::{SessionConfig, load_session_config};
 
     #[test]
     fn graphql_remains_the_default_output() {
@@ -413,5 +478,73 @@ mod tests {
         ])
         .unwrap();
         assert!(validate_cli_args(&settings_for_console).is_err());
+    }
+
+    #[test]
+    fn directory_output_requires_its_template_and_enables_ascii_art() {
+        let output_dir = tempfile::tempdir().unwrap();
+        let directory_template = output_dir
+            .path()
+            .join("frame-{frame_index}")
+            .to_string_lossy()
+            .into_owned();
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--output",
+            "directory-per-frame-with-mosaic-file",
+            "--frame-width",
+            "320",
+            "--max-files",
+            "8",
+            "--frame-output-directory",
+            &directory_template,
+        ])
+        .unwrap();
+        assert_eq!(args.output, OutputMode::DirectoryPerFrameWithMosaicFile);
+        validate_cli_args(&args).unwrap();
+
+        for invalid_template in [
+            None,
+            Some("/tmp/frames/frame".to_owned()),
+            Some("/tmp/frames/frame-{frame_index}-{frame_index}".to_owned()),
+        ] {
+            let mut command = vec![
+                "video-sentinel-webrtc-exe".to_owned(),
+                "--whep-url".to_owned(),
+                "https://example.test/whep".to_owned(),
+                "--config".to_owned(),
+                "session.yaml".to_owned(),
+                "--output".to_owned(),
+                "directory-per-frame-with-mosaic-file".to_owned(),
+                "--frame-width".to_owned(),
+                "320".to_owned(),
+                "--max-files".to_owned(),
+                "8".to_owned(),
+            ];
+            if let Some(template) = invalid_template {
+                command.extend(["--frame-output-directory".to_owned(), template]);
+            }
+            let args = CliArgs::try_parse_from(command).unwrap();
+            assert!(validate_cli_args(&args).is_err());
+        }
+
+        let config_path = output_dir.path().join("session.yaml");
+        fs::write(
+            &config_path,
+            "type: ordinary\nid: test\nbasic_params:\n  include_ascii_art: false\n",
+        )
+        .unwrap();
+        let mut config = load_session_config(&config_path).unwrap();
+        set_config_ascii_art(&mut config, true);
+        match config {
+            SessionConfig::Ordinary { basic_params, .. } => {
+                assert!(basic_params.include_ascii_art);
+            }
+            _ => panic!("expected an ordinary session config"),
+        }
     }
 }

@@ -40,12 +40,29 @@ pub struct FileFramePublisher {
 }
 
 struct FileFrameState {
-    filename_template: String,
+    output: FileFrameOutput,
     frame_width: u32,
     max_files: usize,
-    include_json: bool,
     next_frame_index: usize,
-    recent_outputs: VecDeque<(PathBuf, Option<PathBuf>)>,
+    recent_outputs: VecDeque<RetainedFrameOutput>,
+}
+
+enum FileFrameOutput {
+    Files {
+        filename_template: String,
+        include_json: bool,
+    },
+    Directory {
+        directory_template: String,
+    },
+}
+
+enum RetainedFrameOutput {
+    Files {
+        png_path: PathBuf,
+        json_path: Option<PathBuf>,
+    },
+    Directory(PathBuf),
 }
 
 #[derive(Clone)]
@@ -84,10 +101,24 @@ impl FileFramePublisher {
     ) -> Self {
         Self {
             state: Arc::new(Mutex::new(FileFrameState {
-                filename_template,
+                output: FileFrameOutput::Files {
+                    filename_template,
+                    include_json,
+                },
                 frame_width,
                 max_files,
-                include_json,
+                next_frame_index: 0,
+                recent_outputs: VecDeque::new(),
+            })),
+        }
+    }
+
+    pub fn new_directory(directory_template: String, frame_width: u32, max_files: usize) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(FileFrameState {
+                output: FileFrameOutput::Directory { directory_template },
+                frame_width,
+                max_files,
                 next_frame_index: 0,
                 recent_outputs: VecDeque::new(),
             })),
@@ -103,12 +134,6 @@ impl FileFramePublisher {
         let next_frame_index = frame_index
             .checked_add(1)
             .ok_or_else(|| "per-frame output index overflowed".to_owned())?;
-        let png_path = PathBuf::from(
-            state
-                .filename_template
-                .replace("{frame_index}", &frame_index.to_string()),
-        );
-        let json_path = state.include_json.then(|| png_path.with_extension("json"));
         let FrameResult {
             frame_timestamp_ms,
             image,
@@ -116,7 +141,17 @@ impl FileFramePublisher {
             complete_image_ascii,
             ..
         } = frame;
-        let json = if state.include_json {
+        let is_directory = matches!(&state.output, FileFrameOutput::Directory { .. });
+        let mosaic_images = if is_directory {
+            Some(mosaic_pngs(&mosaics)?)
+        } else {
+            None
+        };
+        let include_json = match &state.output {
+            FileFrameOutput::Files { include_json, .. } => *include_json,
+            FileFrameOutput::Directory { .. } => true,
+        };
+        let json = if include_json {
             Some(
                 serialize_console_frame(
                     frame_index,
@@ -132,41 +167,164 @@ impl FileFramePublisher {
         let resized_image = image
             .resize_to_width(state.frame_width)
             .map_err(|error| format!("failed to resize decoded frame {frame_index}: {error}"))?;
-        resized_image
-            .save_to_file(path_as_str(&png_path)?)
-            .map_err(|error| {
-                format!("failed to write PNG frame {}: {error}", png_path.display())
-            })?;
-        if let (Some(path), Some(contents)) = (&json_path, json) {
-            fs::write(path, contents).map_err(|error| {
-                format!("failed to write frame JSON {}: {error}", path.display())
-            })?;
-        }
-
-        state.recent_outputs.push_back((png_path, json_path));
-        if state.recent_outputs.len() > state.max_files {
-            let (old_png_path, old_json_path) = state
-                .recent_outputs
-                .pop_front()
-                .expect("oldest output exists after capacity is exceeded");
-            fs::remove_file(&old_png_path).map_err(|error| {
-                format!(
-                    "failed to remove old PNG {}: {error}",
-                    old_png_path.display()
-                )
-            })?;
-            if let Some(old_json_path) = old_json_path {
-                fs::remove_file(&old_json_path).map_err(|error| {
+        let retained_output = match &state.output {
+            FileFrameOutput::Files {
+                filename_template, ..
+            } => {
+                let png_path = PathBuf::from(
+                    filename_template.replace("{frame_index}", &frame_index.to_string()),
+                );
+                let json_path = include_json.then(|| png_path.with_extension("json"));
+                resized_image
+                    .save_to_file(path_as_str(&png_path)?)
+                    .map_err(|error| {
+                        format!("failed to write PNG frame {}: {error}", png_path.display())
+                    })?;
+                if let (Some(path), Some(contents)) = (&json_path, json) {
+                    fs::write(path, contents).map_err(|error| {
+                        format!("failed to write frame JSON {}: {error}", path.display())
+                    })?;
+                }
+                RetainedFrameOutput::Files {
+                    png_path,
+                    json_path,
+                }
+            }
+            FileFrameOutput::Directory { directory_template } => {
+                let output_directory = PathBuf::from(
+                    directory_template.replace("{frame_index}", &frame_index.to_string()),
+                );
+                if let Some(parent) = output_directory
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                {
+                    fs::create_dir_all(parent).map_err(|error| {
+                        format!(
+                            "failed to create output parent directory {}: {error}",
+                            parent.display()
+                        )
+                    })?;
+                }
+                fs::create_dir(&output_directory).map_err(|error| {
                     format!(
-                        "failed to remove old frame JSON {}: {error}",
-                        old_json_path.display()
+                        "failed to create frame output directory {}: {error}",
+                        output_directory.display()
                     )
                 })?;
+                let write_result = (|| -> Result<(), String> {
+                    resized_image
+                        .save_to_file(path_as_str(&output_directory.join("frame.png"))?)
+                        .map_err(|error| {
+                            format!(
+                                "failed to write PNG frame {}: {error}",
+                                output_directory.join("frame.png").display()
+                            )
+                        })?;
+                    fs::write(
+                        output_directory.join("frame.json"),
+                        json.expect("JSON enabled"),
+                    )
+                    .map_err(|error| {
+                        format!(
+                            "failed to write frame JSON {}: {error}",
+                            output_directory.join("frame.json").display()
+                        )
+                    })?;
+                    for (uuid, mosaic_image) in
+                        mosaic_images.expect("directory mode has mosaic images")
+                    {
+                        let path = output_directory.join(format!("mosaic-{uuid}.png"));
+                        mosaic_image
+                            .save_to_file(path_as_str(&path)?)
+                            .map_err(|error| {
+                                format!("failed to write mosaic PNG {}: {error}", path.display())
+                            })?;
+                    }
+                    Ok(())
+                })();
+                if let Err(error) = write_result {
+                    return match fs::remove_dir_all(&output_directory) {
+                        Ok(()) => Err(error),
+                        Err(cleanup_error) => Err(format!(
+                            "{error}; failed to remove incomplete output directory {}: {cleanup_error}",
+                            output_directory.display()
+                        )),
+                    };
+                }
+                RetainedFrameOutput::Directory(output_directory)
             }
+        };
+
+        state.recent_outputs.push_back(retained_output);
+        if state.recent_outputs.len() > state.max_files {
+            let oldest_output = state
+                .recent_outputs
+                .front()
+                .expect("oldest output exists after capacity is exceeded");
+            match oldest_output {
+                RetainedFrameOutput::Files {
+                    png_path,
+                    json_path,
+                } => {
+                    fs::remove_file(png_path).map_err(|error| {
+                        format!("failed to remove old PNG {}: {error}", png_path.display())
+                    })?;
+                    if let Some(json_path) = json_path {
+                        fs::remove_file(json_path).map_err(|error| {
+                            format!(
+                                "failed to remove old frame JSON {}: {error}",
+                                json_path.display()
+                            )
+                        })?;
+                    }
+                }
+                RetainedFrameOutput::Directory(path) => {
+                    fs::remove_dir_all(path).map_err(|error| {
+                        format!(
+                            "failed to remove old frame output directory {}: {error}",
+                            path.display()
+                        )
+                    })?;
+                }
+            }
+            state.recent_outputs.pop_front();
         }
         state.next_frame_index = next_frame_index;
         Ok(())
     }
+}
+
+fn mosaic_pngs(mosaics: &[EnrichedMosaic]) -> Result<Vec<(String, WrappedRgbImage)>, String> {
+    let mut images = Vec::new();
+    for mosaic in mosaics {
+        images.push((
+            mosaic.uuid.to_string(),
+            ascii_art_image(mosaic.ascii_art.as_ref(), mosaic.uuid)?,
+        ));
+        for sub_mosaic in &mosaic.sub_mosaics {
+            images.push((
+                sub_mosaic.uuid.to_string(),
+                ascii_art_image(sub_mosaic.ascii_art.as_ref(), sub_mosaic.uuid)?,
+            ));
+        }
+    }
+    Ok(images)
+}
+
+fn ascii_art_image(
+    ascii_art: Option<&AsciiArt>,
+    uuid: uuid::Uuid,
+) -> Result<WrappedRgbImage, String> {
+    let ascii_art = ascii_art.ok_or_else(|| format!("mosaic {uuid} has no ASCII art"))?;
+    let color_map = ascii_art
+        .color_map
+        .iter()
+        .map(|(character, color)| (*character, [color.red, color.green, color.blue]))
+        .collect();
+    Ok(WrappedRgbImage::new_from_ascii_art_with_colors(
+        &ascii_art.ascii_str,
+        &color_map,
+    ))
 }
 
 impl ConsoleFramePublisher {
@@ -226,9 +384,13 @@ mod tests {
     };
     use std::collections::BTreeMap;
     use std::fs;
-    use vs_core::slices::WrappedRgbImage;
+    use vs_core::math::Vec2D;
+    use vs_core::mosaics::Results;
+    use vs_core::slices::{Color, Rectangle, WrappedRgbImage};
     use vs_graphql::graphql::AsciiArtGql;
-    use vs_service::service::AsciiArt;
+    use vs_service::service::{
+        AsciiArt, Circle, EnrichedMosaic, MosaicType, RgbColor, SubEnrichedMosaic,
+    };
 
     #[test]
     fn console_record_matches_the_cli_envelope_with_full_frame_ascii() {
@@ -323,6 +485,51 @@ mod tests {
         assert!(!output_dir.path().join("frame-0.json").exists());
     }
 
+    #[test]
+    fn directory_publisher_writes_nested_mosaics_and_rolls_frame_directories() {
+        let output_dir = tempfile::tempdir().unwrap();
+        let directory_template = output_dir
+            .path()
+            .join("frame-{frame_index}")
+            .to_string_lossy()
+            .into_owned();
+        let publisher = FileFramePublisher::new_directory(directory_template, 2, 1);
+        let (mosaics, root_uuid, sub_uuid) = mosaics_with_sub_mosaic();
+
+        publisher.publish(frame(100)).unwrap();
+        publisher.publish(frame_with_mosaics(200, mosaics)).unwrap();
+
+        let old_directory = output_dir.path().join("frame-0");
+        let frame_directory = output_dir.path().join("frame-1");
+        assert!(!old_directory.exists());
+        let resized =
+            WrappedRgbImage::from_file(frame_directory.join("frame.png").to_str().unwrap())
+                .unwrap();
+        assert_eq!((resized.width(), resized.height()), (2, 1));
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(frame_directory.join("frame.json")).unwrap()).unwrap();
+        assert_eq!(json["frameIndex"], 1);
+        assert_eq!(json["timestampMs"], 200);
+        assert_eq!(
+            json["mosaics"][0]["subMosaics"].as_array().unwrap().len(),
+            1
+        );
+
+        for (uuid, expected_color) in [(root_uuid, [10, 20, 30]), (sub_uuid, [40, 50, 60])] {
+            let path = frame_directory.join(format!("mosaic-{uuid}.png"));
+            let image = WrappedRgbImage::from_file(path.to_str().unwrap()).unwrap();
+            assert_eq!((image.width(), image.height()), (1, 1));
+            assert_eq!(image.get_pixel(0, 0), expected_color);
+        }
+
+        let collision_directory = output_dir.path().join("frame-2");
+        fs::create_dir(&collision_directory).unwrap();
+        let marker = collision_directory.join("keep.txt");
+        fs::write(&marker, "preserve").unwrap();
+        assert!(publisher.publish(frame(300)).is_err());
+        assert_eq!(fs::read_to_string(marker).unwrap(), "preserve");
+    }
+
     fn frame(frame_timestamp_ms: i64) -> FrameResult {
         FrameResult {
             session_id: "session".to_owned(),
@@ -331,5 +538,68 @@ mod tests {
             mosaics: Vec::new(),
             complete_image_ascii: None,
         }
+    }
+
+    fn frame_with_mosaics(frame_timestamp_ms: i64, mosaics: Vec<EnrichedMosaic>) -> FrameResult {
+        let mut frame = frame(frame_timestamp_ms);
+        frame.mosaics = mosaics;
+        frame
+    }
+
+    fn mosaics_with_sub_mosaic() -> (Vec<EnrichedMosaic>, uuid::Uuid, uuid::Uuid) {
+        let root_uuid = uuid::Uuid::new_v4();
+        let sub_uuid = uuid::Uuid::new_v4();
+        let root_color = RgbColor {
+            red: 10,
+            green: 20,
+            blue: 30,
+        };
+        let sub_color = RgbColor {
+            red: 40,
+            green: 50,
+            blue: 60,
+        };
+        let rectangle = || Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0));
+        let circle = || Circle {
+            center: Vec2D::new(0.5, 0.5),
+            radius: 1.0,
+        };
+        (
+            vec![EnrichedMosaic {
+                uuid: root_uuid,
+                mosaic_type: MosaicType::Mosaic,
+                bounding_box: rectangle(),
+                bounding_circle: circle(),
+                color: Color::Red,
+                label: None,
+                area: 1.0,
+                center_of_mass: Vec2D::new(0.5, 0.5),
+                slice_matrix: Vec::new(),
+                average_color: root_color,
+                ascii_art: Some(AsciiArt {
+                    ascii_str: "R".to_owned(),
+                    color_map: BTreeMap::from([('R', root_color)]),
+                }),
+                results: Results::Absolute,
+                sub_mosaics: vec![SubEnrichedMosaic {
+                    uuid: sub_uuid,
+                    bounding_box: rectangle(),
+                    bounding_circle: circle(),
+                    color: Color::Blue,
+                    label: None,
+                    area: 1.0,
+                    center_of_mass: Vec2D::new(0.5, 0.5),
+                    slice_matrix: Vec::new(),
+                    average_color: sub_color,
+                    ascii_art: Some(AsciiArt {
+                        ascii_str: "S".to_owned(),
+                        color_map: BTreeMap::from([('S', sub_color)]),
+                    }),
+                    results: Results::Absolute,
+                }],
+            }],
+            root_uuid,
+            sub_uuid,
+        )
     }
 }

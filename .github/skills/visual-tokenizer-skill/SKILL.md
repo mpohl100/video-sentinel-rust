@@ -53,19 +53,19 @@ ASCII art supports; call out uncertainty rather than inventing details.
 
 ## Video input
 
-For a local video file, use `file-per-frame-with-json` to save a smaller PNG
-and its matching frame-result JSON directly from the executable. Create the
-output directory first:
+For a local video file, use `directory-per-frame-with-mosaic-file` to save a
+smaller source-frame PNG, its frame-result JSON, and a PNG for each mosaic
+directly from the executable. Create the output root first:
 
 ```sh
 mkdir -p /tmp/video-sentinel-previews
 cargo run --release --quiet -p video-sentinel-exe -- \
   --input-video "<video-path>" \
-  --output-mode file-per-frame-with-json \
+  --output-mode directory-per-frame-with-mosaic-file \
   --time-range "<start-seconds>" "<end-seconds>" \
   --frame-width 320 \
   --max-files 10000 \
-  --frame-output-filename "/tmp/video-sentinel-previews/frame-{frame_index}.png" \
+  --frame-output-directory "/tmp/video-sentinel-previews/frame-{frame_index}" \
   --use-previews \
   --config "<temporary-session-yaml-path>"
 ```
@@ -75,23 +75,29 @@ includes the start and excludes the end; frames before the start are decoded
 but not analyzed, and processing stops at the end. Remove the option to
 process the full video.
 
-Each JSON file contains one frame envelope with `frameIndex`, `timestampMs`,
-`completeImageAscii`, and `mosaics`; its PNG is the original decoded frame
-resized to the requested width while preserving aspect ratio. Read the
-frame-index-matched JSON to reason from ASCII output, and use the PNG for a
-compact, full-color view. The JSON file is the same serialized envelope used
-by `stream` mode, not JSON Lines.
+Each per-frame directory contains `frame.json`, `frame.png`, and
+`mosaic-<uuid>.png` images for top-level and nested mosaics. The JSON contains
+one frame envelope with `frameIndex`, `timestampMs`, `completeImageAscii`, and
+`mosaics`; `frame.png` is the original decoded frame resized to the requested
+width while preserving aspect ratio. Mosaic PNGs render each mosaic's ASCII
+art using its color map. This mode enables mosaic ASCII generation while
+preserving other session settings. Read the frame-index-matched JSON to reason
+from ASCII output, use `frame.png` for a compact, full-color view, and inspect
+mosaic PNGs when a separate view of an individual mosaic is useful. The JSON
+is the same serialized envelope used by `stream` mode, not JSON Lines.
 
-The file count is a rolling capacity of the most recently emitted frames. Set
-`--max-files` high enough to retain the desired portion of the video; older
-PNG/JSON pairs (one frame output per pair) are removed as new outputs arrive.
-With `--use-previews`, some source frames may be skipped while a preview is
+`--max-files` is a rolling capacity of the most recently emitted frame
+directories; older directories are removed as new outputs arrive. Use a fresh
+output root because existing target directories are not overwritten. With
+`--use-previews`, some source frames may be skipped while a preview is
 processing, so use the JSON timestamps for scene ordering without assuming
-every frame is represented.
-Keep output files outside the repository and remove them when finished.
+every frame is represented. Keep output files outside the repository and
+remove them when finished.
 
-For JSON Lines on stdout instead of per-frame files, use `--output-mode stream`;
-the two output modes cannot be combined. For a quick preview,
+For smaller frame-and-JSON files without mosaic PNGs, use the existing
+`file-per-frame-with-json` mode and `--frame-output-filename`. For JSON Lines
+on stdout instead of per-frame files, use `--output-mode stream`; the output
+modes cannot be combined. For a quick preview,
 `--finish-after-two-frames` limits processing to the first two eligible frames
 (within the selected range, if present); do not use it when the request
 requires changes across the full video.
@@ -102,7 +108,7 @@ or color map is missing, describe that limitation rather than guessing.
 ## Continuous WebRTC video
 
 For a live H.264 stream available through WHEP, use the WebRTC executable with
-`--output file-per-frame-with-json`. Since the receiver runs continuously,
+`--output directory-per-frame-with-mosaic-file`. Since the receiver runs continuously,
 bound collection with an external timeout. Create a fresh output directory:
 
 ```sh
@@ -111,21 +117,23 @@ timeout --signal=TERM 30s cargo run --release --quiet \
   -p video-sentinel-webrtc-exe -- \
   --whep-url "<whep-url>" \
   --config "<temporary-session-yaml-path>" \
-  --output file-per-frame-with-json \
+  --output directory-per-frame-with-mosaic-file \
   --frame-width 320 \
   --max-files 1000 \
-  --frame-output-filename "$output_dir/frame-{frame_index}.png"
+  --frame-output-directory "$output_dir/frame-{frame_index}"
 ```
 
 The timeout exit status is expected when the capture period expires. Check
-stderr for other connection or decoding errors, then parse each matching JSON
-file and inspect its PNG. The JSON has the same frame-result envelope as
-Console mode, including `frameIndex`, `timestampMs`, optional
-`completeImageAscii`, and `mosaics`. Frame indices increase across WHEP
-reconnects; timestamps are RTP-clock-relative and may restart after a
+stderr for other connection or decoding errors, then parse each
+`frame-<index>/frame.json`, inspect its `frame.png`, and use the accompanying
+`mosaic-<uuid>.png` files for individual mosaic views. The JSON has the same
+frame-result envelope as Console mode, including `frameIndex`, `timestampMs`,
+optional `completeImageAscii`, and `mosaics`. Frame indices increase across
+WHEP reconnects; timestamps are RTP-clock-relative and may restart after a
 reconnect. The rolling `--max-files` limit retains only the newest frame
-outputs; set it high enough for the capture you intend to review. Remove the
-temporary output directory when finished.
+directories; set it high enough for the capture you intend to review. Mosaic
+ASCII generation is enabled for this mode, and existing target directories
+are not overwritten. Remove the temporary output directory when finished.
 
 ## Response
 
