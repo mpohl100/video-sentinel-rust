@@ -25,18 +25,21 @@ use axum_server::tls_rustls::RustlsConfig;
 use clap::{Parser, ValueEnum};
 use tokio::sync::Mutex;
 
-use frame_publisher::{ConsoleFramePublisher, FrameResultPublisher};
+use frame_publisher::{ConsoleFramePublisher, FileFramePublisher, FrameResultPublisher};
 use rabbitmq_publisher::RabbitMqFramePublisher;
 use vs_graphql::graphql::{GraphqlAppState, VideoSentinelSchema, create_schema_with_state};
 use vs_service::service::Service;
 use vs_session_config::{SessionConfig, load_session_config};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "kebab-case")]
 enum OutputMode {
     #[default]
     Graphql,
     Rabbitmq,
     Console,
+    FilePerFrame,
+    FilePerFrameWithJson,
 }
 
 #[derive(Parser)]
@@ -53,6 +56,15 @@ struct CliArgs {
 
     #[arg(long, value_enum, default_value = "graphql")]
     output: OutputMode,
+
+    #[arg(long)]
+    frame_width: Option<u32>,
+
+    #[arg(long)]
+    max_files: Option<usize>,
+
+    #[arg(long)]
+    frame_output_filename: Option<String>,
 
     #[arg(long)]
     rabbitmq_uri: Option<String>,
@@ -83,6 +95,7 @@ async fn main() {
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let args = CliArgs::parse();
+    validate_cli_args(&args)?;
     let whep_url = reqwest::Url::parse(&args.whep_url)?;
     if !matches!(whep_url.scheme(), "http" | "https") {
         return Err("WHEP URL must use http or https".into());
@@ -165,7 +178,72 @@ async fn run() -> Result<(), Box<dyn Error>> {
         )
         .await
         .map_err(Into::into),
+        OutputMode::FilePerFrame | OutputMode::FilePerFrameWithJson => {
+            let publisher = FileFramePublisher::new(
+                args.frame_output_filename
+                    .clone()
+                    .expect("validated frame output filename"),
+                args.frame_width.expect("validated frame width"),
+                args.max_files.expect("validated file count"),
+                args.output == OutputMode::FilePerFrameWithJson,
+            );
+            whep_receiver::run_forever(
+                common.0,
+                common.1,
+                common.2,
+                common.3,
+                common.4,
+                FrameResultPublisher::Files(publisher),
+                common.5,
+            )
+            .await
+            .map_err(Into::into)
+        }
     }
+}
+
+fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
+    let file_mode = matches!(
+        args.output,
+        OutputMode::FilePerFrame | OutputMode::FilePerFrameWithJson
+    );
+    if file_mode {
+        if args.frame_width.is_none()
+            || args.max_files.is_none()
+            || args.frame_output_filename.is_none()
+        {
+            return Err(
+                "per-frame output modes require --frame-width, --max-files, and --frame-output-filename"
+                    .into(),
+            );
+        }
+        if args.frame_width == Some(0) || args.max_files == Some(0) {
+            return Err("--frame-width and --max-files must be positive".into());
+        }
+        let filename = args
+            .frame_output_filename
+            .as_deref()
+            .expect("validated frame output filename");
+        if filename.matches("{frame_index}").count() != 1 {
+            return Err("--frame-output-filename must contain exactly one {frame_index}".into());
+        }
+        if PathBuf::from(filename)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            != Some("png")
+        {
+            return Err("--frame-output-filename must have a .png extension".into());
+        }
+    } else if args.frame_width.is_some()
+        || args.max_files.is_some()
+        || args.frame_output_filename.is_some()
+    {
+        return Err(
+            "--frame-width, --max-files, and --frame-output-filename require a per-frame output mode"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 async fn run_graphql_server(
@@ -211,7 +289,7 @@ async fn graphql_playground() -> Html<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CliArgs, OutputMode};
+    use super::{CliArgs, OutputMode, validate_cli_args};
     use clap::Parser;
 
     #[test]
@@ -257,5 +335,83 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(args.output, OutputMode::Console);
+    }
+
+    #[test]
+    fn file_output_modes_require_valid_file_settings() {
+        for (mode, expected_mode) in [
+            ("file-per-frame", OutputMode::FilePerFrame),
+            ("file-per-frame-with-json", OutputMode::FilePerFrameWithJson),
+        ] {
+            let args = CliArgs::try_parse_from([
+                "video-sentinel-webrtc-exe",
+                "--whep-url",
+                "https://example.test/whep",
+                "--config",
+                "session.yaml",
+                "--output",
+                mode,
+                "--frame-width",
+                "320",
+                "--max-files",
+                "8",
+                "--frame-output-filename",
+                "/tmp/frames/frame-{frame_index}.png",
+            ])
+            .unwrap();
+            assert_eq!(args.output, expected_mode);
+            validate_cli_args(&args).unwrap();
+        }
+
+        let missing_settings = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--output",
+            "file-per-frame",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&missing_settings).is_err());
+
+        for (frame_width, max_files, filename) in [
+            ("0", "8", "/tmp/frames/frame-{frame_index}.png"),
+            ("320", "0", "/tmp/frames/frame-{frame_index}.png"),
+            ("320", "8", "/tmp/frames/frame-{frame_index}.jpg"),
+            ("320", "8", "/tmp/frames/frame.png"),
+        ] {
+            let args = CliArgs::try_parse_from([
+                "video-sentinel-webrtc-exe",
+                "--whep-url",
+                "https://example.test/whep",
+                "--config",
+                "session.yaml",
+                "--output",
+                "file-per-frame",
+                "--frame-width",
+                frame_width,
+                "--max-files",
+                max_files,
+                "--frame-output-filename",
+                filename,
+            ])
+            .unwrap();
+            assert!(validate_cli_args(&args).is_err());
+        }
+
+        let settings_for_console = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--output",
+            "console",
+            "--frame-width",
+            "320",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&settings_for_console).is_err());
     }
 }

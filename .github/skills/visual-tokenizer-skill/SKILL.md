@@ -99,6 +99,34 @@ requires changes across the full video.
 Report if decoding fails or ASCII output is unavailable. If the ASCII string
 or color map is missing, describe that limitation rather than guessing.
 
+## Continuous WebRTC video
+
+For a live H.264 stream available through WHEP, use the WebRTC executable with
+`--output file-per-frame-with-json`. Since the receiver runs continuously,
+bound collection with an external timeout. Create a fresh output directory:
+
+```sh
+output_dir="$(mktemp -d /tmp/video-sentinel-webrtc-frames.XXXXXX)"
+timeout --signal=TERM 30s cargo run --release --quiet \
+  -p video-sentinel-webrtc-exe -- \
+  --whep-url "<whep-url>" \
+  --config "<temporary-session-yaml-path>" \
+  --output file-per-frame-with-json \
+  --frame-width 320 \
+  --max-files 1000 \
+  --frame-output-filename "$output_dir/frame-{frame_index}.png"
+```
+
+The timeout exit status is expected when the capture period expires. Check
+stderr for other connection or decoding errors, then parse each matching JSON
+file and inspect its PNG. The JSON has the same frame-result envelope as
+Console mode, including `frameIndex`, `timestampMs`, optional
+`completeImageAscii`, and `mosaics`. Frame indices increase across WHEP
+reconnects; timestamps are RTP-clock-relative and may restart after a
+reconnect. The rolling `--max-files` limit retains only the newest frame
+outputs; set it high enough for the capture you intend to review. Remove the
+temporary output directory when finished.
+
 ## Response
 
 Give a concise description grounded in the parsed ASCII output. For video,
