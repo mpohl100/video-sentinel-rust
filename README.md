@@ -206,7 +206,7 @@ single video frame.
 
 Select `--output console` to stream one JSON record per processed frame to
 stdout, using the same camelCase envelope as
-`video-sentinel-exe --stream-rectangles`:
+`video-sentinel-exe --output-mode stream`:
 
 ```sh
 cargo run --release -p video-sentinel-webrtc-exe -- \
@@ -351,11 +351,28 @@ points.
 
 ## Usage: video-sentinel-exe
 
-Choose exactly one input: `--input-video` or `--image-file`. For annotated
-output, pair video input with `--output-video` or image input with
-`--output-image`. To emit results instead, use `--stream-rectangles` without an
-output path. The stream is newline-delimited JSON (one frame envelope per
-record); stdout contains only JSON, while progress and errors go to stderr.
+Choose exactly one input: `--input-video` or `--image-file`. Select an output
+mode with `--output-mode`:
+
+- `same` (the default) writes annotated media to `--output`. The input type
+  determines whether the output is a video or image.
+- `stream` writes newline-delimited JSON frame envelopes to stdout, without an
+  output path. Stdout contains only JSON; progress and errors go to stderr.
+- `files-per-frame` writes downscaled PNGs from the original decoded video
+  frames, without rectangle overlays.
+- `file-per-frame-with-json` writes those PNGs plus one JSON file per frame.
+  Each JSON file contains the same envelope as one `stream` record.
+
+The two per-frame modes require `--frame-width`, `--max-files`, and
+`--frame-output-filename`. Width preserves the source aspect ratio. The
+filename must end in `.png` and contain exactly one `{frame_index}` placeholder,
+for example `frames/frame-{frame_index}.png`; the paired JSON uses the same
+stem with a `.json` extension. `--max-files` is a rolling capacity of frame
+outputs: after it is reached, the oldest PNG (and its paired JSON, when
+enabled) is removed as each new eligible frame is written. In
+`file-per-frame-with-json`, each PNG/JSON pair counts as one frame output.
+Video preview processing can skip frames in either file mode.
+
 Video records include `frameIndex`, `timestampMs`, and `mosaics`; a still-image
 record uses `frameIndex: 0` and `timestampMs: null`. Each mosaic uses the
 GraphQL enriched-mosaic JSON projection. When enabled, each frame record also
@@ -372,27 +389,34 @@ and output use OpenCV's available image codecs, selected by the file extension.
 
 For video input, `--use-previews` submits the next decoded frame to the shared
 preview processor every 30 ms. If a calculation is still active, that frame is
-dropped rather than queued. Annotated video and `--stream-rectangles` then emit
-only completed submitted frames, using their original frame indices and
-timestamps. The default mode still processes every frame; preview mode is not
-available for still images.
+dropped rather than queued. All output modes then emit only completed submitted
+frames, using their original frame indices and timestamps. The default mode
+still processes every frame; preview mode is not available for still images.
 
 ```sh
 # Annotate a video
 cargo run --release -p video-sentinel-exe -- \
-  --input-video input.mp4 --output-video output.mp4 ordinary
+  --input-video input.mp4 --output-mode same --output output.mp4 ordinary
 
 # Annotate only completed preview frames
 cargo run --release -p video-sentinel-exe -- \
-  --input-video input.mp4 --output-video preview.mp4 --use-previews ordinary
+  --input-video input.mp4 --output preview.mp4 --use-previews ordinary
 
 # Stream enriched rectangles from one image
 cargo run --release -p video-sentinel-exe -- \
-  --image-file input.webp --stream-rectangles --config session.yaml
+  --image-file input.webp --output-mode stream --config session.yaml
+
+# Save a rolling set of downscaled video frames and JSON records
+mkdir -p frames
+cargo run --release -p video-sentinel-exe -- \
+  --input-video input.mp4 --output-mode file-per-frame-with-json \
+  --frame-width 320 --max-files 64 \
+  --frame-output-filename 'frames/frame-{frame_index}.png' \
+  --config session.yaml
 
 # Save an annotated still image with an object-detection session
 cargo run --release -p video-sentinel-exe -- \
-  --image-file input.png --output-image annotated.png object \
+  --image-file input.png --output annotated.png object \
   --object-file target.png --object-rectangle 0,0,1,1
 ```
 
