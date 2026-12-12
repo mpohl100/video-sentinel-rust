@@ -38,7 +38,7 @@ For an image file, use `--output-mode stream`. The CLI writes one JSON Lines
 frame record to stdout; keep stderr available for errors:
 
 ```sh
-cargo run --release --quiet -p video-sentinel-exe -- \
+cargo run --release --quiet -p video-sentinel-exe --bin video-sentinel-exe -- \
   --image-file "<image-path>" \
   --output-mode stream \
   --config "<temporary-session-yaml-path>"
@@ -53,14 +53,19 @@ ASCII art supports; call out uncertainty rather than inventing details.
 
 ## Video input
 
-For a local video file, use `directory-per-frame-with-mosaic-file` to save a
-resized source-frame PNG, frame-result JSON, and compact mosaic PNGs directly
-from the executable. Add `--no-ascii`: it skips complete-frame and mosaic ASCII
-generation, omits ASCII strings from JSON, and renders each mosaic PNG directly
-from source pixels and slice geometry. The source-frame PNG width and maximum
-mosaic PNG edge are both bounded by `--frame-width`. Mosaic pixels outside the
-slice spans are black. Existing ASCII output remains the default when this flag
-is omitted.
+For a fast first pass on a local video, use `file-per-frame-with-json` with
+`--no-ascii`. It saves one reduced source-frame PNG and one JSON sidecar per
+analyzed frame, without writing a PNG for every detected mosaic. Detection still
+runs on each selected full-resolution frame, and the JSON retains its detection
+results. `--frame-width` limits the saved PNG width; it does not reduce the
+resolution used for detection.
+
+Use `directory-per-frame-with-mosaic-file` only for a focused follow-up when
+visual inspection of individual mosaics is useful. Add `--no-ascii` there too:
+it skips ASCII generation and renders mosaic PNGs directly from source pixels
+and slice geometry. The source-frame PNG width and maximum mosaic PNG edge are
+both bounded by `--frame-width`; mosaic pixels outside the slice spans are
+black. Existing ASCII output remains the default when this flag is omitted.
 
 Prefer a focused `--time-range` when the likely event interval is known. Without
 a range, `--use-previews` drops frames while a calculation is active but still
@@ -69,17 +74,18 @@ initial check, but do not use it when the request requires coverage beyond the
 opening frames. `--frame-width` reduces output image size; it does not reduce
 the resolution used for detection.
 
-Create a fresh output root and keep it outside the repository:
+Create a fresh output root and keep it outside the repository. This default
+path emits a PNG and JSON sidecar for each analyzed frame:
 
 ```sh
-output_dir="$(mktemp -d /tmp/video-sentinel-previews.XXXXXX)"
-cargo run --release --quiet -p video-sentinel-exe -- \
+output_dir="$(mktemp -d /tmp/video-sentinel-frames.XXXXXX)"
+cargo run --release --quiet -p video-sentinel-exe --bin video-sentinel-exe -- \
   --input-video "<video-path>" \
-  --output-mode directory-per-frame-with-mosaic-file \
+  --output-mode file-per-frame-with-json \
   --time-range "<start-seconds>" "<end-seconds>" \
   --frame-width 320 \
-  --max-files 64 \
-  --frame-output-directory "$output_dir/frame-{frame_index}" \
+  --max-files 32 \
+  --frame-output-filename "$output_dir/frame-{frame_index}.png" \
   --use-previews \
   --no-ascii \
   --config "<temporary-session-yaml-path>"
@@ -88,35 +94,38 @@ cargo run --release --quiet -p video-sentinel-exe -- \
 Set `--time-range` to the desired video-start-relative seconds interval. It
 includes the start and excludes the end; frames before the start are decoded
 but not analyzed, and processing stops at the end. Remove the option to
-process the full video. Use a smaller `--max-files` for a short preview; it is
-a rolling count of emitted frame directories, not a limit on mosaics per frame.
+process the full video. `--use-previews` skips frames while a calculation is
+active, but the video is still decoded frame by frame and detection still runs
+on submitted frames; the CLI has no frame-stride option. Use a smaller
+`--max-files` for a short preview; it is a rolling count of retained frame
+PNG/JSON pairs.
 
-Each per-frame directory contains `frame.json`, `frame.png`, and
-`mosaic-<uuid>.png` images for top-level and nested mosaics. The JSON contains
-one frame envelope with `frameIndex`, `timestampMs`, and `mosaics`; ASCII text
-is unavailable by design with `--no-ascii` (optional ASCII values may be null
-or omitted). `frame.png` is the original
-decoded frame resized to the requested width while preserving aspect ratio.
-Use frame JSON timestamps for scene ordering and mosaic bounding boxes,
-average colors, and areas to select a few relevant mosaic PNGs. Do not inspect
-every mosaic image: frames can contain hundreds or thousands. Ground the
-interpretation in the full-color `frame.png`, using selected mosaic PNGs for
-detail. The JSON is the same serialized envelope used by `stream` mode, not
-JSON Lines.
+Each analyzed frame produces `frame-<index>.png` and `frame-<index>.json`.
+The PNG is the decoded source frame resized to the requested width while
+preserving aspect ratio. The JSON contains one frame envelope with
+`frameIndex`, `timestampMs`, and `mosaics`; ASCII text is unavailable by design
+with `--no-ascii` (optional ASCII values may be null or omitted). Use the JSON
+timestamps for scene ordering because `--use-previews` can skip source frames.
+Start with a few representative full-color PNGs. Use JSON bounding boxes,
+average colors, and areas to find potentially relevant regions without
+generating or opening every mosaic image.
+
+If a mosaic's visual detail is needed, rerun only that short interval with
+`directory-per-frame-with-mosaic-file`, `--no-ascii`, and a fresh output root.
+That mode writes `frame.png`, `frame.json`, and `mosaic-<uuid>.png` files for
+top-level and nested mosaics; a frame can produce hundreds or thousands of
+mosaic files.
 
 The ASCII fields are unavailable by design in this fast path, not because
-analysis failed. If the frame and selected mosaic PNGs do not resolve a
-specific ambiguity and text-based ASCII would help, rerun only the relevant
-short interval without `--no-ascii`. Report decode or processing errors
-separately from intentionally omitted ASCII.
+analysis failed. If text-based ASCII would help resolve a specific ambiguity,
+rerun only the relevant short interval without `--no-ascii`; this re-enables
+ASCII generation and can add processing time. Report decode or processing
+errors separately from intentionally omitted ASCII.
 
-`--max-files` is a rolling capacity of the most recently emitted frame
-directories; older directories are removed as new outputs arrive. Use a fresh
-output root because existing target directories are not overwritten. With
-`--use-previews`, some source frames may be skipped while a preview is
-processing, so use the JSON timestamps for scene ordering without assuming
-every frame is represented. Keep output files outside the repository and
-remove them when finished.
+`--max-files` retains only the most recently emitted frame outputs (PNG/JSON
+pairs in the default mode); older outputs are removed as new frames arrive.
+Use a fresh output root because existing targets are not overwritten. Keep
+output files outside the repository and remove them when finished.
 
 For smaller frame-and-JSON files without mosaic PNGs, use the existing
 `file-per-frame-with-json` mode and `--frame-output-filename`. For JSON Lines
