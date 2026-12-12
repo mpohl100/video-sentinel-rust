@@ -29,7 +29,7 @@ use vs_service::service::{
     CreateObjectSessionResult, CreateOrdinarySessionResult, EyeParamsInput, GetRectanglesResult,
     MosaicRasterizer, ObjectDetectionParamsInput, Service, TileParamsInput, TraceParamsInput,
 };
-use vs_session_config::{SessionConfig, load_session_config};
+use vs_session_config::{SessionConfig, load_session_config, load_session_config_from_str};
 
 #[derive(Parser)]
 #[command(name = "video-sentinel-exe")]
@@ -105,6 +105,9 @@ struct CliArgs {
 
     #[arg(long)]
     config: Option<PathBuf>,
+
+    #[arg(long, conflicts_with = "config")]
+    inline_yaml_config: Option<String>,
 
     #[command(subcommand)]
     session: Option<SessionArgs>,
@@ -423,10 +426,13 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
                 .into(),
         );
     }
-    if args.config.is_some() == args.session.is_some() {
-        return Err("provide exactly one of --config or a session subcommand".into());
+    let has_yaml_config = args.config.is_some() || args.inline_yaml_config.is_some();
+    if has_yaml_config == args.session.is_some() {
+        return Err(
+            "provide exactly one of --config, --inline-yaml-config, or a session subcommand".into(),
+        );
     }
-    if args.config.is_some()
+    if has_yaml_config
         && (args.session_id.is_some()
             || args.do_grayscale.is_some()
             || args.gradient_threshold.is_some()
@@ -434,7 +440,9 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
             || args.num_mosaic_expansions.is_some()
             || args.results.is_some())
     {
-        return Err("session CLI options cannot be combined with --config".into());
+        return Err(
+            "session CLI options cannot be combined with --config or --inline-yaml-config".into(),
+        );
     }
     if args.finish_after_two_frames && args.image_file.is_some() {
         return Err("--finish-after-two-frames requires --input-video".into());
@@ -1034,8 +1042,18 @@ fn path_as_str(path: &Path) -> Result<&str, Box<dyn Error>> {
 }
 
 fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Box<dyn Error>> {
-    if let Some(config_path) = args.config.as_deref() {
-        let mut config = load_session_config(config_path)?;
+    if args.config.is_some() || args.inline_yaml_config.is_some() {
+        let mut config = if let Some(config_path) = args.config.as_deref() {
+            load_session_config(config_path)?
+        } else {
+            let base_dir = std::env::current_dir()?;
+            load_session_config_from_str(
+                args.inline_yaml_config
+                    .as_deref()
+                    .expect("inline YAML source was validated"),
+                &base_dir,
+            )?
+        };
         if matches!(config, SessionConfig::ThreeDTriangle { .. }) {
             return Err(
                 "video-sentinel-exe supports only ordinary, eye, or object RGB sessions".into(),
@@ -1333,13 +1351,14 @@ fn rgb_image_to_frame(image: &WrappedRgbImage) -> Result<Frame, Box<dyn Error>> 
 mod tests {
     use super::{
         CliArgs, FrameFileWriter, FrameTimeRangePosition, OutputModeArg, SessionArgs,
-        VideoTimeRange, VideoTimeRangeFilter, basic_params_input, parse_reference_mosaic_limits,
-        serialize_frame_record, validate_cli_args,
+        VideoTimeRange, VideoTimeRangeFilter, basic_params_input, configure_session,
+        parse_reference_mosaic_limits, serialize_frame_record, validate_cli_args,
     };
     use clap::Parser;
     use std::collections::HashMap;
     use std::fs;
     use vs_core::slices::WrappedRgbImage;
+    use vs_service::service::Service;
 
     #[test]
     fn eye_session_bucket_delta_defaults_to_point_zero_five() {
@@ -1642,6 +1661,54 @@ mod tests {
         ])
         .expect("still-image output with the ordinary session should parse");
         assert!(!basic_params_input(&no_ascii_args).include_ascii_art);
+    }
+
+    #[test]
+    fn inline_yaml_config_replaces_file_or_session_configuration() {
+        let inline_yaml =
+            "type: ordinary\nid: inline-session\nbasic_params:\n  include_ascii_art: false\n";
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.webp",
+            "--output-mode",
+            "stream",
+            "--inline-yaml-config",
+            inline_yaml,
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        let mut service = Service::new();
+        assert_eq!(
+            configure_session(&mut service, &args).unwrap(),
+            "inline-session"
+        );
+        assert!(service.get_ordinary_session("inline-session").is_some());
+
+        let both_sources = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.webp",
+            "--output-mode",
+            "stream",
+            "--config",
+            "session.yaml",
+            "--inline-yaml-config",
+            inline_yaml,
+        ]);
+        assert!(both_sources.is_err());
+
+        let mixed_session_options = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.webp",
+            "--inline-yaml-config",
+            inline_yaml,
+            "--gradient-threshold",
+            "10",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&mixed_session_options).is_err());
     }
 
     #[test]
