@@ -7,6 +7,7 @@ edition.workspace = true
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
+vs-preview.workspace = true
 vs-imaging.workspace = true
 vs-service.workspace = true
 uuid.workspace = true

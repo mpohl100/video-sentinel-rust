@@ -5605,6 +5605,7 @@ dependencies = [
  "uuid",
  "vs-core",
  "vs-imaging",
+ "vs-preview",
  "vs-service",
 ]
 
@@ -5620,6 +5621,7 @@ dependencies = [
  "video-rs",
  "vs-core",
  "vs-graphql",
+ "vs-preview",
  "vs-service",
  "vs-session-config",
 ]
@@ -5748,6 +5750,17 @@ name = "vs-math3d"
 version = "0.1.0"
 dependencies = [
  "nalgebra",
+]
+
+[[package]]
+name = "vs-preview"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+ "uuid",
+ "vs-core",
+ "vs-imaging",
+ "vs-service",
 ]
 
 [[package]]

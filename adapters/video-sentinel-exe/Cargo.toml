@@ -8,6 +8,7 @@ vs-core.workspace = true
 vs-service.workspace = true
 vs-session-config.workspace = true
 vs-graphql.workspace = true
+vs-preview.workspace = true
 num-traits.workspace = true
 clap.workspace = true
 tokio.workspace = true
