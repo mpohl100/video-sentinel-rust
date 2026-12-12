@@ -27,7 +27,7 @@ use vs_graphql::graphql::{AsciiArtGql, EnrichedMosaicGql};
 use vs_service::service::{
     AddObjectToBeDetectedResult, BasicParamsInput, CreateEyeSessionResult,
     CreateObjectSessionResult, CreateOrdinarySessionResult, EyeParamsInput, GetRectanglesResult,
-    ObjectDetectionParamsInput, Service, TileParamsInput, TraceParamsInput,
+    MosaicRasterizer, ObjectDetectionParamsInput, Service, TileParamsInput, TraceParamsInput,
 };
 use vs_session_config::{SessionConfig, load_session_config};
 
@@ -463,6 +463,7 @@ enum RetainedFrameOutput {
 struct FrameFileWriter {
     target: FrameOutputTarget,
     frame_width: u32,
+    mosaic_pngs_from_source: bool,
     max_files: usize,
     recent_outputs: VecDeque<RetainedFrameOutput>,
 }
@@ -495,6 +496,7 @@ impl FrameFileWriter {
         Some(Self {
             target,
             frame_width: args.frame_width.expect("validated frame width"),
+            mosaic_pngs_from_source: args.no_ascii,
             max_files: args.max_files.expect("validated file count"),
             recent_outputs: VecDeque::new(),
         })
@@ -514,25 +516,20 @@ impl FrameFileWriter {
                 ..
             } | FrameOutputTarget::Directory { .. }
         );
-        let mosaic_images = if matches!(&self.target, FrameOutputTarget::Directory { .. }) {
-            Some(mosaic_pngs(&frame_result.mosaics)?)
-        } else {
-            None
-        };
-        let json = if include_json {
-            Some(serialize_frame_record(
-                frame_index,
-                timestamp_ms,
-                frame_result,
-            )?)
-        } else {
-            None
-        };
         let resized_image = source_image.resize_to_width(self.frame_width)?;
         let retained_output = match &self.target {
             FrameOutputTarget::Files {
                 filename_template, ..
             } => {
+                let json = if include_json {
+                    Some(serialize_frame_record(
+                        frame_index,
+                        timestamp_ms,
+                        frame_result,
+                    )?)
+                } else {
+                    None
+                };
                 let png_path = PathBuf::from(
                     filename_template.replace("{frame_index}", &frame_index.to_string()),
                 );
@@ -560,15 +557,17 @@ impl FrameFileWriter {
                 let write_result = (|| -> Result<(), Box<dyn Error>> {
                     resized_image
                         .save_to_file(path_as_str(&output_directory.join("frame.png"))?)?;
+                    write_mosaic_pngs(
+                        &output_directory,
+                        &frame_result.mosaics,
+                        source_image,
+                        self.frame_width,
+                        self.mosaic_pngs_from_source,
+                    )?;
                     fs::write(
                         output_directory.join("frame.json"),
-                        json.expect("directory mode includes JSON"),
+                        serialize_frame_record(frame_index, timestamp_ms, frame_result)?,
                     )?;
-                    for (uuid, image) in mosaic_images.expect("directory mode has mosaic images") {
-                        image.save_to_file(path_as_str(
-                            &output_directory.join(format!("mosaic-{uuid}.png")),
-                        )?)?;
-                    }
                     Ok(())
                 })();
                 if let Err(error) = write_result {
@@ -609,23 +608,59 @@ impl FrameFileWriter {
     }
 }
 
-fn mosaic_pngs(
+fn write_mosaic_pngs(
+    output_directory: &Path,
     mosaics: &[vs_service::service::EnrichedMosaic],
-) -> Result<Vec<(String, WrappedRgbImage)>, Box<dyn Error>> {
-    let mut images = Vec::new();
+    source_image: &WrappedRgbImage,
+    max_dimension: u32,
+    from_source_pixels: bool,
+) -> Result<(), Box<dyn Error>> {
+    let rasterizer = from_source_pixels
+        .then(|| {
+            MosaicRasterizer::new(source_image).map_err(|error| -> Box<dyn Error> { error.into() })
+        })
+        .transpose()?;
     for mosaic in mosaics {
-        images.push((
-            mosaic.uuid.to_string(),
-            ascii_art_image(mosaic.uuid, mosaic.ascii_art.as_ref())?,
-        ));
+        let image = mosaic_png_image(
+            mosaic.uuid,
+            &mosaic.slice_matrix,
+            mosaic.ascii_art.as_ref(),
+            rasterizer.as_ref(),
+            max_dimension,
+        )?;
+        image.save_to_file(path_as_str(
+            &output_directory.join(format!("mosaic-{}.png", mosaic.uuid)),
+        )?)?;
         for sub_mosaic in &mosaic.sub_mosaics {
-            images.push((
-                sub_mosaic.uuid.to_string(),
-                ascii_art_image(sub_mosaic.uuid, sub_mosaic.ascii_art.as_ref())?,
-            ));
+            let image = mosaic_png_image(
+                sub_mosaic.uuid,
+                &sub_mosaic.slice_matrix,
+                sub_mosaic.ascii_art.as_ref(),
+                rasterizer.as_ref(),
+                max_dimension,
+            )?;
+            image.save_to_file(path_as_str(
+                &output_directory.join(format!("mosaic-{}.png", sub_mosaic.uuid)),
+            )?)?;
         }
     }
-    Ok(images)
+    Ok(())
+}
+
+fn mosaic_png_image(
+    uuid: impl std::fmt::Display,
+    slice_matrix: &[vs_service::service::SliceLine],
+    ascii_art: Option<&vs_service::service::AsciiArt>,
+    rasterizer: Option<&MosaicRasterizer>,
+    max_dimension: u32,
+) -> Result<WrappedRgbImage, Box<dyn Error>> {
+    if let Some(rasterizer) = rasterizer {
+        rasterizer
+            .render(slice_matrix, max_dimension)
+            .map_err(Into::into)
+    } else {
+        ascii_art_image(uuid, ascii_art)
+    }
 }
 
 fn ascii_art_image(
@@ -1116,10 +1151,10 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Bo
 }
 
 fn ascii_art_override(args: &CliArgs) -> Option<bool> {
-    if args.output_mode == OutputModeArg::DirectoryPerFrameWithMosaicFile {
-        Some(true)
-    } else if args.no_ascii {
+    if args.no_ascii {
         Some(false)
+    } else if args.output_mode == OutputModeArg::DirectoryPerFrameWithMosaicFile {
+        Some(true)
     } else {
         args.include_ascii_art
     }
@@ -1749,7 +1784,7 @@ mod tests {
     }
 
     #[test]
-    fn directory_mode_requires_its_template_and_forces_mosaic_ascii() {
+    fn directory_mode_requires_its_template_and_allows_no_ascii() {
         let temp_dir = tempfile::tempdir().unwrap();
         let directory_template = temp_dir
             .path()
@@ -1773,7 +1808,7 @@ mod tests {
         ])
         .unwrap();
         validate_cli_args(&args).unwrap();
-        assert!(basic_params_input(&args).include_ascii_art);
+        assert!(!basic_params_input(&args).include_ascii_art);
         assert!(FrameFileWriter::from_args(&args).is_some());
 
         let missing_directory = CliArgs::try_parse_from([
@@ -1935,6 +1970,151 @@ mod tests {
                 .is_err()
         );
         assert_eq!(fs::read_to_string(marker).unwrap(), "preserve");
+    }
+
+    #[test]
+    fn directory_mode_without_ascii_renders_compact_source_pixel_mosaics() {
+        use vs_core::math::Vec2D;
+        use vs_core::mosaics::Results;
+        use vs_core::slices::{Color, Rectangle};
+        use vs_service::service::{
+            Circle, EnrichedMosaic, MosaicType, Point, RgbColor, Slice, SliceLine,
+            SubEnrichedMosaic,
+        };
+
+        fn color(red: u8, green: u8, blue: u8) -> RgbColor {
+            RgbColor { red, green, blue }
+        }
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let directory_template = temp_dir
+            .path()
+            .join("frame-{frame_index}")
+            .to_string_lossy()
+            .into_owned();
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "directory-per-frame-with-mosaic-file",
+            "--frame-width",
+            "2",
+            "--max-files",
+            "1",
+            "--frame-output-directory",
+            &directory_template,
+            "--no-ascii",
+            "ordinary",
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        assert!(!basic_params_input(&args).include_ascii_art);
+        let mut writer = FrameFileWriter::from_args(&args).unwrap();
+
+        let source = WrappedRgbImage::new_with_color(4, 3, [10, 20, 30]);
+        source.set_pixel(1, 1, [200, 10, 20]);
+        source.set_pixel(2, 1, [30, 210, 40]);
+        source.set_pixel(0, 0, [40, 50, 220]);
+        source.set_pixel(3, 2, [220, 230, 40]);
+
+        let make_slice = |start_x, end_x, y| Slice {
+            start: Point {
+                x: start_x,
+                y: f64::from(y),
+            },
+            end: Point {
+                x: end_x,
+                y: f64::from(y),
+            },
+            average_color: None,
+        };
+        let root_uuid = uuid::Uuid::new_v4();
+        let sub_uuid = uuid::Uuid::new_v4();
+        let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(3.0, 2.0));
+        let circle = Circle {
+            center: Vec2D::new(1.5, 1.0),
+            radius: 2.0,
+        };
+        let root_mosaic = EnrichedMosaic {
+            uuid: root_uuid,
+            mosaic_type: MosaicType::Mosaic,
+            bounding_box: rectangle,
+            bounding_circle: circle,
+            color: Color::Red,
+            label: None,
+            area: 2.0,
+            center_of_mass: Vec2D::new(1.5, 1.0),
+            slice_matrix: vec![SliceLine {
+                line_number: 1,
+                slices: vec![make_slice(1.0, 2.0, 1)],
+            }],
+            average_color: color(115, 110, 30),
+            ascii_art: None,
+            results: Results::Absolute,
+            sub_mosaics: vec![SubEnrichedMosaic {
+                uuid: sub_uuid,
+                bounding_box: rectangle,
+                bounding_circle: circle,
+                color: Color::Blue,
+                label: None,
+                area: 8.0,
+                center_of_mass: Vec2D::new(1.5, 1.0),
+                slice_matrix: vec![
+                    SliceLine {
+                        line_number: 0,
+                        slices: vec![make_slice(0.0, 3.0, 0)],
+                    },
+                    SliceLine {
+                        line_number: 2,
+                        slices: vec![make_slice(0.0, 3.0, 2)],
+                    },
+                ],
+                average_color: color(40, 50, 130),
+                ascii_art: None,
+                results: Results::Absolute,
+            }],
+        };
+
+        writer
+            .write_frame(
+                0,
+                Some(10),
+                &source,
+                vs_service::service::GetRectanglesSuccess {
+                    mosaics: vec![root_mosaic],
+                    complete_image_ascii: None,
+                },
+            )
+            .unwrap();
+
+        let output_directory = temp_dir.path().join("frame-0");
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(output_directory.join("frame.json")).unwrap())
+                .unwrap();
+        let json_text = json.to_string();
+        assert!(!json_text.contains("asciiStr"));
+        assert!(json["completeImageAscii"].is_null());
+
+        let root_image = WrappedRgbImage::from_file(
+            output_directory
+                .join(format!("mosaic-{root_uuid}.png"))
+                .to_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!((root_image.width(), root_image.height()), (2, 1));
+        assert_eq!(root_image.get_pixel(0, 0), [200, 10, 20]);
+        assert_eq!(root_image.get_pixel(1, 0), [30, 210, 40]);
+
+        let sub_image = WrappedRgbImage::from_file(
+            output_directory
+                .join(format!("mosaic-{sub_uuid}.png"))
+                .to_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!((sub_image.width(), sub_image.height()), (2, 2));
     }
 
     #[test]

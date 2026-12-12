@@ -71,6 +71,9 @@ struct CliArgs {
     frame_output_directory: Option<String>,
 
     #[arg(long)]
+    no_ascii: bool,
+
+    #[arg(long)]
     rabbitmq_uri: Option<String>,
 
     #[arg(long, default_value = "video-sentinel.frame-results")]
@@ -111,8 +114,8 @@ async fn run() -> Result<(), Box<dyn Error>> {
             "video-sentinel-webrtc-exe accepts only ordinary, eye, or object RGB sessions".into(),
         );
     }
-    if args.output == OutputMode::DirectoryPerFrameWithMosaicFile {
-        set_config_ascii_art(&mut config, true);
+    if args.no_ascii || args.output == OutputMode::DirectoryPerFrameWithMosaicFile {
+        set_config_ascii_art(&mut config, !args.no_ascii);
     }
 
     let session_id = config.id().to_owned();
@@ -213,6 +216,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
                     .expect("validated frame output directory"),
                 args.frame_width.expect("validated frame width"),
                 args.max_files.expect("validated file count"),
+                args.no_ascii,
             );
             whep_receiver::run_forever(
                 common.0,
@@ -481,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    fn directory_output_requires_its_template_and_enables_ascii_art() {
+    fn directory_output_requires_its_template_and_supports_ascii_override() {
         let output_dir = tempfile::tempdir().unwrap();
         let directory_template = output_dir
             .path()
@@ -543,6 +547,36 @@ mod tests {
         match config {
             SessionConfig::Ordinary { basic_params, .. } => {
                 assert!(basic_params.include_ascii_art);
+            }
+            _ => panic!("expected an ordinary session config"),
+        }
+
+        let no_ascii_args = CliArgs::try_parse_from([
+            "video-sentinel-webrtc-exe",
+            "--whep-url",
+            "https://example.test/whep",
+            "--config",
+            "session.yaml",
+            "--output",
+            "directory-per-frame-with-mosaic-file",
+            "--frame-width",
+            "320",
+            "--max-files",
+            "8",
+            "--frame-output-directory",
+            &directory_template,
+            "--no-ascii",
+        ])
+        .unwrap();
+        let mut config = load_session_config(&config_path).unwrap();
+        if no_ascii_args.no_ascii
+            || no_ascii_args.output == OutputMode::DirectoryPerFrameWithMosaicFile
+        {
+            set_config_ascii_art(&mut config, !no_ascii_args.no_ascii);
+        }
+        match config {
+            SessionConfig::Ordinary { basic_params, .. } => {
+                assert!(!basic_params.include_ascii_art);
             }
             _ => panic!("expected an ordinary session config"),
         }

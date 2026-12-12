@@ -109,6 +109,60 @@ impl WrappedRgbImage {
         Ok(Self::new(resized))
     }
 
+    pub fn resize_to_fit(&self, max_width: u32, max_height: u32) -> Result<Self, opencv::Error> {
+        if max_width == 0 || max_height == 0 {
+            return Err(opencv::Error::new(
+                core::StsBadArg,
+                "maximum image dimensions must be positive",
+            ));
+        }
+
+        let source = self.image.lock().unwrap();
+        let source_width = u32_from_i32(source.cols());
+        let source_height = u32_from_i32(source.rows());
+        if source_width == 0 || source_height == 0 {
+            return Err(opencv::Error::new(
+                core::StsBadArg,
+                "source image dimensions must be positive",
+            ));
+        }
+        if source_width <= max_width && source_height <= max_height {
+            return Ok(self.clone());
+        }
+
+        let width_limited = u64::from(max_width) * u64::from(source_height)
+            <= u64::from(max_height) * u64::from(source_width);
+        let (target_width, target_height) = if width_limited {
+            (
+                u64::from(max_width),
+                ((u64::from(source_height) * u64::from(max_width) + u64::from(source_width) / 2)
+                    / u64::from(source_width))
+                .clamp(1, u64::from(max_height)),
+            )
+        } else {
+            (
+                ((u64::from(source_width) * u64::from(max_height) + u64::from(source_height) / 2)
+                    / u64::from(source_height))
+                .clamp(1, u64::from(max_width)),
+                u64::from(max_height),
+            )
+        };
+        let target_width = i32::try_from(target_width)
+            .map_err(|_| opencv::Error::new(core::StsOutOfRange, "target width is too large"))?;
+        let target_height = i32::try_from(target_height)
+            .map_err(|_| opencv::Error::new(core::StsOutOfRange, "target height is too large"))?;
+        let mut resized = Mat::default();
+        imgproc::resize(
+            &*source,
+            &mut resized,
+            Size::new(target_width, target_height),
+            0.0,
+            0.0,
+            imgproc::INTER_AREA,
+        )?;
+        Ok(Self::new(resized))
+    }
+
     pub fn from_file(path: &str) -> Result<Self, opencv::Error> {
         let bgr = imgcodecs::imread(path, imgcodecs::IMREAD_COLOR)?;
         let mut rgb = Mat::default();
@@ -315,5 +369,18 @@ mod tests {
         assert_eq!(loaded.get_pixel(0, 0), [255, 0, 0]);
         assert_eq!(loaded.get_pixel(1, 0), [0, 255, 0]);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn resize_to_fit_bounds_both_landscape_and_portrait_images() {
+        let landscape = WrappedRgbImage::new_with_color(4, 3, [0, 0, 0])
+            .resize_to_fit(2, 2)
+            .unwrap();
+        let portrait = WrappedRgbImage::new_with_color(1, 1000, [0, 0, 0])
+            .resize_to_fit(320, 320)
+            .unwrap();
+
+        assert_eq!((landscape.width(), landscape.height()), (2, 2));
+        assert_eq!((portrait.width(), portrait.height()), (1, 320));
     }
 }
