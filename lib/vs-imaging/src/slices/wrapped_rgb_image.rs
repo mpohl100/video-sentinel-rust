@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use opencv::core::{self, Mat, Scalar, Vec3b, Vector as CvVector};
+use opencv::core::{self, Mat, Scalar, Size, Vec3b, Vector as CvVector};
 use opencv::imgcodecs;
 use opencv::imgproc;
 use opencv::prelude::*;
@@ -65,6 +65,48 @@ impl WrappedRgbImage {
         )?;
         image.data_bytes_mut()?.copy_from_slice(data);
         Ok(Self::new(image))
+    }
+
+    pub fn resize_to_width(&self, width: u32) -> Result<Self, opencv::Error> {
+        if width == 0 {
+            return Err(opencv::Error::new(
+                core::StsBadArg,
+                "target image width must be positive",
+            ));
+        }
+
+        let source = self.image.lock().unwrap();
+        let source_width = u32_from_i32(source.cols());
+        let source_height = u32_from_i32(source.rows());
+        if source_width == 0 || source_height == 0 {
+            return Err(opencv::Error::new(
+                core::StsBadArg,
+                "source image dimensions must be positive",
+            ));
+        }
+        let target_height = ((u64::from(source_height) * u64::from(width)
+            + u64::from(source_width) / 2)
+            / u64::from(source_width))
+        .max(1);
+        let target_width = i32::try_from(width)
+            .map_err(|_| opencv::Error::new(core::StsOutOfRange, "target width is too large"))?;
+        let target_height = i32::try_from(target_height)
+            .map_err(|_| opencv::Error::new(core::StsOutOfRange, "target height is too large"))?;
+        let interpolation = if width < source_width {
+            imgproc::INTER_AREA
+        } else {
+            imgproc::INTER_LINEAR
+        };
+        let mut resized = Mat::default();
+        imgproc::resize(
+            &*source,
+            &mut resized,
+            Size::new(target_width, target_height),
+            0.0,
+            0.0,
+            interpolation,
+        )?;
+        Ok(Self::new(resized))
     }
 
     pub fn from_file(path: &str) -> Result<Self, opencv::Error> {

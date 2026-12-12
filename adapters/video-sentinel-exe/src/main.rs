@@ -6,8 +6,9 @@
     clippy::unused_async_trait_impl
 )]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::error::Error;
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -37,17 +38,23 @@ struct CliArgs {
     #[arg(long, conflicts_with = "image_file")]
     input_video: Option<PathBuf>,
 
-    #[arg(long, conflicts_with_all = ["output_image", "stream_rectangles"])]
-    output_video: Option<PathBuf>,
-
     #[arg(long, conflicts_with = "input_video")]
     image_file: Option<PathBuf>,
 
-    #[arg(long, conflicts_with_all = ["output_video", "stream_rectangles"])]
-    output_image: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "same")]
+    output_mode: OutputModeArg,
 
-    #[arg(long, conflicts_with_all = ["output_video", "output_image"])]
-    stream_rectangles: bool,
+    #[arg(long)]
+    output: Option<PathBuf>,
+
+    #[arg(long)]
+    frame_width: Option<u32>,
+
+    #[arg(long)]
+    max_files: Option<usize>,
+
+    #[arg(long)]
+    frame_output_filename: Option<String>,
 
     #[arg(long, conflicts_with = "config")]
     session_id: Option<String>,
@@ -140,6 +147,15 @@ enum ResultModeArg {
     Relative,
 }
 
+#[derive(Copy, Clone, ValueEnum, PartialEq, Eq)]
+#[value(rename_all = "kebab-case")]
+enum OutputModeArg {
+    Same,
+    Stream,
+    FilesPerFrame,
+    FilePerFrameWithJson,
+}
+
 #[derive(clap::Args, Clone)]
 struct TrackingParamsArgs {
     #[arg(long, default_value_t = 0.1)]
@@ -218,22 +234,57 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
     if args.input_video.is_some() == args.image_file.is_some() {
         return Err("provide exactly one of --input-video or --image-file".into());
     }
-    if args.stream_rectangles {
-        if args.output_video.is_some() || args.output_image.is_some() {
+    let file_mode = matches!(
+        args.output_mode,
+        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson
+    );
+    match args.output_mode {
+        OutputModeArg::Same if args.output.is_none() => {
+            return Err("--output is required in Same output mode".into());
+        }
+        OutputModeArg::Stream if args.output.is_some() => {
+            return Err("--output is only valid in Same output mode".into());
+        }
+        OutputModeArg::Same | OutputModeArg::Stream => {}
+        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson => {
+            if args.output.is_some() {
+                return Err("--output is only valid in Same output mode".into());
+            }
+            if args.input_video.is_none() {
+                return Err("per-frame output modes require --input-video".into());
+            }
+        }
+    }
+    if file_mode {
+        if args.frame_width.is_none()
+            || args.max_files.is_none()
+            || args.frame_output_filename.is_none()
+        {
             return Err(
-                "--stream-rectangles cannot be combined with --output-video or --output-image"
+                "per-frame output modes require --frame-width, --max-files, and --frame-output-filename"
                     .into(),
             );
         }
-    } else if args.input_video.is_some() {
-        if args.output_video.is_none() || args.output_image.is_some() {
-            return Err(
-                "video input requires --output-video and does not accept --output-image".into(),
-            );
+        if args.frame_width == Some(0) || args.max_files == Some(0) {
+            return Err("--frame-width and --max-files must be positive".into());
         }
-    } else if args.output_image.is_none() || args.output_video.is_some() {
+        let filename = args
+            .frame_output_filename
+            .as_deref()
+            .expect("validated frame filename");
+        if filename.matches("{frame_index}").count() != 1 {
+            return Err("--frame-output-filename must contain exactly one {frame_index}".into());
+        }
+        if Path::new(filename).extension().and_then(|ext| ext.to_str()) != Some("png") {
+            return Err("--frame-output-filename must have a .png extension".into());
+        }
+    } else if args.frame_width.is_some()
+        || args.max_files.is_some()
+        || args.frame_output_filename.is_some()
+    {
         return Err(
-            "image input requires --output-image and does not accept --output-video".into(),
+            "--frame-width, --max-files, and --frame-output-filename require a per-frame output mode"
+                .into(),
         );
     }
     if args.config.is_some() == args.session.is_some() {
@@ -255,6 +306,122 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+struct FrameFileWriter {
+    filename_template: String,
+    frame_width: u32,
+    max_files: usize,
+    include_json: bool,
+    recent_outputs: VecDeque<(PathBuf, Option<PathBuf>)>,
+}
+
+impl FrameFileWriter {
+    fn from_args(args: &CliArgs) -> Option<Self> {
+        let include_json = match args.output_mode {
+            OutputModeArg::FilesPerFrame => false,
+            OutputModeArg::FilePerFrameWithJson => true,
+            OutputModeArg::Same | OutputModeArg::Stream => return None,
+        };
+        Some(Self {
+            filename_template: args
+                .frame_output_filename
+                .clone()
+                .expect("validated frame output filename"),
+            frame_width: args.frame_width.expect("validated frame width"),
+            max_files: args.max_files.expect("validated file count"),
+            include_json,
+            recent_outputs: VecDeque::new(),
+        })
+    }
+
+    fn write_frame(
+        &mut self,
+        frame_index: usize,
+        timestamp_ms: Option<i64>,
+        source_image: &WrappedRgbImage,
+        frame_result: vs_service::service::GetRectanglesSuccess,
+    ) -> Result<(), Box<dyn Error>> {
+        let png_path = PathBuf::from(
+            self.filename_template
+                .replace("{frame_index}", &frame_index.to_string()),
+        );
+        let json_path = self.include_json.then(|| png_path.with_extension("json"));
+        let json = if self.include_json {
+            Some(serialize_frame_record(
+                frame_index,
+                timestamp_ms,
+                frame_result,
+            )?)
+        } else {
+            None
+        };
+
+        source_image
+            .resize_to_width(self.frame_width)?
+            .save_to_file(path_as_str(&png_path)?)?;
+        if let (Some(path), Some(contents)) = (&json_path, json) {
+            fs::write(path, contents)?;
+        }
+
+        self.recent_outputs.push_back((png_path, json_path));
+        if self.recent_outputs.len() > self.max_files {
+            let (old_png_path, old_json_path) = self
+                .recent_outputs
+                .pop_front()
+                .expect("oldest output exists after capacity is exceeded");
+            fs::remove_file(old_png_path)?;
+            if let Some(old_json_path) = old_json_path {
+                fs::remove_file(old_json_path)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn emit_video_frame(
+    args: &CliArgs,
+    encoder: &mut Option<Encoder>,
+    file_writer: &mut Option<FrameFileWriter>,
+    frame_index: usize,
+    timestamp: video_rs::Time,
+    image: &WrappedRgbImage,
+    frame_result: vs_service::service::GetRectanglesSuccess,
+) -> Result<(), Box<dyn Error>> {
+    match args.output_mode {
+        OutputModeArg::Same => {
+            let output_image = draw_rectangles(image, &frame_result.mosaics);
+            let output_frame = rgb_image_to_frame(&output_image)?;
+            encoder
+                .as_mut()
+                .expect("encoder exists in Same output mode")
+                .encode(&output_frame, timestamp)?;
+        }
+        OutputModeArg::Stream => {
+            let timestamp_ms = timestamp
+                .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
+                .into_value()
+                .ok_or("decoded video frame is missing its timestamp")?;
+            write_frame_record(frame_index, Some(timestamp_ms), frame_result)?;
+        }
+        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson => {
+            let timestamp_ms = if args.output_mode == OutputModeArg::FilePerFrameWithJson {
+                Some(
+                    timestamp
+                        .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
+                        .into_value()
+                        .ok_or("decoded video frame is missing its timestamp")?,
+                )
+            } else {
+                None
+            };
+            file_writer
+                .as_mut()
+                .expect("file writer exists in a per-frame output mode")
+                .write_frame(frame_index, timestamp_ms, image, frame_result)?;
+        }
+    }
+    Ok(())
+}
+
 async fn process_video(
     args: &CliArgs,
     service: &mut Service,
@@ -265,21 +432,20 @@ async fn process_video(
     let mut decoder = Decoder::new(input_video)?;
     let (width, height) = decoder.size_out();
     let frame_rate = decoder.frame_rate();
-    let mut encoder = if args.stream_rectangles {
-        None
-    } else {
+    let mut encoder = if args.output_mode == OutputModeArg::Same {
         let settings = video_rs::encode::Settings::preset_h264_yuv420p(
             usize_from_u32(width),
             usize_from_u32(height),
             false,
         );
         Some(Encoder::new(
-            args.output_video
-                .as_deref()
-                .expect("validated video output path"),
+            args.output.as_deref().expect("validated output path"),
             settings,
         )?)
+    } else {
+        None
     };
+    let mut file_writer = FrameFileWriter::from_args(args);
 
     for (frame_index, frame_result) in decoder.decode_iter().enumerate() {
         let (timestamp, frame) = frame_result
@@ -289,20 +455,15 @@ async fn process_video(
         let wrapped_rgb_image = frame_to_rgb_image(&frame)?;
 
         let frame_result = get_rectangles(service, session_id, &wrapped_rgb_image).await?;
-        if args.stream_rectangles {
-            let timestamp_ms = timestamp
-                .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
-                .into_value()
-                .ok_or("decoded video frame is missing its timestamp")?;
-            write_frame_record(frame_index, Some(timestamp_ms), frame_result)?;
-        } else {
-            let output_image = draw_rectangles(&wrapped_rgb_image, &frame_result.mosaics);
-            let output_frame = rgb_image_to_frame(&output_image)?;
-            encoder
-                .as_mut()
-                .expect("encoder exists outside rectangle streaming mode")
-                .encode(&output_frame, timestamp)?;
-        }
+        emit_video_frame(
+            args,
+            &mut encoder,
+            &mut file_writer,
+            frame_index,
+            timestamp,
+            &wrapped_rgb_image,
+            frame_result,
+        )?;
 
         if args.finish_after_two_frames && frame_index >= 1 {
             eprintln!("stopping early after processing two frames");
@@ -314,9 +475,9 @@ async fn process_video(
         encoder.finish()?;
         eprintln!(
             "wrote annotated output to {} at {frame_rate:.3} fps",
-            args.output_video
+            args.output
                 .as_deref()
-                .expect("validated video output path")
+                .expect("validated output path")
                 .display()
         );
     }
@@ -333,21 +494,20 @@ async fn process_video_with_previews(
     let mut decoder = Decoder::new(input_video)?;
     let (width, height) = decoder.size_out();
     let frame_rate = decoder.frame_rate();
-    let mut encoder = if args.stream_rectangles {
-        None
-    } else {
+    let mut encoder = if args.output_mode == OutputModeArg::Same {
         let settings = video_rs::encode::Settings::preset_h264_yuv420p(
             usize_from_u32(width),
             usize_from_u32(height),
             false,
         );
         Some(Encoder::new(
-            args.output_video
-                .as_deref()
-                .expect("validated video output path"),
+            args.output.as_deref().expect("validated output path"),
             settings,
         )?)
+    } else {
+        None
     };
+    let mut file_writer = FrameFileWriter::from_args(args);
     let preview = SessionPreview::new(service, session_id.to_owned())?;
     let mut cadence = tokio::time::interval(Duration::from_millis(30));
     cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -358,21 +518,15 @@ async fn process_video_with_previews(
          timestamp: video_rs::Time,
          image: WrappedRgbImage,
          result: vs_service::service::GetRectanglesSuccess| {
-            if args.stream_rectangles {
-                let timestamp_ms = timestamp
-                    .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
-                    .into_value()
-                    .ok_or("decoded video frame is missing its timestamp")?;
-                write_frame_record(frame_index, Some(timestamp_ms), result)?;
-            } else {
-                let output_image = draw_rectangles(&image, &result.mosaics);
-                let output_frame = rgb_image_to_frame(&output_image)?;
-                encoder
-                    .as_mut()
-                    .expect("encoder exists outside rectangle streaming mode")
-                    .encode(&output_frame, timestamp)?;
-            }
-            Ok::<(), Box<dyn Error>>(())
+            emit_video_frame(
+                args,
+                &mut encoder,
+                &mut file_writer,
+                frame_index,
+                timestamp,
+                &image,
+                result,
+            )
         };
 
     for (frame_index, frame_result) in decoder.decode_iter().enumerate() {
@@ -439,9 +593,9 @@ async fn process_video_with_previews(
         encoder.finish()?;
         eprintln!(
             "wrote annotated output to {} at {frame_rate:.3} fps",
-            args.output_video
+            args.output
                 .as_deref()
-                .expect("validated video output path")
+                .expect("validated output path")
                 .display()
         );
     }
@@ -460,16 +614,17 @@ async fn process_image(
     let image_path = path_as_str(image_path)?;
     let image = WrappedRgbImage::from_file(image_path)?;
     let frame_result = get_rectangles(service, session_id, &image).await?;
-    if args.stream_rectangles {
-        write_frame_record(0, None, frame_result)?;
-    } else {
-        let output_image = draw_rectangles(&image, &frame_result.mosaics);
-        let output_path = args
-            .output_image
-            .as_deref()
-            .expect("validated image output path");
-        output_image.save_to_file(path_as_str(output_path)?)?;
-        eprintln!("wrote annotated image to {}", output_path.display());
+    match args.output_mode {
+        OutputModeArg::Stream => write_frame_record(0, None, frame_result)?,
+        OutputModeArg::Same => {
+            let output_image = draw_rectangles(&image, &frame_result.mosaics);
+            let output_path = args.output.as_deref().expect("validated output path");
+            output_image.save_to_file(path_as_str(output_path)?)?;
+            eprintln!("wrote annotated image to {}", output_path.display());
+        }
+        OutputModeArg::FilesPerFrame | OutputModeArg::FilePerFrameWithJson => {
+            return Err("per-frame output modes require --input-video".into());
+        }
     }
     Ok(())
 }
@@ -835,11 +990,13 @@ fn rgb_image_to_frame(image: &WrappedRgbImage) -> Result<Frame, Box<dyn Error>> 
 #[cfg(test)]
 mod tests {
     use super::{
-        CliArgs, SessionArgs, basic_params_input, parse_reference_mosaic_limits,
-        serialize_frame_record, validate_cli_args,
+        CliArgs, FrameFileWriter, OutputModeArg, SessionArgs, basic_params_input,
+        parse_reference_mosaic_limits, serialize_frame_record, validate_cli_args,
     };
     use clap::Parser;
     use std::collections::HashMap;
+    use std::fs;
+    use vs_core::slices::WrappedRgbImage;
 
     #[test]
     fn eye_session_bucket_delta_defaults_to_point_zero_five() {
@@ -847,7 +1004,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "eye",
         ])
@@ -866,7 +1023,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "ordinary",
         ])
@@ -877,7 +1034,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "--use-previews",
             "ordinary",
@@ -891,7 +1048,7 @@ mod tests {
                 "video-sentinel-exe",
                 "--image-file",
                 "input.png",
-                "--output-image",
+                "--output",
                 "output.png",
                 "--use-previews",
                 "ordinary",
@@ -906,7 +1063,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "ordinary",
         ])
@@ -922,7 +1079,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "--blur-kernel-size",
             "5",
@@ -941,7 +1098,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "ordinary",
         ])
@@ -952,7 +1109,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "--include-complete-image-ascii",
             "false",
@@ -968,7 +1125,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "in.mp4",
-            "--output-video",
+            "--output",
             "out.mp4",
             "ordinary",
         ])
@@ -978,7 +1135,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "in.mp4",
-            "--output-video",
+            "--output",
             "out.mp4",
             "--min-area",
             "12.5",
@@ -994,7 +1151,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "object",
             "--object-file",
@@ -1021,7 +1178,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "object",
             "--object-file",
@@ -1039,7 +1196,7 @@ mod tests {
             "video-sentinel-exe",
             "--input-video",
             "input.mp4",
-            "--output-video",
+            "--output",
             "output.mp4",
             "object",
             "--object-file",
@@ -1063,7 +1220,7 @@ mod tests {
                 "video-sentinel-exe",
                 "--input-video",
                 "in.mp4",
-                "--output-video",
+                "--output",
                 "out.mp4",
                 session,
                 "--do-adjust-similarity",
@@ -1123,7 +1280,8 @@ mod tests {
             "video-sentinel-exe",
             "--image-file",
             "input.webp",
-            "--stream-rectangles",
+            "--output-mode",
+            "stream",
             "--config",
             "session.yaml",
         ])
@@ -1134,13 +1292,193 @@ mod tests {
             "video-sentinel-exe",
             "--image-file",
             "input.png",
-            "--output-image",
+            "--output",
             "output.png",
             "--no-ascii",
             "ordinary",
         ])
         .expect("still-image output with the ordinary session should parse");
         assert!(!basic_params_input(&no_ascii_args).include_ascii_art);
+    }
+
+    #[test]
+    fn per_frame_modes_require_video_and_their_file_options() {
+        let missing_options = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "files-per-frame",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&missing_options).is_err());
+
+        let options_outside_file_mode = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output",
+            "output.mp4",
+            "--frame-width",
+            "320",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&options_outside_file_mode).is_err());
+
+        let image_file_mode = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--image-file",
+            "input.png",
+            "--output-mode",
+            "file-per-frame-with-json",
+            "--frame-width",
+            "320",
+            "--max-files",
+            "3",
+            "--frame-output-filename",
+            "frame-{frame_index}.png",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&image_file_mode).is_err());
+
+        let invalid_filename = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "files-per-frame",
+            "--frame-width",
+            "320",
+            "--max-files",
+            "3",
+            "--frame-output-filename",
+            "frame-{frame_index}.jpg",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(validate_cli_args(&invalid_filename).is_err());
+    }
+
+    #[test]
+    fn png_only_mode_rolls_old_files_without_creating_json() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let filename_template = temp_dir
+            .path()
+            .join("frame-{frame_index}.png")
+            .to_string_lossy()
+            .into_owned();
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "files-per-frame",
+            "--frame-width",
+            "2",
+            "--max-files",
+            "1",
+            "--frame-output-filename",
+            &filename_template,
+            "ordinary",
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        let mut writer = FrameFileWriter::from_args(&args).unwrap();
+        let source = WrappedRgbImage::new_with_color(4, 2, [10, 20, 30]);
+
+        for frame_index in 0..2 {
+            writer
+                .write_frame(
+                    frame_index,
+                    None,
+                    &source,
+                    vs_service::service::GetRectanglesSuccess {
+                        mosaics: Vec::new(),
+                        complete_image_ascii: None,
+                    },
+                )
+                .unwrap();
+        }
+
+        assert!(!temp_dir.path().join("frame-0.png").exists());
+        assert!(temp_dir.path().join("frame-1.png").exists());
+        assert!(!temp_dir.path().join("frame-1.json").exists());
+    }
+
+    #[test]
+    fn paired_frame_outputs_roll_and_json_matches_the_stream_envelope() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let filename_template = temp_dir
+            .path()
+            .join("frame-{frame_index}.png")
+            .to_string_lossy()
+            .into_owned();
+        let args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-mode",
+            "file-per-frame-with-json",
+            "--frame-width",
+            "2",
+            "--max-files",
+            "2",
+            "--frame-output-filename",
+            &filename_template,
+            "ordinary",
+        ])
+        .unwrap();
+        validate_cli_args(&args).unwrap();
+        assert!(matches!(
+            args.output_mode,
+            OutputModeArg::FilePerFrameWithJson
+        ));
+        let mut writer = FrameFileWriter::from_args(&args).unwrap();
+        let source = WrappedRgbImage::new_with_color(4, 2, [10, 20, 30]);
+
+        for frame_index in 0..3 {
+            let frame_result = vs_service::service::GetRectanglesSuccess {
+                mosaics: Vec::new(),
+                complete_image_ascii: None,
+            };
+            writer
+                .write_frame(
+                    frame_index,
+                    Some(40 + i64::try_from(frame_index).unwrap()),
+                    &source,
+                    frame_result,
+                )
+                .unwrap();
+        }
+
+        let output_path = |frame_index: usize, extension: &str| {
+            temp_dir
+                .path()
+                .join(format!("frame-{frame_index}.{extension}"))
+        };
+        assert!(!output_path(0, "png").exists());
+        assert!(!output_path(0, "json").exists());
+        assert!(output_path(1, "png").exists());
+        assert!(output_path(1, "json").exists());
+        assert!(output_path(2, "png").exists());
+        let resized = WrappedRgbImage::from_file(output_path(2, "png").to_str().unwrap()).unwrap();
+        assert_eq!((resized.width(), resized.height()), (2, 1));
+
+        let json_path = output_path(2, "json");
+        let contents = fs::read_to_string(json_path).unwrap();
+        let streamed = serialize_frame_record(
+            2,
+            Some(42),
+            vs_service::service::GetRectanglesSuccess {
+                mosaics: Vec::new(),
+                complete_image_ascii: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(contents, streamed);
     }
 
     #[test]
