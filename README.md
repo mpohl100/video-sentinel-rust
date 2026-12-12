@@ -241,8 +241,14 @@ contains the resized source frame as `frame.png`, the Console-format frame
 envelope as `frame.json`, and `mosaic-<uuid>.png` for every top-level and nested
 sub-mosaic. Mosaic PNGs render the mosaic's ASCII art using its color map; this
 mode enables mosaic ASCII generation while preserving the other session
-settings. `--max-files` counts whole frame directories, which are removed as a
-unit when they roll out. Existing target directories are not overwritten.
+settings in both `video-sentinel-exe` and `video-sentinel-webrtc-exe`. Pass
+`--no-ascii` to skip ASCII generation instead: `frame.json`
+retains mosaic metadata without ASCII art, and each mosaic PNG is rendered from
+the source pixels inside its slice geometry, with a black background outside
+the mosaic. In this mode, mosaic PNGs are downscaled so neither dimension
+exceeds `--frame-width`. The full-frame PNG is always resized to that width.
+`--max-files` counts whole frame directories, which are removed as a unit when
+they roll out. Existing target directories are not overwritten.
 
 The WHEP receiver runs continuously, so bound a capture externally. The
 timeout exit status is expected when the requested capture period expires:

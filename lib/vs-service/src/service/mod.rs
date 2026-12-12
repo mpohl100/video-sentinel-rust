@@ -19,6 +19,7 @@ mod funcs;
 mod get_rectangles_request;
 mod get_rectangles_result;
 mod get_triangles_request;
+mod mosaic_image;
 mod object_detection_params_input;
 mod object_detection_params_update_result;
 mod object_session;
@@ -61,6 +62,7 @@ use funcs::{
 pub use get_rectangles_request::{GetRectanglesCalculation, GetRectanglesRequest};
 pub use get_rectangles_result::{GetRectanglesResult, GetRectanglesSuccess};
 pub use get_triangles_request::{GetTrianglesCalculation, GetTrianglesRequest};
+pub use mosaic_image::MosaicRasterizer;
 pub use object_detection_params_input::ObjectDetectionParamsInput;
 pub use object_detection_params_update_result::ObjectDetectionParamsUpdateResult;
 pub use object_session::ObjectSession;

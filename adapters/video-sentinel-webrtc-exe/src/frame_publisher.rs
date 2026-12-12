@@ -42,6 +42,7 @@ pub struct FileFramePublisher {
 struct FileFrameState {
     output: FileFrameOutput,
     frame_width: u32,
+    mosaic_pngs_from_source: bool,
     max_files: usize,
     next_frame_index: usize,
     recent_outputs: VecDeque<RetainedFrameOutput>,
@@ -106,6 +107,7 @@ impl FileFramePublisher {
                     include_json,
                 },
                 frame_width,
+                mosaic_pngs_from_source: false,
                 max_files,
                 next_frame_index: 0,
                 recent_outputs: VecDeque::new(),
@@ -113,11 +115,17 @@ impl FileFramePublisher {
         }
     }
 
-    pub fn new_directory(directory_template: String, frame_width: u32, max_files: usize) -> Self {
+    pub fn new_directory(
+        directory_template: String,
+        frame_width: u32,
+        max_files: usize,
+        mosaic_pngs_from_source: bool,
+    ) -> Self {
         Self {
             state: Arc::new(Mutex::new(FileFrameState {
                 output: FileFrameOutput::Directory { directory_template },
                 frame_width,
+                mosaic_pngs_from_source,
                 max_files,
                 next_frame_index: 0,
                 recent_outputs: VecDeque::new(),
@@ -143,7 +151,12 @@ impl FileFramePublisher {
         } = frame;
         let is_directory = matches!(&state.output, FileFrameOutput::Directory { .. });
         let mosaic_images = if is_directory {
-            Some(mosaic_pngs(&mosaics)?)
+            Some(mosaic_pngs(
+                &mosaics,
+                &image,
+                state.frame_width,
+                state.mosaic_pngs_from_source,
+            )?)
         } else {
             None
         };
@@ -294,21 +307,55 @@ impl FileFramePublisher {
     }
 }
 
-fn mosaic_pngs(mosaics: &[EnrichedMosaic]) -> Result<Vec<(String, WrappedRgbImage)>, String> {
+fn mosaic_pngs(
+    mosaics: &[EnrichedMosaic],
+    source_image: &WrappedRgbImage,
+    max_dimension: u32,
+    from_source_pixels: bool,
+) -> Result<Vec<(String, WrappedRgbImage)>, String> {
+    let rasterizer = from_source_pixels
+        .then(|| vs_service::service::MosaicRasterizer::new(source_image))
+        .transpose()?;
     let mut images = Vec::new();
     for mosaic in mosaics {
         images.push((
             mosaic.uuid.to_string(),
-            ascii_art_image(mosaic.ascii_art.as_ref(), mosaic.uuid)?,
+            mosaic_png_image(
+                &mosaic.slice_matrix,
+                mosaic.ascii_art.as_ref(),
+                mosaic.uuid,
+                rasterizer.as_ref(),
+                max_dimension,
+            )?,
         ));
         for sub_mosaic in &mosaic.sub_mosaics {
             images.push((
                 sub_mosaic.uuid.to_string(),
-                ascii_art_image(sub_mosaic.ascii_art.as_ref(), sub_mosaic.uuid)?,
+                mosaic_png_image(
+                    &sub_mosaic.slice_matrix,
+                    sub_mosaic.ascii_art.as_ref(),
+                    sub_mosaic.uuid,
+                    rasterizer.as_ref(),
+                    max_dimension,
+                )?,
             ));
         }
     }
     Ok(images)
+}
+
+fn mosaic_png_image(
+    slice_matrix: &[vs_service::service::SliceLine],
+    ascii_art: Option<&AsciiArt>,
+    uuid: uuid::Uuid,
+    rasterizer: Option<&vs_service::service::MosaicRasterizer>,
+    max_dimension: u32,
+) -> Result<WrappedRgbImage, String> {
+    if let Some(rasterizer) = rasterizer {
+        rasterizer.render(slice_matrix, max_dimension)
+    } else {
+        ascii_art_image(ascii_art, uuid)
+    }
 }
 
 fn ascii_art_image(
@@ -493,7 +540,7 @@ mod tests {
             .join("frame-{frame_index}")
             .to_string_lossy()
             .into_owned();
-        let publisher = FileFramePublisher::new_directory(directory_template, 2, 1);
+        let publisher = FileFramePublisher::new_directory(directory_template, 2, 1, false);
         let (mosaics, root_uuid, sub_uuid) = mosaics_with_sub_mosaic();
 
         publisher.publish(frame(100)).unwrap();
@@ -528,6 +575,40 @@ mod tests {
         fs::write(&marker, "preserve").unwrap();
         assert!(publisher.publish(frame(300)).is_err());
         assert_eq!(fs::read_to_string(marker).unwrap(), "preserve");
+    }
+
+    #[test]
+    fn directory_publisher_can_skip_ascii_and_rasterize_mosaics_from_source_pixels() {
+        let output_dir = tempfile::tempdir().unwrap();
+        let directory_template = output_dir
+            .path()
+            .join("frame-{frame_index}")
+            .to_string_lossy()
+            .into_owned();
+        let publisher = FileFramePublisher::new_directory(directory_template, 2, 1, true);
+        let (mut mosaics, root_uuid, sub_uuid) = mosaics_with_sub_mosaic();
+        for mosaic in &mut mosaics {
+            mosaic.ascii_art = None;
+            for sub_mosaic in &mut mosaic.sub_mosaics {
+                sub_mosaic.ascii_art = None;
+            }
+        }
+
+        publisher.publish(frame_with_mosaics(300, mosaics)).unwrap();
+
+        let frame_directory = output_dir.path().join("frame-0");
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(frame_directory.join("frame.json")).unwrap()).unwrap();
+        let json_text = json.to_string();
+        assert!(!json_text.contains("asciiStr"));
+        assert!(json["completeImageAscii"].is_null());
+
+        for uuid in [root_uuid, sub_uuid] {
+            let path = frame_directory.join(format!("mosaic-{uuid}.png"));
+            let image = WrappedRgbImage::from_file(path.to_str().unwrap()).unwrap();
+            assert_eq!((image.width(), image.height()), (1, 1));
+            assert_eq!(image.get_pixel(0, 0), [10, 20, 30]);
+        }
     }
 
     fn frame(frame_timestamp_ms: i64) -> FrameResult {
@@ -574,7 +655,14 @@ mod tests {
                 label: None,
                 area: 1.0,
                 center_of_mass: Vec2D::new(0.5, 0.5),
-                slice_matrix: Vec::new(),
+                slice_matrix: vec![vs_service::service::SliceLine {
+                    line_number: 0,
+                    slices: vec![vs_service::service::Slice {
+                        start: vs_service::service::Point { x: 0.0, y: 0.0 },
+                        end: vs_service::service::Point { x: 0.0, y: 0.0 },
+                        average_color: Some(root_color),
+                    }],
+                }],
                 average_color: root_color,
                 ascii_art: Some(AsciiArt {
                     ascii_str: "R".to_owned(),
@@ -589,7 +677,14 @@ mod tests {
                     label: None,
                     area: 1.0,
                     center_of_mass: Vec2D::new(0.5, 0.5),
-                    slice_matrix: Vec::new(),
+                    slice_matrix: vec![vs_service::service::SliceLine {
+                        line_number: 0,
+                        slices: vec![vs_service::service::Slice {
+                            start: vs_service::service::Point { x: 0.0, y: 0.0 },
+                            end: vs_service::service::Point { x: 0.0, y: 0.0 },
+                            average_color: Some(sub_color),
+                        }],
+                    }],
                     average_color: sub_color,
                     ascii_art: Some(AsciiArt {
                         ascii_str: "S".to_owned(),
