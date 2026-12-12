@@ -370,10 +370,21 @@ ASCII is enabled by default when ASCII art is enabled; use
 glyph mapping is shared with the enriched mosaics and sub-mosaics. Image input
 and output use OpenCV's available image codecs, selected by the file extension.
 
+For video input, `--use-previews` submits the next decoded frame to the shared
+preview processor every 30 ms. If a calculation is still active, that frame is
+dropped rather than queued. Annotated video and `--stream-rectangles` then emit
+only completed submitted frames, using their original frame indices and
+timestamps. The default mode still processes every frame; preview mode is not
+available for still images.
+
 ```sh
 # Annotate a video
 cargo run --release -p video-sentinel-exe -- \
   --input-video input.mp4 --output-video output.mp4 ordinary
+
+# Annotate only completed preview frames
+cargo run --release -p video-sentinel-exe -- \
+  --input-video input.mp4 --output-video preview.mp4 --use-previews ordinary
 
 # Stream enriched rectangles from one image
 cargo run --release -p video-sentinel-exe -- \

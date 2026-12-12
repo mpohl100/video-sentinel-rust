@@ -10,11 +10,14 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use num_traits::ToPrimitive;
 use serde::Serialize;
 use video_rs::{Decoder, Encoder, Frame};
+use vs_preview::{FrameCalculationStatus, SessionPreview};
 
 use vs_core::math::Vec2D;
 use vs_core::mosaics::Results;
@@ -29,6 +32,7 @@ use vs_session_config::{SessionConfig, load_session_config};
 
 #[derive(Parser)]
 #[command(name = "video-sentinel-exe")]
+#[allow(clippy::struct_excessive_bools)]
 struct CliArgs {
     #[arg(long, conflicts_with = "image_file")]
     input_video: Option<PathBuf>,
@@ -77,6 +81,9 @@ struct CliArgs {
 
     #[arg(long, conflicts_with = "image_file")]
     finish_after_two_frames: bool,
+
+    #[arg(long, requires = "input_video", conflicts_with = "image_file")]
+    use_previews: bool,
 
     #[arg(long)]
     config: Option<PathBuf>,
@@ -191,7 +198,17 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let session_id = configure_session(&mut service, &args)?;
 
     if let Some(input_video) = args.input_video.as_deref() {
-        process_video(&args, &mut service, &session_id, input_video).await
+        if args.use_previews {
+            process_video_with_previews(
+                &args,
+                Arc::new(Mutex::new(service)),
+                &session_id,
+                input_video,
+            )
+            .await
+        } else {
+            process_video(&args, &mut service, &session_id, input_video).await
+        }
     } else {
         process_image(&args, &mut service, &session_id).await
     }
@@ -292,6 +309,131 @@ async fn process_video(
             break;
         }
     }
+
+    if let Some(mut encoder) = encoder {
+        encoder.finish()?;
+        eprintln!(
+            "wrote annotated output to {} at {frame_rate:.3} fps",
+            args.output_video
+                .as_deref()
+                .expect("validated video output path")
+                .display()
+        );
+    }
+    Ok(())
+}
+
+async fn process_video_with_previews(
+    args: &CliArgs,
+    service: Arc<Mutex<Service>>,
+    session_id: &str,
+    input_video: &Path,
+) -> Result<(), Box<dyn Error>> {
+    video_rs::init()?;
+    let mut decoder = Decoder::new(input_video)?;
+    let (width, height) = decoder.size_out();
+    let frame_rate = decoder.frame_rate();
+    let mut encoder = if args.stream_rectangles {
+        None
+    } else {
+        let settings = video_rs::encode::Settings::preset_h264_yuv420p(
+            usize_from_u32(width),
+            usize_from_u32(height),
+            false,
+        );
+        Some(Encoder::new(
+            args.output_video
+                .as_deref()
+                .expect("validated video output path"),
+            settings,
+        )?)
+    };
+    let preview = SessionPreview::new(service, session_id.to_owned())?;
+    let mut cadence = tokio::time::interval(Duration::from_millis(30));
+    cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut pending_frame = None;
+
+    let mut emit_frame =
+        |frame_index: usize,
+         timestamp: video_rs::Time,
+         image: WrappedRgbImage,
+         result: vs_service::service::GetRectanglesSuccess| {
+            if args.stream_rectangles {
+                let timestamp_ms = timestamp
+                    .with_time_base(video_rs::ffmpeg::Rational::new(1, 1_000))
+                    .into_value()
+                    .ok_or("decoded video frame is missing its timestamp")?;
+                write_frame_record(frame_index, Some(timestamp_ms), result)?;
+            } else {
+                let output_image = draw_rectangles(&image, &result.mosaics);
+                let output_frame = rgb_image_to_frame(&output_image)?;
+                encoder
+                    .as_mut()
+                    .expect("encoder exists outside rectangle streaming mode")
+                    .encode(&output_frame, timestamp)?;
+            }
+            Ok::<(), Box<dyn Error>>(())
+        };
+
+    for (frame_index, frame_result) in decoder.decode_iter().enumerate() {
+        let (timestamp, frame) = frame_result
+            .map_err(|error| format!("failed to decode frame {frame_index}: {error}"))?;
+        cadence.tick().await;
+
+        if pending_frame.is_some() {
+            match preview.get_frame_calculation_status_async().await? {
+                FrameCalculationStatus::InProgress => {
+                    eprintln!("skipping frame {frame_index}: preview is still processing");
+                    if args.finish_after_two_frames && frame_index >= 1 {
+                        eprintln!("stopping early after processing two frames");
+                        break;
+                    }
+                    continue;
+                }
+                FrameCalculationStatus::Done => {
+                    if let Some(result) = preview.take_completed_result_async().await? {
+                        let (pending_index, pending_timestamp, pending_image) =
+                            pending_frame.take().expect("pending frame exists");
+                        emit_frame(pending_index, pending_timestamp, pending_image, result)?;
+                    }
+                }
+                FrameCalculationStatus::NotStarted => {}
+            }
+        }
+
+        let image = frame_to_rgb_image(&frame)?;
+        let data = image
+            .rgb_data()
+            .map_err(|error| format!("failed to extract RGB bytes from input frame: {error}"))?;
+        if preview
+            .try_set_mat_async(image.width(), image.height(), data)
+            .await?
+        {
+            eprintln!("submitted frame {frame_index} at timestamp {timestamp} ms to preview");
+            pending_frame = Some((frame_index, timestamp, image));
+        } else {
+            eprintln!("skipping frame {frame_index}: preview is still processing");
+        }
+
+        if args.finish_after_two_frames && frame_index >= 1 {
+            eprintln!("stopping early after processing two frames");
+            break;
+        }
+    }
+
+    if let Some((frame_index, timestamp, image)) = pending_frame.take() {
+        while preview.get_frame_calculation_status_async().await?
+            == FrameCalculationStatus::InProgress
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let result = preview
+            .take_completed_result_async()
+            .await?
+            .ok_or("preview completed without returning a frame result")?;
+        emit_frame(frame_index, timestamp, image, result)?;
+    }
+    drop(emit_frame);
 
     if let Some(mut encoder) = encoder {
         encoder.finish()?;
@@ -716,6 +858,46 @@ mod tests {
         };
         assert!((params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert!(super::to_eye_params_input(&params).do_adjust_similarity);
+    }
+
+    #[test]
+    fn preview_mode_is_opt_in_and_video_only() {
+        let default_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(!default_args.use_previews);
+
+        let preview_args = CliArgs::try_parse_from([
+            "video-sentinel-exe",
+            "--input-video",
+            "input.mp4",
+            "--output-video",
+            "output.mp4",
+            "--use-previews",
+            "ordinary",
+        ])
+        .unwrap();
+        assert!(preview_args.use_previews);
+        validate_cli_args(&preview_args).unwrap();
+
+        assert!(
+            CliArgs::try_parse_from([
+                "video-sentinel-exe",
+                "--image-file",
+                "input.png",
+                "--output-image",
+                "output.png",
+                "--use-previews",
+                "ordinary",
+            ])
+            .is_err()
+        );
     }
 
     #[test]

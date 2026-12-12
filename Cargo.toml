@@ -4,6 +4,7 @@ members = [
     "lib/vs-math2d",
     "lib/vs-math3d",
     "lib/vs-imaging",
+    "lib/vs-preview",
     "lib/vs-tracing",
     "lib/vs-detection",
     "lib/vs-core",
@@ -27,6 +28,7 @@ edition = "2024"
 vs-math2d = { path = "lib/vs-math2d" }
 vs-math3d = { path = "lib/vs-math3d" }
 vs-imaging = { path = "lib/vs-imaging" }
+vs-preview = { path = "lib/vs-preview" }
 vs-tracing = { path = "lib/vs-tracing" }
 vs-detection = { path = "lib/vs-detection" }
 vs-core = { path = "lib/vs-core" }

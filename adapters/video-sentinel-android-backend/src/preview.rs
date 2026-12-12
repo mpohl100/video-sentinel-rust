@@ -1,12 +1,11 @@
 //! Preview-class implementations backed by the Rust service.
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use tokio::runtime::Runtime;
-use tokio::sync::watch;
+use std::sync::{Arc, Mutex};
 use vs_core::math::Vec2D;
 use vs_imaging::mosaics::Results;
 use vs_imaging::slices::{Color, Rectangle, WrappedRgbImage};
+use vs_preview::{SessionPreview, SessionPreviewError};
 use vs_service::service::{
     AddObjectToBeDetectedResult, BasicParamsInput, CreateEyeSessionResult,
     CreateObjectSessionResult, CreateOrdinarySessionResult, DeleteReferenceObjectResult,
@@ -15,7 +14,6 @@ use vs_service::service::{
 };
 
 static NEXT_SESSION: AtomicU64 = AtomicU64::new(0);
-static RUNTIME: OnceLock<Result<Arc<Runtime>, String>> = OnceLock::new();
 
 /// C++ frame calculation state mapped to Rust-style variants.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -77,6 +75,17 @@ impl std::fmt::Display for PreviewError {
     }
 }
 impl std::error::Error for PreviewError {}
+impl From<SessionPreviewError> for PreviewError {
+    fn from(error: SessionPreviewError) -> Self {
+        match error {
+            SessionPreviewError::InvalidFrame => Self::InvalidFrame,
+            SessionPreviewError::ServiceLockPoisoned => Self::ServiceLockPoisoned,
+            SessionPreviewError::SessionConfigurationFailed => Self::SessionConfigurationFailed,
+            SessionPreviewError::RuntimeUnavailable => Self::RuntimeUnavailable,
+            SessionPreviewError::CalculationFailed => Self::CalculationFailed,
+        }
+    }
+}
 impl Default for VideoSentinelService {
     fn default() -> Self {
         Self::new()
@@ -322,8 +331,6 @@ struct PreviewState {
     rectangles: Vec<PreviewRectangle>,
     /// Whole-frame ASCII from the last completed calculation.
     complete_image_ascii: Option<PreviewAsciiArt>,
-    /// Signal used to ensure local results are stored before reporting completion.
-    completion: Option<watch::Receiver<bool>>,
     /// Detailed failure message from the service.
     error: Option<String>,
 }
@@ -333,6 +340,8 @@ struct PreviewCore {
     service: Arc<Mutex<Service>>,
     /// Unique session identifier configured for this preview.
     session_id: String,
+    /// Shared frame submission and calculation lifecycle.
+    processor: SessionPreview,
     /// Local lifecycle and service result snapshot.
     state: Arc<Mutex<PreviewState>>,
     /// Dimensions of the latest valid frame.
@@ -346,17 +355,25 @@ impl PreviewCore {
         service: Arc<Mutex<Service>>,
         session_id: String,
         red_rectangle: Option<PreviewRectangle>,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, PreviewError> {
+        let processor = match SessionPreview::new(Arc::clone(&service), session_id.clone()) {
+            Ok(processor) => processor,
+            Err(error) => {
+                remove_session(&service, &session_id);
+                return Err(error.into());
+            }
+        };
+        Ok(Self {
             service,
             session_id,
+            processor,
             state: Arc::new(Mutex::new(PreviewState::default())),
             frame_dimensions: Mutex::new(None),
             red_rectangle: Mutex::new(red_rectangle),
-        }
+        })
     }
     /// Converts admitted RGB data and submits it to the service session.
-    fn set_mat(&self, width: u32, height: u32, data: Vec<u8>) -> Result<(), PreviewError> {
+    fn set_mat(&self, width: u32, height: u32, data: Vec<u8>) -> Result<bool, PreviewError> {
         {
             let mut state = self
                 .state
@@ -380,33 +397,7 @@ impl PreviewCore {
             .frame_dimensions
             .lock()
             .map_err(|_| PreviewError::ServiceLockPoisoned)? = Some((width, height));
-        let request = {
-            let service = self
-                .service
-                .lock()
-                .map_err(|_| PreviewError::ServiceLockPoisoned)?;
-            service
-                .get_rectangles_request(&self.session_id)
-                .ok_or(PreviewError::SessionConfigurationFailed)?
-        };
-        let calculation = runtime()?.block_on(async move {
-            request
-                .try_start_with(move || {
-                    WrappedRgbImage::from_rgb_data(width, height, &data)
-                        .map_err(|error| error.to_string())
-                })
-                .await
-        });
-        let Some(calculation) = calculation else {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| PreviewError::ServiceLockPoisoned)?;
-            state.submitted = true;
-            state.status = FrameCalculationStatus::InProgress;
-            return Ok(());
-        };
-        let (completion_sender, completion_receiver) = watch::channel(false);
+        let accepted = self.processor.try_set_mat(width, height, data)?;
         {
             let mut state = self
                 .state
@@ -414,14 +405,8 @@ impl PreviewCore {
                 .map_err(|_| PreviewError::ServiceLockPoisoned)?;
             state.submitted = true;
             state.status = FrameCalculationStatus::InProgress;
-            state.completion = Some(completion_receiver);
         }
-        let state = Arc::clone(&self.state);
-        runtime()?.spawn(async move {
-            save_result(&state, calculation.result().await);
-            completion_sender.send_replace(true);
-        });
-        Ok(())
+        Ok(accepted)
     }
     /// Queries service activity and waits for local result storage after completion.
     fn update_status(&self) -> Result<FrameCalculationStatus, PreviewError> {
@@ -433,39 +418,18 @@ impl PreviewCore {
         if !submitted {
             return Ok(FrameCalculationStatus::NotStarted);
         }
-        let request = {
-            let service = self
-                .service
-                .lock()
-                .map_err(|_| PreviewError::ServiceLockPoisoned)?;
-            service
-                .get_rectangles_request(&self.session_id)
-                .ok_or(PreviewError::SessionConfigurationFailed)?
+        let status = match self.processor.get_frame_calculation_status()? {
+            vs_preview::FrameCalculationStatus::NotStarted => FrameCalculationStatus::NotStarted,
+            vs_preview::FrameCalculationStatus::InProgress => FrameCalculationStatus::InProgress,
+            vs_preview::FrameCalculationStatus::Done => FrameCalculationStatus::Done,
         };
-        let active = runtime()?.block_on(request.is_calculation_active());
-        if !active {
-            let mut completion = self
-                .state
-                .lock()
-                .map_err(|_| PreviewError::ServiceLockPoisoned)?
-                .completion
-                .clone();
-            if let Some(receiver) = completion.as_mut() {
-                runtime()?.block_on(async {
-                    while !*receiver.borrow_and_update() {
-                        if receiver.changed().await.is_err() {
-                            return Err(PreviewError::CalculationFailed);
-                        }
-                    }
-                    Ok(())
-                })?;
+        if status == FrameCalculationStatus::Done {
+            if let Some(error) = self.processor.get_last_error()? {
+                save_result(&self.state, GetRectanglesResult::ComputationFailed(error));
+            } else if let Some(result) = self.processor.take_completed_result()? {
+                save_result(&self.state, GetRectanglesResult::Success(result));
             }
         }
-        let status = if active {
-            FrameCalculationStatus::InProgress
-        } else {
-            FrameCalculationStatus::Done
-        };
         self.state
             .lock()
             .map_err(|_| PreviewError::ServiceLockPoisoned)?
@@ -551,20 +515,6 @@ impl Drop for PreviewCore {
 /// Creates a unique name for a service-owned session.
 fn session_id(prefix: &str) -> String {
     format!("{prefix}-{}", NEXT_SESSION.fetch_add(1, Ordering::Relaxed))
-}
-/// Creates the internal Tokio runtime used for service futures.
-fn runtime() -> Result<Arc<Runtime>, PreviewError> {
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .enable_all()
-                .build()
-                .map(Arc::new)
-                .map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .cloned()
-        .map_err(|_| PreviewError::RuntimeUnavailable)
 }
 /// Returns the red 1×1 default used before a scanner receives a frame.
 fn default_red_rectangle() -> PreviewRectangle {
@@ -666,7 +616,9 @@ fn save_result(state: &Mutex<PreviewState>, result: GetRectanglesResult) {
         GetRectanglesResult::SessionNotFound => {
             state.error = Some("service session disappeared during calculation".to_owned());
         }
-        GetRectanglesResult::ComputationFailed(message) => state.error = Some(message),
+        GetRectanglesResult::ComputationFailed(message) => {
+            state.error = Some(message);
+        }
     }
 }
 fn convert_preview_ascii_art(ascii_art: vs_service::service::AsciiArt) -> PreviewAsciiArt {
@@ -834,7 +786,7 @@ impl VideoPreview {
         let service = service.into_shared_service();
         let id = create_ordinary(&service, basic)?;
         Ok(Self {
-            core: PreviewCore::new(service, id, None),
+            core: PreviewCore::new(service, id, None)?,
         })
     }
 }
@@ -857,7 +809,7 @@ impl EyePreview {
         let service = service.into_shared_service();
         let id = create_eye(&service, basic, eye)?;
         Ok(Self {
-            core: PreviewCore::new(service, id, None),
+            core: PreviewCore::new(service, id, None)?,
         })
     }
     /// Updates the supported eye-session parameters in Service.
@@ -901,7 +853,7 @@ impl ScanningPreview {
         let service = service.into_shared_service();
         let id = create_eye(&service, basic, eye)?;
         Ok(Self {
-            core: PreviewCore::new(service, id, Some(red_rectangle)),
+            core: PreviewCore::new(service, id, Some(red_rectangle))?,
         })
     }
     #[allow(clippy::needless_pass_by_value)]
@@ -910,7 +862,7 @@ impl ScanningPreview {
     /// # Errors
     /// Returns `PreviewError` if this operation cannot be completed.
     pub fn set_mat(&self, width: u32, height: u32, data: Vec<u8>) -> Result<(), PreviewError> {
-        self.core.set_mat(width, height, data)
+        self.core.set_mat(width, height, data).map(|_| ())
     }
     /// Updates the supported eye-session parameters in Service.
     ///
@@ -964,7 +916,7 @@ impl SingleShapePreview {
     ) -> Result<Self, PreviewError> {
         let id = create_object(&service, basic, params)?;
         Ok(Self {
-            core: PreviewCore::new(service, id, None),
+            core: PreviewCore::new(service, id, None)?,
         })
     }
     /// Replaces the scanned reference with the last RGB frame and relative red rectangle.
@@ -1024,7 +976,7 @@ impl SingleShapePreview {
             return Err(error);
         }
         Ok(Self {
-            core: PreviewCore::new(service, id, None),
+            core: PreviewCore::new(service, id, None)?,
         })
     }
 }
@@ -1054,7 +1006,7 @@ impl MultipleObjectPreview {
             }
         }
         Ok(Self {
-            core: PreviewCore::new(service, id, None),
+            core: PreviewCore::new(service, id, None)?,
         })
     }
 }
@@ -1073,7 +1025,7 @@ macro_rules! common_preview_methods {
                 height: u32,
                 data: Vec<u8>,
             ) -> Result<(), PreviewError> {
-                self.core.set_mat(width, height, data)
+                self.core.set_mat(width, height, data).map(|_| ())
             }
             /// Queries the service-backed calculation status.
             ///
@@ -1261,7 +1213,7 @@ impl ScannedObjectPreview {
                 .map_err(|_| PreviewError::ServiceLockPoisoned)? = Some((width, height, data));
             Ok(())
         } else {
-            self.single.core.set_mat(width, height, data)
+            self.single.core.set_mat(width, height, data).map(|_| ())
         }
     }
     /// Returns rectangles for the selected preview.
