@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::model::{
     CameraChange, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSource,
     CaptureSourceDiscoveryEvent, CaptureSourceStatus, PreviewArtifact, PreviewOutputMode,
-    SourceChange,
+    PromptEvent, SourceChange, StudioFrameEvent,
 };
 use crate::whip::WhipSession;
 
@@ -31,6 +31,8 @@ pub(crate) struct StudioStateInner {
     pub sessions: AsyncMutex<HashMap<String, RunningSession>>,
     pub discovery_events: broadcast::Sender<CaptureSourceDiscoveryEvent>,
     pub camera_discovery_events: broadcast::Sender<CameraDiscoveryEvent>,
+    pub frame_events: broadcast::Sender<StudioFrameEvent>,
+    pub prompt_events: broadcast::Sender<PromptEvent>,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +83,8 @@ impl StudioState {
     ) -> Self {
         let (discovery_events, _) = broadcast::channel(64);
         let (camera_discovery_events, _) = broadcast::channel(32);
+        let (frame_events, _) = broadcast::channel(256);
+        let (prompt_events, _) = broadcast::channel(128);
         Self {
             inner: Arc::new(StudioStateInner {
                 platform,
@@ -111,6 +115,8 @@ impl StudioState {
                 sessions: AsyncMutex::new(HashMap::new()),
                 discovery_events,
                 camera_discovery_events,
+                frame_events,
+                prompt_events,
             }),
         }
     }
@@ -121,6 +127,18 @@ impl StudioState {
 
     pub fn subscribe_camera_discovery(&self) -> broadcast::Receiver<CameraDiscoveryEvent> {
         self.inner.camera_discovery_events.subscribe()
+    }
+
+    pub fn subscribe_frame_events(&self) -> broadcast::Receiver<StudioFrameEvent> {
+        self.inner.frame_events.subscribe()
+    }
+
+    pub fn subscribe_prompt_events(&self) -> broadcast::Receiver<PromptEvent> {
+        self.inner.prompt_events.subscribe()
+    }
+
+    pub fn publish_prompt_event(&self, event: PromptEvent) -> usize {
+        self.inner.prompt_events.send(event).unwrap_or_default()
     }
 
     pub fn capture_sources(&self) -> Result<Vec<CaptureSource>, String> {

@@ -298,6 +298,75 @@ available with the original preview-settings fields through the
 `captureSessions` lists all running source sessions; `webcamSessions` remains
 webcam-only.
 
+Subscribe to `studioFrames` for new frames from every active capture session
+through one GraphQL subscription using
+`ws://127.0.0.1:8082/graphql/ws`:
+
+```graphql
+subscription {
+  studioFrames {
+    sessionId
+    sourceUuid
+    kind
+    frameIndex
+    capturedAtMs
+    previewPath
+  }
+}
+```
+
+The stream does not start sessions or replay existing frames. `frameIndex`
+increases per session. `previewPath` is a local PNG path for `PNG_FILE` sessions
+and is `null` for `WEB_RTC` sessions; retrieve WHEP connection details from
+`captureSessions` for those streams. Copy PNGs promptly because configured file
+retention can remove them after later frames. The frame stream has no
+start/stop replay; query `captureSessions` for active state and `lastError`, and
+use `sourceDiscovery` to detect source removal. Subscribing globally can expose
+metadata for private windows and webcams; consumers should load only frames
+relevant to the user's request.
+
+Prompt-aware clients can publish initial status and meaningful transitions.
+Subscribe before publishing; events are transient and are not replayed:
+
+```graphql
+subscription {
+  monitorEvents(monitorId: "monitor-1") {
+    eventId
+    sessionId
+    sourceUuid
+    kind
+    frameIndex
+    capturedAtMs
+    transition
+    summary
+  }
+}
+```
+
+```graphql
+mutation {
+  publishPromptEvent(input: {
+    monitorId: "monitor-1"
+    sessionId: "auto-stream-a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+    frameIndex: 12
+    capturedAtMs: 1730000000000
+    transition: INITIAL
+    summary: "The requested page is visible"
+  }) {
+    eventId
+    monitorId
+    transition
+    summary
+  }
+}
+```
+
+`transition` is `INITIAL` or `CHANGED`; `summary` must be 1–500 characters.
+The mutation requires an active capture session and at least one active
+`monitorEvents` subscriber. Studio relays events but does not interpret natural
+language prompts. Automatic messages in a Copilot chat still require a host
+event-delivery integration.
+
 Screen capture is best-effort. XCap's Linux window/display enumeration is
 X11-backed; its Wayland capture path does not guarantee visibility of every
 native Wayland window or complete monitor enumeration. Inactive virtual
