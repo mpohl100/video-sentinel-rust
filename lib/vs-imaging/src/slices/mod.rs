@@ -34,4 +34,4 @@ pub use slice::Slice;
 pub use slice_line::SliceLine;
 pub use slice_matrix::SliceMatrix;
 pub use wrapped_relative_rectangle::WrappedRelativeRectangle;
-pub use wrapped_rgb_image::WrappedRgbImage;
+pub use wrapped_rgb_image::{WrappedRgbImage, cvt_color};

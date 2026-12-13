@@ -27,6 +27,7 @@ mod tests {
 
     use opencv::prelude::{MatTraitConst, VectorToVec};
     use ros2_client::builtin_interfaces::Time;
+    use vs_core::slices::cvt_color;
 
     use std::fs;
     use std::path::Path;
@@ -59,7 +60,7 @@ mod tests {
             .try_clone()
             .expect("wrapped image should clone for JPEG encoding");
         let mut bgr = opencv::prelude::Mat::default();
-        opencv::imgproc::cvt_color(&rgb, &mut bgr, opencv::imgproc::COLOR_RGB2BGR, 0)
+        cvt_color(&rgb, &mut bgr, opencv::imgproc::COLOR_RGB2BGR)
             .expect("RGB image should convert to BGR");
         let mut encoded = opencv::core::Vector::<u8>::new();
         opencv::imgcodecs::imencode(

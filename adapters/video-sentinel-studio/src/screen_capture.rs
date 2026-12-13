@@ -1,5 +1,5 @@
 use opencv::core::{Mat, MatTraitConst};
-use opencv::imgproc;
+use vs_imaging::slices::cvt_color;
 use xcap::{Monitor, Window};
 
 use crate::camera;
@@ -193,8 +193,11 @@ impl ScreenTarget {
         let rgba = pixels
             .reshape(4, height)
             .map_err(|error| format!("captured image has invalid RGBA pixels: {error}"))?;
+        let rgba = rgba.try_clone().map_err(|error| {
+            format!("failed to prepare captured pixels for conversion: {error}")
+        })?;
         let mut bgr = Mat::default();
-        imgproc::cvt_color(&rgba, &mut bgr, imgproc::COLOR_RGBA2BGR, 0)
+        cvt_color(&rgba, &mut bgr, opencv::imgproc::COLOR_RGBA2BGR)
             .map_err(|error| format!("failed to convert captured pixels: {error}"))?;
         camera::resize_preview_frame(&bgr, target_width, even_dimensions)
     }

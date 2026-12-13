@@ -4,6 +4,7 @@ use opencv::prelude::{
     MatTraitConst, MatTraitConstManual, VideoCaptureTrait, VideoCaptureTraitConst,
 };
 use opencv::{core, imgcodecs, imgproc, videoio};
+use vs_imaging::slices::cvt_color;
 
 use crate::model::{CameraDevice, Platform};
 
@@ -120,7 +121,7 @@ pub fn write_png(path: &Path, image: &core::Mat) -> Result<(), String> {
 
 pub fn rgb_bytes(image: &core::Mat) -> Result<Vec<u8>, String> {
     let mut rgb = core::Mat::default();
-    imgproc::cvt_color(image, &mut rgb, imgproc::COLOR_BGR2RGB, 0)
+    cvt_color(image, &mut rgb, imgproc::COLOR_BGR2RGB)
         .map_err(|error| format!("failed to convert webcam frame to RGB: {error}"))?;
     rgb.data_bytes()
         .map(<[u8]>::to_vec)

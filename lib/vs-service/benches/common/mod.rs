@@ -9,7 +9,6 @@ use criterion::{BenchmarkGroup, Criterion};
 use num_traits::ToPrimitive;
 use opencv::core::{Mat, Vector as CvVector};
 use opencv::imgcodecs;
-use opencv::imgproc;
 use opencv::prelude::*;
 use tokio::runtime::{Builder, Runtime};
 use video_rs::{Decoder, Frame};
@@ -18,7 +17,7 @@ use vs_core::math::Rectangle2D as MathRectangle;
 use vs_core::mosaics::{AnonymizedMosaic, Results, WrappedMosaic, deduce_mosaics};
 use vs_core::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
 use vs_core::slices::{
-    BasicParams, Rectangle, WrappedRgbImage, calculate_slices, find_connected_slices,
+    BasicParams, Rectangle, WrappedRgbImage, calculate_slices, cvt_color, find_connected_slices,
 };
 use vs_core::traced_mosaics::TracedRelativeMosaic;
 use vs_core::traces::{Trace, TraceParams};
@@ -595,7 +594,7 @@ fn jpeg_bytes_from_image(image: &WrappedRgbImage) -> Vec<u8> {
         .try_clone()
         .expect("benchmark image should clone for encoding");
     let mut bgr = Mat::default();
-    imgproc::cvt_color(&rgb, &mut bgr, imgproc::COLOR_RGB2BGR, 0)
+    cvt_color(&rgb, &mut bgr, opencv::imgproc::COLOR_RGB2BGR)
         .expect("benchmark image should convert to BGR");
     let mut encoded = CvVector::<u8>::new();
     imgcodecs::imencode(".jpg", &bgr, &mut encoded, &CvVector::<i32>::new())

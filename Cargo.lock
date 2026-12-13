@@ -6249,6 +6249,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "vs-imaging",
  "webrtc",
  "webrtc-media",
  "xcap",
@@ -6330,6 +6331,7 @@ dependencies = [
 name = "vs-imaging"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "num-traits",
  "opencv",
  "uuid",
