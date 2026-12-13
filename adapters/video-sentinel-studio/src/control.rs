@@ -11,7 +11,7 @@ use opencv::prelude::MatTraitConst;
 use openh264::OpenH264API;
 use openh264::encoder::{Encoder, EncoderConfig, FrameRate, Level, Profile};
 use openh264::formats::{RgbSliceU8, YUVBuffer};
-use tokio::sync::oneshot;
+use tokio::sync::{broadcast, oneshot};
 use uuid::Uuid;
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
@@ -19,7 +19,7 @@ use crate::camera;
 use crate::model::{
     CamSession, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSession, CaptureSource,
     CaptureSourceDiscoveryEvent, CaptureSourceStatus, PreviewArtifact, PreviewOutputMode,
-    WebcamPreviewSettings, WebcamSession,
+    PromptEvent, PromptEventInput, StudioFrameEvent, WebcamPreviewSettings, WebcamSession,
 };
 use crate::state::{RegisteredSource, RunningSession, StudioState};
 use crate::whip::WhipSession;
@@ -235,6 +235,61 @@ impl MutationRoot {
     async fn disconnect_source(&self, ctx: &Context<'_>, session_id: ID) -> Result<bool> {
         disconnect_capture_session(studio_state(ctx)?, session_id.as_str()).await
     }
+
+    async fn publish_prompt_event(
+        &self,
+        ctx: &Context<'_>,
+        input: PromptEventInput,
+    ) -> Result<PromptEvent> {
+        let state = studio_state(ctx)?;
+        let monitor_id = input.monitor_id.as_str();
+        if monitor_id.trim().is_empty() || monitor_id.chars().count() > 180 {
+            return Err(Error::new(
+                "monitorId must contain between 1 and 180 characters",
+            ));
+        }
+        if input.session_id.trim().is_empty() {
+            return Err(Error::new("sessionId must not be empty"));
+        }
+        if input.frame_index < 0 {
+            return Err(Error::new("frameIndex must not be negative"));
+        }
+        if !input.captured_at_ms.is_finite() || input.captured_at_ms < 0.0 {
+            return Err(Error::new(
+                "capturedAtMs must be a finite non-negative number",
+            ));
+        }
+        if input.summary.trim().is_empty() || input.summary.chars().count() > 500 {
+            return Err(Error::new(
+                "summary must contain between 1 and 500 characters",
+            ));
+        }
+
+        let sessions = state.inner.sessions.lock().await;
+        let session = sessions
+            .get(&input.session_id)
+            .filter(|session| !session.task.is_finished())
+            .ok_or_else(|| Error::new("active capture session was not found"))?;
+        let event = PromptEvent {
+            event_id: ID::from(Uuid::new_v4().to_string()),
+            monitor_id: input.monitor_id,
+            session_id: input.session_id,
+            source_uuid: session.source.uuid.clone(),
+            kind: session.source.kind,
+            frame_index: input.frame_index,
+            captured_at_ms: input.captured_at_ms,
+            transition: input.transition,
+            summary: input.summary,
+        };
+        drop(sessions);
+
+        if state.publish_prompt_event(event.clone()) == 0 {
+            return Err(Error::new(
+                "prompt event was not delivered because no monitor-event subscriber is active",
+            ));
+        }
+        Ok(event)
+    }
 }
 
 pub(crate) async fn disconnect_capture_session(
@@ -350,6 +405,7 @@ pub(crate) async fn connect_capture_session(
     let (ready_sender, ready_receiver) = oneshot::channel();
     let runtime = tokio::runtime::Handle::current();
     let session_id_string = session_id.to_string();
+    let worker_session_id = session_id_string.clone();
     let platform = state.inner.platform;
     let session_config = session.clone();
     let output_dir = session_output_dir.clone();
@@ -357,14 +413,17 @@ pub(crate) async fn connect_capture_session(
     let worker_artifacts = Arc::clone(&preview_artifacts);
     let worker_stop = Arc::clone(&stop);
     let worker_error = Arc::clone(&last_error);
+    let worker_frame_events = state.inner.frame_events.clone();
     let track = whip.as_ref().map(|publisher| Arc::clone(&publisher.track));
     let task = tokio::task::spawn_blocking(move || {
         let result = run_capture(
             &worker_source,
+            &worker_session_id,
             platform,
             &session_config,
             output_dir.as_deref(),
             worker_artifacts.as_ref(),
+            &worker_frame_events,
             worker_stop.as_ref(),
             track.as_deref(),
             &runtime,
@@ -465,6 +524,63 @@ fn cleanup_failed_preview_directory(message: String, directory: Option<&Path>) -
 
 #[Subscription]
 impl SubscriptionRoot {
+    #[allow(clippy::unused_async)]
+    async fn studio_frames(
+        &self,
+        ctx: &Context<'_>,
+    ) -> Result<impl Stream<Item = Result<StudioFrameEvent>>> {
+        let state = studio_state(ctx)?;
+        let receiver = state.subscribe_frame_events();
+        tokio::task::yield_now().await;
+        Ok(stream::unfold(receiver, |mut receiver| async move {
+            match receiver.recv().await {
+                Ok(event) => Some((Ok(event), receiver)),
+                Err(broadcast::error::RecvError::Lagged(count)) => Some((
+                    Err(Error::new(format!(
+                        "studio-frame subscription lagged and missed {count} event(s)"
+                    ))),
+                    receiver,
+                )),
+                Err(broadcast::error::RecvError::Closed) => None,
+            }
+        }))
+    }
+
+    #[allow(clippy::unused_async)]
+    async fn monitor_events(
+        &self,
+        ctx: &Context<'_>,
+        monitor_id: Option<ID>,
+    ) -> Result<impl Stream<Item = Result<PromptEvent>>> {
+        let state = studio_state(ctx)?;
+        let receiver = state.subscribe_prompt_events();
+        tokio::task::yield_now().await;
+        Ok(stream::unfold(
+            (receiver, monitor_id),
+            |(mut receiver, monitor_id)| async move {
+                loop {
+                    match receiver.recv().await {
+                        Ok(event)
+                            if monitor_id.as_ref().is_none_or(|id| id == &event.monitor_id) =>
+                        {
+                            return Some((Ok(event), (receiver, monitor_id)));
+                        }
+                        Ok(_) => {}
+                        Err(broadcast::error::RecvError::Lagged(count)) => {
+                            return Some((
+                                Err(Error::new(format!(
+                                    "monitor-event subscription lagged and missed {count} event(s)"
+                                ))),
+                                (receiver, monitor_id),
+                            ));
+                        }
+                        Err(broadcast::error::RecvError::Closed) => return None,
+                    }
+                }
+            },
+        ))
+    }
+
     #[allow(clippy::unused_async)]
     async fn camera_discovery(
         &self,
@@ -609,10 +725,12 @@ fn validate_session(session: &CamSession) -> Result<()> {
 #[allow(clippy::too_many_arguments)]
 fn run_capture(
     source: &RegisteredSource,
+    session_id: &str,
     platform: crate::model::Platform,
     session: &CamSession,
     output_dir: Option<&Path>,
     preview_artifacts: &Mutex<VecDeque<PreviewArtifact>>,
+    frame_events: &broadcast::Sender<StudioFrameEvent>,
     stop: &AtomicBool,
     track: Option<&TrackLocalStaticSample>,
     runtime: &tokio::runtime::Handle,
@@ -719,16 +837,16 @@ fn run_capture(
             let _ = sender.send(Ok(()));
         }
 
-        if let Some(directory) = output_dir {
+        let frame_index = i32::try_from(next_index)
+            .map_err(|error| format!("preview frame index is out of range: {error}"))?;
+        let captured_at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| format!("system clock is before the Unix epoch: {error}"))?
+            .as_secs_f64()
+            * 1000.0;
+        let preview_path = if let Some(directory) = output_dir {
             let path = directory.join(format!("{next_index:012}.png"));
             camera::write_png(&path, &frame)?;
-            let frame_index = i32::try_from(next_index)
-                .map_err(|error| format!("preview frame index is out of range: {error}"))?;
-            let captured_at_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_err(|error| format!("system clock is before the Unix epoch: {error}"))?
-                .as_secs_f64()
-                * 1000.0;
             retain_preview_file(
                 preview_artifacts,
                 PreviewArtifact {
@@ -741,7 +859,18 @@ fn run_capture(
                 },
                 session.preview_num_retain_files,
             )?;
-        }
+            Some(path.to_string_lossy().into_owned())
+        } else {
+            None
+        };
+        let _ = frame_events.send(StudioFrameEvent {
+            session_id: session_id.to_owned(),
+            source_uuid: source.source.uuid.clone(),
+            kind: source.source.kind,
+            frame_index,
+            captured_at_ms,
+            preview_path,
+        });
 
         if let (Some(encoder), Some(track)) = (encoder.as_mut(), track) {
             let rgb = camera::rgb_bytes(&frame)?;
@@ -800,14 +929,18 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use super::{
         CamSession, PreviewArtifact, PreviewOutputMode, cleanup_failed_preview_directory,
         create_schema, disconnect_capture_session, retain_preview_file, validate_session,
     };
-    use crate::model::{CaptureKind, CaptureSource, Platform};
+    use crate::model::{
+        CaptureKind, CaptureSource, Platform, PromptEvent, PromptEventTransition, StudioFrameEvent,
+    };
     use crate::state::{RunningSession, StudioState};
-    use async_graphql::ID;
+    use async_graphql::{ID, Request};
+    use futures::StreamExt;
 
     #[test]
     fn public_schema_contains_the_camera_discovery_and_control_contract() {
@@ -834,8 +967,18 @@ mod tests {
             "connectWebcam(",
             "disconnectWebcam(sessionId: ID!): Boolean!",
             "previewFiles(sessionId: ID!): [String!]!",
+            "studioFrames: StudioFrameEvent!",
+            "monitorEvents(monitorId: ID): PromptEvent!",
+            "publishPromptEvent(input: PromptEventInput!): PromptEvent!",
             "whepUrl: String",
             "whipUrl: String",
+            "type StudioFrameEvent {",
+            "previewPath: String",
+            "type PromptEvent {",
+            "enum PromptEventTransition {",
+            "input PromptEventInput {",
+            "transition: PromptEventTransition!",
+            "summary: String!",
             "input CamSession {",
             "kind: CaptureKind!",
             "uuid: ID!",
@@ -854,6 +997,268 @@ mod tests {
                 "schema.graphql is missing {field}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn studio_frame_subscription_multiplexes_multiple_active_sessions() {
+        let state = StudioState::new(
+            Platform::Auto,
+            1,
+            PathBuf::from("unused-test-preview-dir"),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        );
+        let schema = create_schema(state.clone());
+        let query = Request::new(
+            "subscription { studioFrames { sessionId sourceUuid kind frameIndex capturedAtMs previewPath } }",
+        );
+        let mut events = Box::pin(schema.execute_stream(query));
+
+        let publisher_state = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            for (session_id, source_uuid, kind, frame_index, preview_path) in [
+                (
+                    "app-session",
+                    "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+                    CaptureKind::App,
+                    7,
+                    Some("C:\\previews\\app.png".to_owned()),
+                ),
+                (
+                    "webcam-session",
+                    "b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+                    CaptureKind::Webcam,
+                    3,
+                    None,
+                ),
+            ] {
+                let _ = publisher_state.inner.frame_events.send(StudioFrameEvent {
+                    session_id: session_id.to_owned(),
+                    source_uuid: ID::from(source_uuid),
+                    kind,
+                    frame_index,
+                    captured_at_ms: 1234.0,
+                    preview_path,
+                });
+            }
+        });
+
+        for expected in [
+            (
+                "app-session",
+                "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+                "APP",
+                7,
+                Some("C:\\previews\\app.png"),
+            ),
+            (
+                "webcam-session",
+                "b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+                "WEBCAM",
+                3,
+                None,
+            ),
+        ] {
+            let response = tokio::time::timeout(Duration::from_secs(2), events.next())
+                .await
+                .expect("frame subscription should receive an event")
+                .expect("frame subscription should remain open");
+            assert!(response.errors.is_empty(), "{:?}", response.errors);
+            let data = response.data.into_json().unwrap();
+            let frame = &data["studioFrames"];
+            assert_eq!(frame["sessionId"], expected.0);
+            assert_eq!(frame["sourceUuid"], expected.1);
+            assert_eq!(frame["kind"], expected.2);
+            assert_eq!(frame["frameIndex"], expected.3);
+            assert_eq!(frame["capturedAtMs"], 1234.0);
+            assert_eq!(frame["previewPath"].as_str(), expected.4);
+        }
+    }
+
+    #[tokio::test]
+    async fn studio_frame_subscription_reports_lag_and_resumes() {
+        let state = StudioState::new(
+            Platform::Auto,
+            1,
+            PathBuf::from("unused-test-preview-dir"),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        );
+        let schema = create_schema(state.clone());
+        let query = Request::new(
+            "subscription { studioFrames { sessionId sourceUuid kind frameIndex capturedAtMs previewPath } }",
+        );
+        let mut events = Box::pin(schema.execute_stream(query));
+
+        let publisher_state = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            for frame_index in 0..257 {
+                let _ = publisher_state.inner.frame_events.send(StudioFrameEvent {
+                    session_id: "busy-session".to_owned(),
+                    source_uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+                    kind: CaptureKind::App,
+                    frame_index,
+                    captured_at_ms: f64::from(frame_index),
+                    preview_path: None,
+                });
+            }
+        });
+
+        let lagged = tokio::time::timeout(Duration::from_secs(2), events.next())
+            .await
+            .expect("frame subscription should report lag")
+            .expect("frame subscription should remain open");
+        assert!(
+            lagged
+                .errors
+                .iter()
+                .any(|error| error.message.contains("lagged and missed")),
+            "{:?}",
+            lagged.errors
+        );
+
+        let resumed = tokio::time::timeout(Duration::from_secs(2), events.next())
+            .await
+            .expect("frame subscription should resume after reporting lag")
+            .expect("frame subscription should remain open");
+        assert!(resumed.errors.is_empty(), "{:?}", resumed.errors);
+        assert_eq!(
+            resumed.data.into_json().unwrap()["studioFrames"]["frameIndex"],
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn prompt_event_mutation_publishes_to_the_matching_subscription() {
+        let state = StudioState::new(
+            Platform::Auto,
+            1,
+            PathBuf::from("unused-test-preview-dir"),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        );
+        let source = CaptureSource {
+            uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            kind: CaptureKind::App,
+            label: "Browser".to_owned(),
+        };
+        state.inner.sessions.lock().await.insert(
+            "app-session".to_owned(),
+            RunningSession {
+                source: source.clone(),
+                provider_id: "test-window".to_owned(),
+                preview_output_mode: PreviewOutputMode::PngFile,
+                whep_url: None,
+                stop: Arc::new(AtomicBool::new(false)),
+                task: tokio::spawn(std::future::pending::<Result<(), String>>()),
+                whip: None,
+                preview_artifacts: Arc::new(Mutex::new(VecDeque::new())),
+                last_error: Arc::new(Mutex::new(None)),
+                cleanup_preview_dir: None,
+            },
+        );
+        let publisher_state = state.clone();
+        let schema = create_schema(state);
+        let subscription = Request::new(
+            r#"subscription {
+                monitorEvents(monitorId: "monitor-a") {
+                    eventId monitorId sessionId sourceUuid kind frameIndex
+                    capturedAtMs transition summary
+                }
+            }"#,
+        );
+        let mut events = Box::pin(schema.execute_stream(subscription));
+        let publisher_schema = schema.clone();
+        let expected_source_uuid = source.uuid.to_string();
+        let event_source_uuid = source.uuid.clone();
+        let publish_task = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            let _ = publisher_state.inner.prompt_events.send(PromptEvent {
+                event_id: ID::from("irrelevant-event"),
+                monitor_id: ID::from("monitor-b"),
+                session_id: "app-session".to_owned(),
+                source_uuid: event_source_uuid.clone(),
+                kind: CaptureKind::App,
+                frame_index: 6,
+                captured_at_ms: 1233.0,
+                transition: PromptEventTransition::Initial,
+                summary: "Not for this monitor".to_owned(),
+            });
+            publisher_schema
+                .execute(Request::new(
+                    r#"mutation {
+                        publishPromptEvent(input: {
+                            monitorId: "monitor-a"
+                            sessionId: "app-session"
+                            frameIndex: 7
+                            capturedAtMs: 1234.0
+                            transition: INITIAL
+                            summary: "Browser is showing the expected page"
+                        }) {
+                            eventId monitorId sessionId sourceUuid kind frameIndex
+                            capturedAtMs transition summary
+                        }
+                    }"#,
+                ))
+                .await
+        });
+
+        let response = tokio::time::timeout(Duration::from_secs(2), events.next())
+            .await
+            .expect("monitor-event subscription should receive an event")
+            .expect("monitor-event subscription should remain open");
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        let event = response.data.into_json().unwrap();
+        assert_eq!(event["monitorEvents"]["monitorId"], "monitor-a");
+        assert_eq!(event["monitorEvents"]["sessionId"], "app-session");
+        assert_eq!(event["monitorEvents"]["sourceUuid"], expected_source_uuid);
+        assert_eq!(event["monitorEvents"]["transition"], "INITIAL");
+
+        let publish_response = publish_task.await.unwrap();
+        assert!(
+            publish_response.errors.is_empty(),
+            "{:?}",
+            publish_response.errors
+        );
+        let published_event = publish_response.data.into_json().unwrap();
+        assert_eq!(
+            published_event["publishPromptEvent"]["summary"],
+            "Browser is showing the expected page"
+        );
+
+        drop(events);
+        let no_listener = schema
+            .execute(Request::new(
+                r#"mutation {
+                    publishPromptEvent(input: {
+                        monitorId: "monitor-a"
+                        sessionId: "app-session"
+                        frameIndex: 8
+                        capturedAtMs: 2234.0
+                        transition: CHANGED
+                        summary: "The page changed"
+                    }) {
+                        eventId
+                    }
+                }"#,
+            ))
+            .await;
+        assert!(
+            no_listener
+                .errors
+                .iter()
+                .any(|error| error.message.contains("no monitor-event subscriber")),
+            "{:?}",
+            no_listener.errors
+        );
     }
 
     #[tokio::test]

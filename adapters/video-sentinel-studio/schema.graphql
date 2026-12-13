@@ -73,6 +73,41 @@ type PreviewArtifact {
   capturedAtMs: Float!
 }
 
+type StudioFrameEvent {
+  sessionId: String!
+  sourceUuid: ID!
+  kind: CaptureKind!
+  frameIndex: Int!
+  capturedAtMs: Float!
+  previewPath: String
+}
+
+enum PromptEventTransition {
+  INITIAL
+  CHANGED
+}
+
+input PromptEventInput {
+  monitorId: ID!
+  sessionId: String!
+  frameIndex: Int!
+  capturedAtMs: Float!
+  transition: PromptEventTransition!
+  summary: String!
+}
+
+type PromptEvent {
+  eventId: ID!
+  monitorId: ID!
+  sessionId: String!
+  sourceUuid: ID!
+  kind: CaptureKind!
+  frameIndex: Int!
+  capturedAtMs: Float!
+  transition: PromptEventTransition!
+  summary: String!
+}
+
 type CaptureSession {
   sessionId: ID!
   sourceUuid: ID!
@@ -123,9 +158,12 @@ type Mutation {
   ): WebcamSession!
   disconnectSource(sessionId: ID!): Boolean!
   disconnectWebcam(sessionId: ID!): Boolean!
+  publishPromptEvent(input: PromptEventInput!): PromptEvent!
 }
 
 type Subscription {
   cameraDiscovery: CameraDiscoveryEvent!
   sourceDiscovery: CaptureSourceDiscoveryEvent!
+  studioFrames: StudioFrameEvent!
+  monitorEvents(monitorId: ID): PromptEvent!
 }

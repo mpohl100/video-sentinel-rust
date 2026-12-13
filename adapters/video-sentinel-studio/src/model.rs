@@ -140,6 +140,51 @@ pub struct PreviewArtifact {
     pub captured_at_ms: f64,
 }
 
+#[derive(Clone, Debug, PartialEq, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct StudioFrameEvent {
+    pub session_id: String,
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub frame_index: i32,
+    pub captured_at_ms: f64,
+    pub preview_path: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PromptEventTransition {
+    #[graphql(name = "INITIAL")]
+    Initial,
+    #[graphql(name = "CHANGED")]
+    Changed,
+}
+
+#[derive(Clone, Debug, InputObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct PromptEventInput {
+    pub monitor_id: ID,
+    pub session_id: String,
+    pub frame_index: i32,
+    pub captured_at_ms: f64,
+    pub transition: PromptEventTransition,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, PartialEq, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct PromptEvent {
+    pub event_id: ID,
+    pub monitor_id: ID,
+    pub session_id: String,
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub frame_index: i32,
+    pub captured_at_ms: f64,
+    pub transition: PromptEventTransition,
+    pub summary: String,
+}
+
 #[derive(Clone, Debug, SimpleObject)]
 #[graphql(rename_fields = "camelCase")]
 pub struct CaptureSession {

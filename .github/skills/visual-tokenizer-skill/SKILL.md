@@ -221,6 +221,85 @@ subscription {
 }
 ```
 
+### Subscribe to all active Studio frames
+
+Studio provides one global GraphQL subscription for frames from every active
+capture session. It does not start capture sessions and does not replay frames
+captured before the subscription begins:
+
+```graphql
+subscription {
+  studioFrames {
+    sessionId
+    sourceUuid
+    kind
+    frameIndex
+    capturedAtMs
+    previewPath
+  }
+}
+```
+
+Track `frameIndex` separately for each `sessionId`. Subscribe before querying
+`captureSessions` and `previewArtifacts` to establish a baseline without missing
+new frames. `previewPath` is a local PNG path for `PNG_FILE` sessions and is
+`null` for `WEB_RTC`; resolve WHEP details from `captureSessions` for WebRTC
+sources. PNG paths can be deleted by rolling retention, so copy a relevant frame
+before the next frame arrives. A lagged subscription reports an error and may
+have missed events; do not silently treat it as a complete stream.
+
+`studioFrames` has no session-start/stop replay. Check `captureSessions` for
+active state and `lastError`, and continue listening to `sourceDiscovery` for
+removed or renamed sources.
+
+The global stream can contain private app windows, desktops, and webcams. Use
+source UUID, kind, and session metadata to match the user's prompt, and load
+only relevant preview images into context. Subscribing does not imply consent to
+inspect every source.
+
+Prompt-aware clients can emit structured status changes through the local
+GraphQL API. Establish the matching `monitorEvents` subscription before
+publishing; the event relay is transient and does not retain or replay events:
+
+```graphql
+subscription {
+  monitorEvents(monitorId: "monitor-1") {
+    eventId
+    sessionId
+    sourceUuid
+    kind
+    frameIndex
+    capturedAtMs
+    transition
+    summary
+  }
+}
+```
+
+```graphql
+mutation {
+  publishPromptEvent(input: {
+    monitorId: "monitor-1"
+    sessionId: "auto-stream-<source-uuid>"
+    frameIndex: 12
+    capturedAtMs: 1730000000000
+    transition: INITIAL
+    summary: "The requested page is visible"
+  }) {
+    eventId
+    transition
+    summary
+  }
+}
+```
+
+Publish `INITIAL` once with the starting state, then `CHANGED` only when the
+prompt-relevant state changes; do not emit one user-facing update per frame.
+Use a short summary and do not include the full prompt. Studio rejects events
+for inactive sessions and reports an error if no monitor-event subscriber is
+active. Studio only relays events: automatic delivery into the active Copilot
+chat requires a separate host API and must not be implied by this skill.
+
 ### Inspect local PNG previews
 
 The capture worker runs in the background. Query the selected session's
