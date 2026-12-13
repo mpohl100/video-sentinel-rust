@@ -25,6 +25,7 @@ pub(crate) struct StudioStateInner {
     pub ice_server_urls: Vec<String>,
     pub turn_username: String,
     pub turn_credential: String,
+    pub auto_stream_enabled: bool,
     pub sources: RwLock<BTreeMap<String, RegisteredSource>>,
     pub source_statuses: RwLock<Vec<CaptureSourceStatus>>,
     pub sessions: AsyncMutex<HashMap<String, RunningSession>>,
@@ -48,6 +49,7 @@ pub(crate) struct RunningSession {
     pub whip: Option<WhipSession>,
     pub preview_artifacts: Arc<Mutex<VecDeque<PreviewArtifact>>>,
     pub last_error: Arc<Mutex<Option<String>>>,
+    pub cleanup_preview_dir: Option<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -75,6 +77,7 @@ impl StudioState {
         ice_server_urls: Vec<String>,
         turn_username: String,
         turn_credential: String,
+        auto_stream_enabled: bool,
     ) -> Self {
         let (discovery_events, _) = broadcast::channel(64);
         let (camera_discovery_events, _) = broadcast::channel(32);
@@ -86,6 +89,7 @@ impl StudioState {
                 ice_server_urls,
                 turn_username,
                 turn_credential,
+                auto_stream_enabled,
                 sources: RwLock::new(BTreeMap::new()),
                 source_statuses: RwLock::new(vec![
                     CaptureSourceStatus {

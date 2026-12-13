@@ -192,6 +192,19 @@ cargo run --release -p video-sentinel-studio -- \
   --output-mode graphql-subscription
 ```
 
+Pass `--auto-stream` to automatically create local PNG preview sessions for
+all discovered webcams, app windows, and displays, including sources added
+later. Each session uses 1 fps, 320 px width, and one retained file. Source
+changes reconnect the session and source removal stops it; its auto-stream
+preview directory is removed when Studio disconnects that session. A failed source is
+logged and retried with bounded backoff without stopping other sources. The
+option is off by default; automatic sessions appear in `captureSessions` with
+IDs of the form `auto-stream-<source UUID>`, and `autoStreamEnabled` reports
+whether the option is active. Automatic capture can include
+private windows and webcams, even when their previews are not inspected.
+An abrupt Studio process stop can leave preview files in `--preview-directory`;
+choose and manage that directory accordingly.
+
 OpenCV must be built with the selected camera backend enabled. Camera and
 screen-capture permissions are controlled by the operating system.
 `--ice-server` accepts STUN/TURN URLs for WebRTC connectivity; TURN credentials

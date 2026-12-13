@@ -39,6 +39,11 @@ pub struct SubscriptionRoot;
 #[Object]
 impl QueryRoot {
     #[allow(clippy::unused_async)]
+    async fn auto_stream_enabled(&self, ctx: &Context<'_>) -> Result<bool> {
+        Ok(studio_state(ctx)?.inner.auto_stream_enabled)
+    }
+
+    #[allow(clippy::unused_async)]
     async fn cameras(&self, ctx: &Context<'_>) -> Result<Vec<CameraDevice>> {
         studio_state(ctx)?.cameras().map_err(Error::new)
     }
@@ -171,6 +176,7 @@ impl MutationRoot {
             session,
             publish_endpoint,
             receive_endpoint,
+            false,
         )
         .await?;
         Ok(WebcamSession {
@@ -217,6 +223,7 @@ impl MutationRoot {
             session,
             publish_endpoint,
             receive_endpoint,
+            false,
         )
         .await
     }
@@ -230,7 +237,10 @@ impl MutationRoot {
     }
 }
 
-async fn disconnect_capture_session(state: StudioState, session_id: &str) -> Result<bool> {
+pub(crate) async fn disconnect_capture_session(
+    state: StudioState,
+    session_id: &str,
+) -> Result<bool> {
     let session = state.inner.sessions.lock().await.remove(session_id);
     let Some(session) = session else {
         return Ok(false);
@@ -244,18 +254,32 @@ async fn disconnect_capture_session(state: StudioState, session_id: &str) -> Res
         Some(publisher) => publisher.close().await,
         None => Ok(()),
     };
+    let cleanup_result = match session.cleanup_preview_dir {
+        Some(directory) => fs::remove_dir_all(&directory).map_err(|error| {
+            format!(
+                "failed to remove auto-stream preview directory {}: {error}",
+                directory.display()
+            )
+        }),
+        None => Ok(()),
+    };
+    if let Err(error) = &cleanup_result {
+        eprintln!("{error}");
+    }
     worker_result.map_err(Error::new)?;
     publisher_result.map_err(Error::new)?;
+    cleanup_result.map_err(Error::new)?;
     Ok(true)
 }
 
-async fn connect_capture_session(
+pub(crate) async fn connect_capture_session(
     state: StudioState,
     source: RegisteredSource,
     session_id: ID,
     session: CamSession,
     publish_endpoint: Option<String>,
     receive_endpoint: Option<String>,
+    cleanup_preview_on_disconnect: bool,
 ) -> Result<CaptureSession> {
     validate_session(&session)?;
     if source.source.kind != session.kind || source.source.uuid != session.uuid {
@@ -416,6 +440,11 @@ async fn connect_capture_session(
             whip,
             preview_artifacts,
             last_error,
+            cleanup_preview_dir: if cleanup_preview_on_disconnect {
+                session_output_dir
+            } else {
+                None
+            },
         },
     );
     Ok(session_info)
@@ -766,16 +795,18 @@ fn retain_preview_file(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::fs;
     use std::path::PathBuf;
-    use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
 
     use super::{
         CamSession, PreviewArtifact, PreviewOutputMode, cleanup_failed_preview_directory,
-        create_schema, retain_preview_file, validate_session,
+        create_schema, disconnect_capture_session, retain_preview_file, validate_session,
     };
-    use crate::model::{CaptureKind, Platform};
-    use crate::state::StudioState;
+    use crate::model::{CaptureKind, CaptureSource, Platform};
+    use crate::state::{RunningSession, StudioState};
     use async_graphql::ID;
 
     #[test]
@@ -787,6 +818,7 @@ mod tests {
             Vec::new(),
             String::new(),
             String::new(),
+            false,
         ));
         let sdl = schema.sdl();
         let public_sdl = include_str!("../schema.graphql");
@@ -796,6 +828,7 @@ mod tests {
             "captureSources: [CaptureSource!]!",
             "captureSourceStatuses: [CaptureSourceStatus!]!",
             "captureSessions: [CaptureSession!]!",
+            "autoStreamEnabled: Boolean!",
             "connectSource(",
             "disconnectSource(sessionId: ID!): Boolean!",
             "connectWebcam(",
@@ -819,6 +852,27 @@ mod tests {
             assert!(
                 public_sdl.contains(field),
                 "schema.graphql is missing {field}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn graphql_reports_auto_stream_configuration() {
+        for enabled in [false, true] {
+            let schema = create_schema(StudioState::new(
+                Platform::Auto,
+                1,
+                PathBuf::from("unused-test-preview-dir"),
+                Vec::new(),
+                String::new(),
+                String::new(),
+                enabled,
+            ));
+            let result = schema.execute("{ autoStreamEnabled }").await;
+            assert_eq!(result.errors, Vec::new());
+            assert_eq!(
+                result.data.into_json().unwrap(),
+                serde_json::json!({ "autoStreamEnabled": enabled })
             );
         }
     }
@@ -914,5 +968,46 @@ mod tests {
 
         assert_eq!(message, "capture failed");
         assert!(!directory.exists());
+    }
+
+    #[tokio::test]
+    async fn disconnect_removes_only_auto_stream_preview_directory() {
+        let parent = tempfile::tempdir().unwrap();
+        let state = StudioState::new(
+            Platform::Auto,
+            1,
+            parent.path().to_owned(),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        );
+        for automatic in [false, true] {
+            let id = if automatic { "automatic" } else { "manual" };
+            let directory = parent.path().join(id);
+            fs::create_dir(&directory).unwrap();
+            fs::write(directory.join("frame.png"), []).unwrap();
+            state.inner.sessions.lock().await.insert(
+                id.to_owned(),
+                RunningSession {
+                    source: CaptureSource {
+                        uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+                        kind: CaptureKind::App,
+                        label: "test source".to_owned(),
+                    },
+                    provider_id: "test".to_owned(),
+                    preview_output_mode: PreviewOutputMode::PngFile,
+                    whep_url: None,
+                    stop: Arc::new(AtomicBool::new(false)),
+                    task: tokio::spawn(async { Ok(()) }),
+                    whip: None,
+                    preview_artifacts: Arc::new(Mutex::new(VecDeque::new())),
+                    last_error: Arc::new(Mutex::new(None)),
+                    cleanup_preview_dir: automatic.then(|| directory.clone()),
+                },
+            );
+            assert!(disconnect_capture_session(state.clone(), id).await.unwrap());
+            assert_eq!(directory.exists(), !automatic);
+        }
     }
 }

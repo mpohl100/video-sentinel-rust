@@ -97,6 +97,7 @@ type WebcamSession {
 }
 
 type Query {
+  autoStreamEnabled: Boolean!
   cameras: [CameraDevice!]!
   captureSources: [CaptureSource!]!
   captureSourceStatuses: [CaptureSourceStatus!]!

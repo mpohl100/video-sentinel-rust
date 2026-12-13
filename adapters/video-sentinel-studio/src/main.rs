@@ -6,6 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
+mod auto_stream;
 mod camera;
 mod control;
 mod event_output;
@@ -58,6 +59,10 @@ struct CliArgs {
     #[arg(long, default_value = "video-sentinel-previews")]
     preview_directory: PathBuf,
 
+    /// Automatically capture previews for all discovered sources.
+    #[arg(long)]
+    auto_stream: bool,
+
     #[arg(long = "ice-server")]
     ice_servers: Vec<String>,
 
@@ -89,8 +94,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
         args.ice_servers,
         args.turn_username.unwrap_or_default(),
         args.turn_credential.unwrap_or_default(),
+        args.auto_stream,
     );
-    let event_output = start_event_output(
+    let mut event_output = start_event_output(
         args.output_mode,
         state.subscribe_discovery(),
         args.rabbitmq_uri,
@@ -106,26 +112,48 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let address = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), args.port);
     let listener = TcpListener::bind(address).await?;
     eprintln!("Video Sentinel Studio GraphQL: http://{address}/graphql");
+    let mut auto_stream = args
+        .auto_stream
+        .then(|| auto_stream::start(state.clone(), state.subscribe_discovery()));
     let discovery = start_capture_source_discovery(state);
     let server = axum::serve(listener, app).into_future();
     tokio::pin!(server);
 
-    let result = if let Some(mut output_task) = event_output {
-        tokio::select! {
-            result = &mut server => result.map_err(Box::<dyn Error>::from),
-            output = &mut output_task => {
-                match output {
-                    Ok(Ok(())) => Err("capture-source event output stopped unexpectedly".into()),
-                    Ok(Err(error)) => Err(error.into()),
-                    Err(error) => Err(format!("camera event output task failed: {error}").into()),
-                }
+    let mut auto_stream_finished = false;
+    let result = tokio::select! {
+        result = &mut server => result.map_err(Box::<dyn Error>::from),
+        output = async {
+            match &mut event_output {
+                Some(task) => task.await,
+                None => std::future::pending().await,
+            }
+        } => match output {
+            Ok(Ok(())) => Err("capture-source event output stopped unexpectedly".into()),
+            Ok(Err(error)) => Err(error.into()),
+            Err(error) => Err(format!("camera event output task failed: {error}").into()),
+        },
+        output = async {
+            match &mut auto_stream {
+                Some((_, task)) => task.await,
+                None => std::future::pending().await,
+            }
+        } => {
+            auto_stream_finished = true;
+            match output {
+                Ok(Ok(())) => Err("auto-stream manager stopped unexpectedly".into()),
+                Ok(Err(error)) => Err(format!("auto-stream manager failed: {error}").into()),
+                Err(error) => Err(format!("auto-stream manager failed: {error}").into()),
             }
         }
-    } else {
-        server.await.map_err(Box::<dyn Error>::from)
     };
 
     discovery.abort();
+    if let Some((stop, task)) = auto_stream.filter(|_| !auto_stream_finished) {
+        let _ = stop.send(());
+        task.await
+            .map_err(|error| format!("auto-stream manager failed: {error}"))?
+            .map_err(|error| format!("auto-stream manager failed: {error}"))?;
+    }
     result
 }
 
@@ -181,4 +209,20 @@ async fn graphql_playground() -> Html<String> {
     Html(playground_source(
         GraphQLPlaygroundConfig::new("/graphql").subscription_endpoint("/graphql/ws"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CliArgs;
+    use clap::Parser;
+
+    #[test]
+    fn auto_stream_is_opt_in() {
+        assert!(!CliArgs::try_parse_from(["studio"]).unwrap().auto_stream);
+        assert!(
+            CliArgs::try_parse_from(["studio", "--auto-stream"])
+                .unwrap()
+                .auto_stream
+        );
+    }
 }

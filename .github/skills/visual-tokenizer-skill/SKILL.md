@@ -139,14 +139,49 @@ manager in this mode. For ordinary visual description, capture PNGs with
 `video-sentinel-exe`. Do not enable WebRTC unless the user specifically asks
 for video-sentinel detection output from `video-sentinel-webrtc-exe`.
 
-### Discover and automatically connect sources
+### Discover automatically streamed sources
 
-Start Studio with GraphQL subscriptions enabled:
+Start Studio with automatic streaming and GraphQL subscriptions enabled:
 
 ```sh
 cargo run --release -p video-sentinel-studio -- \
-  --output-mode graphql-subscription
+  --output-mode graphql-subscription --auto-stream \
+  --preview-directory "<unique-temporary-preview-directory>"
 ```
+
+On Windows, prefer `cargo run` when Cargo is available. If Cargo is not on
+`PATH` but the release executable already exists, it can be started from the
+workspace root with PowerShell:
+
+```powershell
+& ".\target\release\video-sentinel-studio.exe" --output-mode graphql-subscription --auto-stream --preview-directory "<unique-temporary-preview-directory>"
+```
+
+For a Studio process started by this workflow, choose a fresh, unique preview
+directory outside the repository. Never delete or reuse another process's
+preview directory.
+
+`--auto-stream` captures all discovered webcams, app windows, and desktops
+locally, including sources added later. It reconnects changed sources and
+disconnects removed ones. Each automatic session uses `PNG_FILE`, 1 fps, 320
+pixel width, and one retained PNG. Source failures are logged and retried;
+they do not stop other sources. Capturing all sources can include private
+windows and webcams even though only relevant previews are loaded into
+context. Do not send `connectSource`, `connectWebcam`, or disconnect mutations
+for these sessions.
+
+If a Studio server is already running on the requested port, reuse it only
+when `autoStreamEnabled` is true. Otherwise arrange a separate Studio instance
+on another port using `--port`; do not terminate a shared server. Use that
+port for all subsequent HTTP and subscription requests.
+If the prebuilt executable does not support `--auto-stream`, report that it
+must be rebuilt rather than silently switching to manual mutations.
+
+Do not assume startup or source discovery is complete as soon as the process
+starts. Probe the GraphQL endpoint and retry the source query briefly; Studio
+binds its listener before its first discovery scan. If the endpoint stays
+unavailable, or statuses still report that discovery has not run, report that
+instead of treating an empty source list as proof that no sources exist.
 
 The GraphQL API is at `http://127.0.0.1:8082/graphql`; its subscription
 endpoint is `http://127.0.0.1:8082/graphql/ws`. Check available source kinds
@@ -154,64 +189,48 @@ and discovery limitations:
 
 ```graphql
 query {
+  autoStreamEnabled
   captureSources { uuid kind label }
   captureSourceStatuses { kind supported error }
+  captureSessions { sessionId sourceUuid kind label previewOutputMode active lastError whepUrl }
 }
 ```
 
-Start the `sourceDiscovery` subscription and handle `ADDED`, `UPDATED`, and
-`REMOVED`; then query the current source list and statuses. Combine the
-subscription's initial sources with the query result, deduplicating by UUID so
-sources are not missed or connected twice. In Studio mode, connect
-every currently available and newly added `WEBCAM`, `APP`, and `DESKTOP` source
-automatically. Do not wait for an additional user confirmation for each
-source. Use the exact current discovery label. On `UPDATED`, refresh the
-session's label by disconnecting and reconnecting that source. On `REMOVED`,
-disconnect its session. Report unsupported kinds and connection errors
-explicitly; do not silently omit sources or switch virtual desktops.
+Select the source relevant to the request: prefer the matching `APP` window
+for a named application, or the intended `DESKTOP` if the content is displayed
+there. The user may request a `WEBCAM`. Do not load unrelated previews into
+context. If there are multiple plausible sources, ask which one to inspect.
+Match the source UUID to `captureSessions.sourceUuid`, using its `sessionId`
+for `previewArtifacts`. If the source has no active automatic session, wait
+briefly for connection or retry; check the session error and Studio logs and
+report persistent failures. Do not switch virtual desktops.
 
-Use a unique session ID per source, such as `visual-tokenizer-<uuid>`. For
-normal LLM inspection, configure each new session with the compact PNG
-defaults: 1 preview frame per second, 320 pixel width, `PNG_FILE`, and one
-retained PNG. Do not supply WHIP/WHEP URLs. For example, for each discovery
-record:
+Use the `sourceDiscovery` subscription to monitor ongoing requests, not as a
+requirement for a one-shot query. Its initial events are `ADDED` records for
+currently known sources; merge these with the query result by UUID so sources
+are not missed. Studio handles `ADDED`, `UPDATED`, and `REMOVED`; refresh
+session metadata for sources relevant to the request. Report unsupported kinds
+and discovery errors explicitly. The subscription operation is:
 
 ```graphql
-mutation {
-  connectSource(
-    sessionId: "visual-tokenizer-<uuid>"
-    session: {
-      kind: APP
-      uuid: "<uuid-from-discovery>"
-      label: "<exact-label-from-discovery>"
-      numPreviewFramesPerSecond: 1
-      previewFrameWidth: 320
-      previewOutputMode: PNG_FILE
-      previewNumRetainFiles: 1
-    }
-  ) {
-    sessionId
-    sourceUuid
-    kind
-    label
-    active
-    lastError
+subscription {
+  sourceDiscovery {
+    change
+    source { uuid kind label }
   }
 }
 ```
 
-For a webcam, desktop, or other app window, replace `kind` and the UUID/label
-with that source's exact discovery values. `CamSession` requires the current
-label to match the discovered source.
-
 ### Inspect local PNG previews
 
-The capture worker runs in the background. Query each session's artifacts;
-if there is no artifact yet, wait for a frame interval and query again:
+The capture worker runs in the background. Query the selected session's
+artifacts; if there is no artifact yet, wait for a frame interval and query
+again. Check that `frameIndex` or `capturedAtMs` is current rather than
+re-inspecting a stale frame:
 
 ```graphql
 query {
-  previewArtifacts(sessionId: "visual-tokenizer-<uuid>") {
+  previewArtifacts(sessionId: "auto-stream-<uuid>") {
     sourceUuid
     kind
     label
@@ -222,32 +241,47 @@ query {
 }
 ```
 
-Use the newest artifact path for each source and inspect that PNG locally with
-the workspace `view` tool. Keep source UUID, kind, and label associated with
-the image while reasoning about it. Describe only what is visible in the
-preview and identify uncertainty or missing sources. For monitoring, retain
-one file per source by default, detect new frames by
-`frameIndex`, and inspect each new PNG rather than repeatedly analyzing the same
-frame. Increase the retained count modestly only when a short visual sequence
-is needed.
+With one retained file, the next frame can delete the path just returned. Copy
+the newest PNG to a temporary location outside the repository before inspecting
+it. If rotation removes it first, query again and retry the copy. Do not assume
+an artifact path remains available across tool calls. Inspect the local copy
+with the workspace `view` tool, keep source UUID, kind, and label associated
+with the image, and remove temporary copies when finished.
 
-For a one-shot question, disconnect every connected source after answering.
-For explicitly requested ongoing monitoring, keep sessions active and continue
-handling source-discovery events and new PNG artifacts while monitoring is
-requested; disconnect all sessions and stop the subscription when the user
-asks to stop. If a session ends or a frame cannot be captured, report the
-error instead of implying monitoring is still active.
+If a preview is blank, nearly uniform, stale, or unrelated to the requested
+content, do not treat it as successful visual evidence. Confirm the selected
+source and frame metadata, then capture one fresh frame. If it is still
+unusable, try only the relevant desktop source when the target is visible
+there; otherwise ask the user to bring the target window into view or report
+that the content could not be verified. Studio can return a valid PNG for a
+visually blank app capture, so the absence of a capture error does not prove
+the contents were captured. Do not infer hidden content from a window title.
+
+For ongoing monitoring, detect new frames by `frameIndex` and inspect each new
+relevant PNG rather than repeatedly analyzing the same frame. If a short
+sequence is needed, copy the required frames before they rotate.
+
+For a one-shot question, stop the subscription and Studio process you started
+when finished, unless shared with another active workflow. After stopping an
+owned process, remove its unique temporary preview directory; an abrupt stop
+can leave PNGs behind. Never delete a shared server's files. For explicitly
+requested ongoing monitoring, continue handling discovery events and relevant
+new PNG artifacts while monitoring is requested; stop the subscription and
+your Studio process and clean up its temporary directory when the user asks to
+stop. If a session ends or a frame cannot be captured, report the error instead
+of implying monitoring is still active.
 
 ### Optional video-sentinel detection output
 
 This is the only case where Studio mode may invoke
 `video-sentinel-webrtc-exe`. Use it only when the user explicitly wants
 detection results from that executable, rather than a direct LLM description
-of a screen. Select the requested source and connect it with
-`previewOutputMode: WEB_RTC`, providing both WHIP and WHEP URLs for a
-WHIP/WHEP-compatible relay. Then analyze the returned WHEP stream using the
-WebRTC detection procedure below. Do not use this path for ordinary app,
-desktop, or webcam descriptions.
+of a screen. Auto-stream creates PNG sessions, not WebRTC streams. If a
+separate WebRTC session for the requested source already exists, use its `whepUrl` with the
+WebRTC detection procedure below. Otherwise report that a separately
+configured WebRTC session is required; do not create one using a GraphQL
+mutation. Do not use this path for ordinary app, desktop, or webcam
+descriptions.
 
 WebRTC capture is limited to 30 fps, 1280 pixels wide, and 1280×720 overall.
 The receiver requires one inline YAML config or `--config`; these are mutually
