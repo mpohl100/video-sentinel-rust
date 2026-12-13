@@ -16,7 +16,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures::{StreamExt, pin_mut};
 use opencv::core::Vector as CvVector;
 use opencv::imgcodecs;
-use opencv::imgproc;
 use opencv::prelude::*;
 use ros2_client::{
     Context, DEFAULT_PUBLISHER_QOS, DEFAULT_SUBSCRIPTION_QOS, MessageTypeName, Name, NodeName,
@@ -29,7 +28,7 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 use video_rs::{Decoder, Frame};
 use vs_core::mosaics::Results;
-use vs_core::slices::{Rectangle, WrappedRgbImage};
+use vs_core::slices::{Rectangle, WrappedRgbImage, cvt_color};
 use vs_ros2::ros2_node::{
     CameraInfo, DIAGNOSTICS_TOPIC, Detection2D, Detection2DArray, DiagnosticArray,
     DiagnosticStatus, Header, Image, Marker, Quaternion, RegionOfInterest, RosSessionType,
@@ -1059,7 +1058,7 @@ fn jpeg_bytes_from_rgb(width: u32, height: u32, rgb_bytes: &[u8]) -> Vec<u8> {
         .try_clone()
         .expect("wrapped image should clone");
     let mut bgr = Mat::default();
-    imgproc::cvt_color(&rgb, &mut bgr, imgproc::COLOR_RGB2BGR, 0)
+    cvt_color(&rgb, &mut bgr, opencv::imgproc::COLOR_RGB2BGR)
         .expect("RGB image should convert to BGR");
     let mut encoded = CvVector::<u8>::new();
     imgcodecs::imencode(".jpg", &bgr, &mut encoded, &CvVector::<i32>::new())

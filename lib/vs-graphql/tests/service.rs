@@ -18,7 +18,6 @@ use graphql_client::QueryBody;
 use num_traits::ToPrimitive;
 use opencv::core::Vector as CvVector;
 use opencv::imgcodecs;
-use opencv::imgproc;
 use opencv::prelude::*;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
@@ -26,7 +25,7 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use video_rs::{Decoder, Frame};
-use vs_core::slices::WrappedRgbImage;
+use vs_core::slices::{WrappedRgbImage, cvt_color};
 use vs_graphql::graphql::{MutationRoot, QueryRoot, SubscriptionRoot};
 
 type TestSchema = Schema<QueryRoot, MutationRoot, SubscriptionRoot>;
@@ -599,7 +598,7 @@ fn jpeg_bytes_from_image(image: &WrappedRgbImage) -> Vec<u8> {
         .try_clone()
         .expect("wrapped RGB image should clone");
     let mut bgr = Mat::default();
-    imgproc::cvt_color(&rgb, &mut bgr, imgproc::COLOR_RGB2BGR, 0)
+    cvt_color(&rgb, &mut bgr, opencv::imgproc::COLOR_RGB2BGR)
         .expect("RGB frame should convert to BGR for JPEG encoding");
 
     let mut encoded = CvVector::<u8>::new();
