@@ -33,6 +33,11 @@ RUN apt-get update \
 		libavdevice-dev \
 		libswscale-dev \
 		libswresample-dev \
+		libegl1-mesa-dev \
+		libgbm-dev \
+		libpipewire-0.3-dev \
+		libwayland-dev \
+		libxcb1-dev \
 		python3-colcon-common-extensions \
 		ros-dev-tools \
 		ros-lyrical-ros-base \
