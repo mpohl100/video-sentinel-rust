@@ -25,6 +25,8 @@ The applications are:
 - `video-sentinel-webrtc-exe`: receives an H.264 WHEP stream, processes one
   YAML-configured RGB session, and publishes frame results over GraphQL
   subscriptions or RabbitMQ.
+- `video-sentinel-studio`: discovers webcams through OpenCV and republishes
+  throttled previews through WHIP/WebRTC or rolling PNG files.
 
 ## Usage: GraphQL
 
@@ -174,6 +176,77 @@ exponential backoff. It currently negotiates H.264 constrained-baseline (`profil
 packetization-mode 1) only; streams negotiating another profile or video codec
 fail explicitly. Reference image paths in object-session
 YAML are relative to the YAML file.
+
+### Webcam capture and preview relay
+
+`video-sentinel-studio` discovers camera indexes through OpenCV and exposes a
+loopback-only GraphQL control API at `http://127.0.0.1:8082/graphql`. It probes
+indexes 0–7 by default; raise `--camera-index-limit` (maximum 256) if the host
+has more devices. Start it with
+`--platform auto` (OpenCV's backend selection) or select `linux`, `windows`, or
+`macos` to use V4L2, Media Foundation, or AVFoundation respectively:
+
+```sh
+cargo run --release -p video-sentinel-studio -- \
+  --platform auto \
+  --output-mode graphql-subscription
+```
+
+OpenCV must be built with the selected platform's camera backend enabled.
+Camera permissions are controlled by the operating system. `--ice-server`
+accepts STUN/TURN URLs for WebRTC connectivity; TURN credentials are supplied
+with both `--turn-username` and `--turn-credential`.
+
+The [opencv crate](https://crates.io/crates/opencv) provides the shared
+`VideoCapture` API used here. The [nokhwa crate](https://docs.rs/nokhwa/latest/nokhwa/)
+is another cross-platform option with native V4L2, Media Foundation, and
+AVFoundation capture plus device queries; its OpenCV backend does not document
+device enumeration. Studio keeps OpenCV for frame capture as requested and
+uses the selected backend (`--platform`) for device probing.
+
+The discovery subscription and JSON Lines/RabbitMQ output contain only the
+change type and camera `{ deviceId, name }`, for example
+`{"change":"ADDED","device":{"deviceId":"opencv/auto/0","name":"Camera 0"}}`.
+RabbitMQ messages use exchange `video-sentinel.camera-discovery` and routing
+key `camera.discovery` by default. Other discovery transports are
+`--output-mode console-out` and `--output-mode rabbitmq --rabbitmq-uri
+'amqp://...'`. `--output-mode` does not select preview output.
+
+After receiving a discovery event, connect the chosen camera with the
+`CamSession` preview settings. WHIP output requires a WHIP-compatible media
+relay; configure the corresponding WHEP URL on the receiver:
+
+```graphql
+mutation {
+  connectWebcam(
+    deviceId: "opencv/auto/0"
+    sessionId: "desk-camera"
+    session: {
+      numPreviewFramesPerSecond: 1
+      previewFrameWidth: 320
+      previewOutputMode: WEB_RTC
+      previewNumRetainFiles: 0
+    }
+    whipUrl: "http://localhost:8889/desk-camera/whip"
+    whepUrl: "http://localhost:8889/desk-camera/whep"
+  ) {
+    sessionId
+    active
+    whepUrl
+  }
+}
+```
+
+Pass both relay endpoints; the returned `whepUrl` is the input for
+`video-sentinel-webrtc-exe --whep-url`.
+`PNG_FILE` output omits both relay URLs, writes reduced frames under
+`--preview-directory`, and retains the newest `previewNumRetainFiles` files.
+Query `previewFiles(sessionId: ...)` to get their paths. PNG output supports 1–60 fps and widths 2–4096 px. WebRTC output is capped at
+30 fps and 1280 px width and rejects frames above 1280×720, matching the
+baseline H.264 profile consumed by the existing receiver. WebRTC widths must
+be even. `disconnectWebcam(sessionId: ...)` stops capture and removes the WHIP
+session. The API binds only to loopback to avoid exposing unauthenticated camera
+controls to the network.
 
 The GraphQL API is available at `https://localhost:8081/graphql`; its
 WebSocket subscription endpoint is `wss://localhost:8081/graphql/ws`. For local

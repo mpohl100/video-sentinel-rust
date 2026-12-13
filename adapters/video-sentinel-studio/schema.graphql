@@ -1,0 +1,56 @@
+enum PreviewOutputMode {
+  WEB_RTC
+  PNG_FILE
+}
+
+enum CameraChange {
+  ADDED
+  REMOVED
+}
+
+input CamSession {
+  numPreviewFramesPerSecond: Int!
+  previewFrameWidth: Int!
+  previewOutputMode: PreviewOutputMode!
+  previewNumRetainFiles: Int!
+}
+
+type CameraDevice {
+  deviceId: ID!
+  name: String!
+}
+
+type CameraDiscoveryEvent {
+  change: CameraChange!
+  device: CameraDevice!
+}
+
+type WebcamSession {
+  sessionId: ID!
+  deviceId: ID!
+  previewOutputMode: PreviewOutputMode!
+  active: Boolean!
+  lastError: String
+  whepUrl: String
+}
+
+type Query {
+  cameras: [CameraDevice!]!
+  webcamSessions: [WebcamSession!]!
+  previewFiles(sessionId: ID!): [String!]!
+}
+
+type Mutation {
+  connectWebcam(
+    deviceId: ID!
+    sessionId: ID!
+    session: CamSession!
+    whipUrl: String
+    whepUrl: String
+  ): WebcamSession!
+  disconnectWebcam(sessionId: ID!): Boolean!
+}
+
+type Subscription {
+  cameraDiscovery: CameraDiscoveryEvent!
+}
