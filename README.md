@@ -207,6 +207,18 @@ uses the selected backend (`--platform`) for device probing. The
 windows and captures frames on Windows, macOS, and Linux/X11. Studio polls individual
 screenshots at each session's configured preview rate, so its frame throttling
 and PNG retention settings apply to screen sources as they do to webcams.
+Studio enables XCap's `wgc` feature. On Windows this uses Windows Graphics
+Capture for window and monitor frames instead of XCap's default GDI
+`PrintWindow`/`BitBlt` window-capture path, which can return blank pixels for
+GPU-rendered applications. This captures the selected window directly without
+bringing it to the foreground, but does not guarantee frames for minimized
+windows, protected content, or windows on another virtual desktop.
+On macOS, XCap currently captures individual windows through
+`CGWindowListCreateImage`; Screen Recording permission is controlled by macOS.
+On Linux/X11, XCap captures window drawables directly, with results depending on
+the X server and window state. Wayland's ScreenCast portal can request a
+user-selected window and provide a PipeWire stream, but Studio does not yet
+bind that interactive selection to its discovered window UUIDs.
 Linux builds need the system development libraries required by XCap, including
 Wayland, EGL, PipeWire, and GBM development packages.
 
@@ -277,8 +289,9 @@ Screen capture is best-effort. XCap's Linux window/display enumeration is
 X11-backed; its Wayland capture path does not guarantee visibility of every
 native Wayland window or complete monitor enumeration. Inactive virtual
 desktops/workspaces are not guaranteed on any OS. Studio reports limitations
-in `captureSourceStatuses`, never switches desktops automatically, and
-requires an explicit mutation to start capturing a discovered source.
+in `captureSourceStatuses`, surfaces capture failures on the session, never
+switches desktops automatically, and requires an explicit mutation to start
+capturing a discovered source.
 
 [scap 0.0.8](https://crates.io/crates/scap/0.0.8) was also evaluated. It
 advertises native Windows Graphics Capture, ScreenCaptureKit, and PipeWire
