@@ -21,6 +21,11 @@ uuid.workspace = true
 webrtc.workspace = true
 webrtc-media.workspace = true
 vs-imaging.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+xcap = { workspace = true, features = ["wgc"] }
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
 xcap.workspace = true
 
 [dev-dependencies]
