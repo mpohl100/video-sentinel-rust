@@ -25,8 +25,8 @@ The applications are:
 - `video-sentinel-webrtc-exe`: receives an H.264 WHEP stream, processes one
   YAML-configured RGB session, and publishes frame results over GraphQL
   subscriptions or RabbitMQ.
-- `video-sentinel-studio`: discovers webcams through OpenCV and republishes
-  throttled previews through WHIP/WebRTC or rolling PNG files.
+- `video-sentinel-studio`: discovers webcams, app windows, and displays;
+  republishes throttled previews through WHIP/WebRTC or rolling PNG files.
 
 ## Usage: GraphQL
 
@@ -177,14 +177,14 @@ packetization-mode 1) only; streams negotiating another profile or video codec
 fail explicitly. Reference image paths in object-session
 YAML are relative to the YAML file.
 
-### Webcam capture and preview relay
+### Webcam, app-window, and desktop capture
 
-`video-sentinel-studio` discovers camera indexes through OpenCV and exposes a
-loopback-only GraphQL control API at `http://127.0.0.1:8082/graphql`. It probes
-indexes 0–7 by default; raise `--camera-index-limit` (maximum 256) if the host
-has more devices. Start it with
-`--platform auto` (OpenCV's backend selection) or select `linux`, `windows`, or
-`macos` to use V4L2, Media Foundation, or AVFoundation respectively:
+`video-sentinel-studio` discovers webcams, app windows, and displays and
+exposes a loopback-only GraphQL control API at
+`http://127.0.0.1:8082/graphql`. Webcam indexes 0–7 are probed by default;
+raise `--camera-index-limit` (maximum 256) if the host has more devices.
+`--platform auto` (OpenCV backend selection) or `linux`, `windows`, or `macos`
+selects the webcam backend:
 
 ```sh
 cargo run --release -p video-sentinel-studio -- \
@@ -192,61 +192,103 @@ cargo run --release -p video-sentinel-studio -- \
   --output-mode graphql-subscription
 ```
 
-OpenCV must be built with the selected platform's camera backend enabled.
-Camera permissions are controlled by the operating system. `--ice-server`
-accepts STUN/TURN URLs for WebRTC connectivity; TURN credentials are supplied
-with both `--turn-username` and `--turn-credential`.
+OpenCV must be built with the selected camera backend enabled. Camera and
+screen-capture permissions are controlled by the operating system.
+`--ice-server` accepts STUN/TURN URLs for WebRTC connectivity; TURN credentials
+are supplied with both `--turn-username` and `--turn-credential`.
 
 The [opencv crate](https://crates.io/crates/opencv) provides the shared
 `VideoCapture` API used here. The [nokhwa crate](https://docs.rs/nokhwa/latest/nokhwa/)
 is another cross-platform option with native V4L2, Media Foundation, and
 AVFoundation capture plus device queries; its OpenCV backend does not document
 device enumeration. Studio keeps OpenCV for frame capture as requested and
-uses the selected backend (`--platform`) for device probing.
+uses the selected backend (`--platform`) for device probing. The
+[XCap 0.10.1](https://crates.io/crates/xcap/0.10.1) enumerates monitors and
+windows and captures frames on Windows, macOS, and Linux/X11. Studio polls individual
+screenshots at each session's configured preview rate, so its frame throttling
+and PNG retention settings apply to screen sources as they do to webcams.
+Linux builds need the system development libraries required by XCap, including
+Wayland, EGL, PipeWire, and GBM development packages.
 
-The discovery subscription and JSON Lines/RabbitMQ output contain only the
-change type and camera `{ deviceId, name }`, for example
-`{"change":"ADDED","device":{"deviceId":"opencv/auto/0","name":"Camera 0"}}`.
-RabbitMQ messages use exchange `video-sentinel.camera-discovery` and routing
-key `camera.discovery` by default. Other discovery transports are
-`--output-mode console-out` and `--output-mode rabbitmq --rabbitmq-uri
-'amqp://...'`. `--output-mode` does not select preview output.
+The `captureSources` query and `sourceDiscovery` subscription provide compact
+`{ uuid, kind, label }` records. Source UUIDs are opaque and stable while the
+source remains discoverable in the current Studio process; query sources again
+after a restart. Events use `ADDED`, `REMOVED`, or `UPDATED`, for example:
 
-After receiving a discovery event, connect the chosen camera with the
-`CamSession` preview settings. WHIP output requires a WHIP-compatible media
-relay; configure the corresponding WHEP URL on the receiver:
+```json
+{"change":"ADDED","source":{"uuid":"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11","kind":"APP","label":"Firefox: Work dashboard"}}
+```
+
+`captureSourceStatuses` reports whether each kind's discovery backend is
+supported and any enumeration limitation. The JSON Lines and RabbitMQ
+transports publish the same source events; RabbitMQ defaults to exchange
+`video-sentinel.capture-source-discovery` and routing key
+`capture.source.discovery`. Select transports with `--output-mode console-out`
+or `--output-mode rabbitmq --rabbitmq-uri 'amqp://...'`. `--output-mode` does
+not select preview output. App labels include OS app names and window titles,
+which may expose private document names, URLs, or message text to the selected
+transport.
+
+Use `connectSource` with the selected source's `kind`, `uuid`, and exact current
+`label` inside `CamSession`. Refresh the label after an `UPDATED` event. The
+existing FPS, width, `WEB_RTC`/`PNG_FILE`, and rolling file-retention settings
+apply to each source:
 
 ```graphql
 mutation {
-  connectWebcam(
-    deviceId: "opencv/auto/0"
-    sessionId: "desk-camera"
+  connectSource(
+    sessionId: "work-window"
     session: {
+      kind: APP
+      uuid: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+      label: "Firefox: Work dashboard"
       numPreviewFramesPerSecond: 1
       previewFrameWidth: 320
-      previewOutputMode: WEB_RTC
-      previewNumRetainFiles: 0
+      previewOutputMode: PNG_FILE
+      previewNumRetainFiles: 4
     }
-    whipUrl: "http://localhost:8889/desk-camera/whip"
-    whepUrl: "http://localhost:8889/desk-camera/whep"
   ) {
     sessionId
+    kind
+    sourceUuid
+    label
     active
-    whepUrl
   }
 }
 ```
 
-Pass both relay endpoints; the returned `whepUrl` is the input for
-`video-sentinel-webrtc-exe --whep-url`.
-`PNG_FILE` output omits both relay URLs, writes reduced frames under
-`--preview-directory`, and retains the newest `previewNumRetainFiles` files.
-Query `previewFiles(sessionId: ...)` to get their paths. PNG output supports 1–60 fps and widths 2–4096 px. WebRTC output is capped at
-30 fps and 1280 px width and rejects frames above 1280×720, matching the
-baseline H.264 profile consumed by the existing receiver. WebRTC widths must
-be even. `disconnectWebcam(sessionId: ...)` stops capture and removes the WHIP
-session. The API binds only to loopback to avoid exposing unauthenticated camera
-controls to the network.
+For WebRTC output, pass both WHIP and WHEP endpoints; the returned `whepUrl` is
+the input for `video-sentinel-webrtc-exe --whep-url`. PNG frames are written
+under `--preview-directory`. `previewFiles(sessionId: ...)` returns paths;
+`previewArtifacts(sessionId: ...)` also includes the source UUID, kind, label,
+frame index, and capture time so the skill can attribute each PNG. PNG output
+supports 1–60 fps and widths 2–4096 px. WebRTC output is capped at 30 fps and
+1280 px width and rejects frames above 1280×720, matching the receiver's
+baseline H.264 profile. WebRTC widths must be even. `disconnectSource` stops
+any capture session; `disconnectWebcam` remains as the webcam alias.
+
+The legacy `connectWebcam(deviceId:..., session:...)` mutation remains
+available with the original preview-settings fields through the
+`WebcamPreviewSettings` input, as do `cameraDiscovery` and `previewFiles`.
+`captureSessions` lists all running source sessions; `webcamSessions` remains
+webcam-only.
+
+Screen capture is best-effort. XCap's Linux window/display enumeration is
+X11-backed; its Wayland capture path does not guarantee visibility of every
+native Wayland window or complete monitor enumeration. Inactive virtual
+desktops/workspaces are not guaranteed on any OS. Studio reports limitations
+in `captureSourceStatuses`, never switches desktops automatically, and
+requires an explicit mutation to start capturing a discovered source.
+
+[scap 0.0.8](https://crates.io/crates/scap/0.0.8) was also evaluated. It
+advertises native Windows Graphics Capture, ScreenCaptureKit, and PipeWire
+backends, but its Linux `get_all_targets()`
+currently returns no targets and its portal capture asks the user to select a
+source interactively at capture time. That cannot reliably bind discovery
+UUIDs to a chosen target, so Studio uses XCap for enumerated sources and
+reports platform limitations rather than claiming that Scap provides
+UUID-addressable discovery everywhere. The API binds only to loopback to avoid
+exposing unauthenticated capture controls to the network.
 
 The GraphQL API is available at `https://localhost:8081/graphql`; its
 WebSocket subscription endpoint is `wss://localhost:8081/graphql/ws`. For local

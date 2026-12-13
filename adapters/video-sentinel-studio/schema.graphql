@@ -8,7 +8,29 @@ enum CameraChange {
   REMOVED
 }
 
+enum CaptureKind {
+  WEBCAM
+  APP
+  DESKTOP
+}
+
+enum SourceChange {
+  ADDED
+  REMOVED
+  UPDATED
+}
+
 input CamSession {
+  kind: CaptureKind!
+  uuid: ID!
+  label: String!
+  numPreviewFramesPerSecond: Int!
+  previewFrameWidth: Int!
+  previewOutputMode: PreviewOutputMode!
+  previewNumRetainFiles: Int!
+}
+
+input WebcamPreviewSettings {
   numPreviewFramesPerSecond: Int!
   previewFrameWidth: Int!
   previewOutputMode: PreviewOutputMode!
@@ -25,9 +47,49 @@ type CameraDiscoveryEvent {
   device: CameraDevice!
 }
 
+type CaptureSource {
+  uuid: ID!
+  kind: CaptureKind!
+  label: String!
+}
+
+type CaptureSourceDiscoveryEvent {
+  change: SourceChange!
+  source: CaptureSource!
+}
+
+type CaptureSourceStatus {
+  kind: CaptureKind!
+  supported: Boolean!
+  error: String
+}
+
+type PreviewArtifact {
+  sourceUuid: ID!
+  kind: CaptureKind!
+  label: String!
+  path: String!
+  frameIndex: Int!
+  capturedAtMs: Float!
+}
+
+type CaptureSession {
+  sessionId: ID!
+  sourceUuid: ID!
+  kind: CaptureKind!
+  label: String!
+  previewOutputMode: PreviewOutputMode!
+  active: Boolean!
+  lastError: String
+  whepUrl: String
+}
+
 type WebcamSession {
   sessionId: ID!
   deviceId: ID!
+  sourceUuid: ID!
+  kind: CaptureKind!
+  label: String!
   previewOutputMode: PreviewOutputMode!
   active: Boolean!
   lastError: String
@@ -36,21 +98,33 @@ type WebcamSession {
 
 type Query {
   cameras: [CameraDevice!]!
+  captureSources: [CaptureSource!]!
+  captureSourceStatuses: [CaptureSourceStatus!]!
+  captureSessions: [CaptureSession!]!
   webcamSessions: [WebcamSession!]!
   previewFiles(sessionId: ID!): [String!]!
+  previewArtifacts(sessionId: ID!): [PreviewArtifact!]!
 }
 
 type Mutation {
-  connectWebcam(
-    deviceId: ID!
+  connectSource(
     sessionId: ID!
     session: CamSession!
     whipUrl: String
     whepUrl: String
+  ): CaptureSession!
+  connectWebcam(
+    deviceId: ID!
+    sessionId: ID!
+    session: WebcamPreviewSettings!
+    whipUrl: String
+    whepUrl: String
   ): WebcamSession!
+  disconnectSource(sessionId: ID!): Boolean!
   disconnectWebcam(sessionId: ID!): Boolean!
 }
 
 type Subscription {
   cameraDiscovery: CameraDiscoveryEvent!
+  sourceDiscovery: CaptureSourceDiscoveryEvent!
 }

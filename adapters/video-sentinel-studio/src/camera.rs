@@ -56,10 +56,18 @@ pub fn read_preview_frame(
         return Ok(None);
     }
 
+    resize_preview_frame(&source, target_width, even_dimensions).map(Some)
+}
+
+pub fn resize_preview_frame(
+    source: &core::Mat,
+    target_width: u32,
+    even_dimensions: bool,
+) -> Result<core::Mat, String> {
     let source_width = source.cols();
     let source_height = source.rows();
     if source_width <= 0 || source_height <= 0 {
-        return Err("webcam produced a frame with invalid dimensions".to_owned());
+        return Err("capture source produced a frame with invalid dimensions".to_owned());
     }
 
     let (width, height) =
@@ -74,7 +82,7 @@ pub fn read_preview_frame(
         imgproc::INTER_AREA,
     )
     .map_err(|error| format!("failed to resize webcam frame: {error}"))?;
-    Ok(Some(resized))
+    Ok(resized)
 }
 
 fn scaled_dimensions(
