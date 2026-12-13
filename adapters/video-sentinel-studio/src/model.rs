@@ -1,4 +1,4 @@
-use async_graphql::{Enum, InputObject, SimpleObject};
+use async_graphql::{Enum, ID, InputObject, SimpleObject};
 use clap::ValueEnum;
 use serde::Serialize;
 
@@ -43,6 +43,25 @@ pub enum PreviewOutputMode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CaptureKind {
+    #[graphql(name = "WEBCAM")]
+    Webcam,
+    #[graphql(name = "APP")]
+    App,
+    #[graphql(name = "DESKTOP")]
+    Desktop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum SourceChange {
+    Added,
+    Removed,
+    Updated,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum CameraChange {
     Added,
     Removed,
@@ -64,9 +83,46 @@ pub struct CameraDiscoveryEvent {
     pub device: CameraDevice,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, SimpleObject, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[graphql(rename_fields = "camelCase")]
+pub struct CaptureSource {
+    pub uuid: ID,
+    pub kind: CaptureKind,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, SimpleObject, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[graphql(rename_fields = "camelCase")]
+pub struct CaptureSourceDiscoveryEvent {
+    pub change: SourceChange,
+    pub source: CaptureSource,
+}
+
+#[derive(Clone, Debug, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct CaptureSourceStatus {
+    pub kind: CaptureKind,
+    pub supported: bool,
+    pub error: Option<String>,
+}
+
 #[derive(Clone, Debug, InputObject)]
 #[graphql(rename_fields = "camelCase")]
 pub struct CamSession {
+    pub kind: CaptureKind,
+    pub uuid: ID,
+    pub label: String,
+    pub num_preview_frames_per_second: u16,
+    pub preview_frame_width: u32,
+    pub preview_output_mode: PreviewOutputMode,
+    pub preview_num_retain_files: usize,
+}
+
+#[derive(Clone, Debug, InputObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct WebcamPreviewSettings {
     pub num_preview_frames_per_second: u16,
     pub preview_frame_width: u32,
     pub preview_output_mode: PreviewOutputMode,
@@ -75,9 +131,36 @@ pub struct CamSession {
 
 #[derive(Clone, Debug, SimpleObject)]
 #[graphql(rename_fields = "camelCase")]
+pub struct PreviewArtifact {
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub label: String,
+    pub path: String,
+    pub frame_index: i32,
+    pub captured_at_ms: f64,
+}
+
+#[derive(Clone, Debug, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct CaptureSession {
+    pub session_id: String,
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub label: String,
+    pub preview_output_mode: PreviewOutputMode,
+    pub active: bool,
+    pub last_error: Option<String>,
+    pub whep_url: Option<String>,
+}
+
+#[derive(Clone, Debug, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
 pub struct WebcamSession {
     pub session_id: String,
     pub device_id: String,
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub label: String,
     pub preview_output_mode: PreviewOutputMode,
     pub active: bool,
     pub last_error: Option<String>,
@@ -86,7 +169,12 @@ pub struct WebcamSession {
 
 #[cfg(test)]
 mod tests {
-    use super::{CameraChange, CameraDevice, CameraDiscoveryEvent};
+    use async_graphql::ID;
+
+    use super::{
+        CameraChange, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSource,
+        CaptureSourceDiscoveryEvent, SourceChange,
+    };
 
     #[test]
     fn discovery_event_serializes_only_the_fields_needed_to_select_a_camera() {
@@ -105,6 +193,30 @@ mod tests {
                 "device": {
                     "deviceId": "opencv/auto/0",
                     "name": "Camera 0"
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn source_discovery_serializes_only_compact_source_identity() {
+        let event = CaptureSourceDiscoveryEvent {
+            change: SourceChange::Added,
+            source: CaptureSource {
+                uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+                kind: CaptureKind::App,
+                label: "Firefox: Project dashboard".to_owned(),
+            },
+        };
+        let value = serde_json::to_value(event).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "change": "ADDED",
+                "source": {
+                    "uuid": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+                    "kind": "APP",
+                    "label": "Firefox: Project dashboard"
                 }
             })
         );

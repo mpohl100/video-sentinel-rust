@@ -1,12 +1,17 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use tokio::task::JoinHandle;
+use uuid::Uuid;
 
-use crate::model::{CameraDevice, CameraDiscoveryEvent, Platform, PreviewOutputMode};
+use crate::model::{
+    CameraChange, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSource,
+    CaptureSourceDiscoveryEvent, CaptureSourceStatus, PreviewArtifact, PreviewOutputMode,
+    SourceChange,
+};
 use crate::whip::WhipSession;
 
 pub struct StudioState {
@@ -14,26 +19,43 @@ pub struct StudioState {
 }
 
 pub(crate) struct StudioStateInner {
-    pub platform: Platform,
+    pub platform: crate::model::Platform,
     pub camera_index_limit: u32,
     pub preview_dir: PathBuf,
     pub ice_server_urls: Vec<String>,
     pub turn_username: String,
     pub turn_credential: String,
-    pub devices: RwLock<BTreeMap<String, CameraDevice>>,
+    pub sources: RwLock<BTreeMap<String, RegisteredSource>>,
+    pub source_statuses: RwLock<Vec<CaptureSourceStatus>>,
     pub sessions: AsyncMutex<HashMap<String, RunningSession>>,
-    pub discovery_events: broadcast::Sender<CameraDiscoveryEvent>,
+    pub discovery_events: broadcast::Sender<CaptureSourceDiscoveryEvent>,
+    pub camera_discovery_events: broadcast::Sender<CameraDiscoveryEvent>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct RegisteredSource {
+    pub source: CaptureSource,
+    pub provider_id: String,
 }
 
 pub(crate) struct RunningSession {
-    pub device_id: String,
+    pub source: CaptureSource,
+    pub provider_id: String,
     pub preview_output_mode: PreviewOutputMode,
     pub whep_url: Option<String>,
     pub stop: Arc<AtomicBool>,
     pub task: JoinHandle<Result<(), String>>,
     pub whip: Option<WhipSession>,
-    pub preview_files: Arc<Mutex<VecDeque<PathBuf>>>,
+    pub preview_artifacts: Arc<Mutex<VecDeque<PreviewArtifact>>>,
     pub last_error: Arc<Mutex<Option<String>>>,
+}
+
+#[derive(Clone)]
+struct SourceCandidate {
+    key: String,
+    provider_id: String,
+    kind: CaptureKind,
+    label: String,
 }
 
 impl Clone for StudioState {
@@ -47,14 +69,15 @@ impl Clone for StudioState {
 impl StudioState {
     #[must_use]
     pub fn new(
-        platform: Platform,
+        platform: crate::model::Platform,
         camera_index_limit: u32,
         preview_dir: PathBuf,
         ice_server_urls: Vec<String>,
         turn_username: String,
         turn_credential: String,
     ) -> Self {
-        let (discovery_events, _) = broadcast::channel(32);
+        let (discovery_events, _) = broadcast::channel(64);
+        let (camera_discovery_events, _) = broadcast::channel(32);
         Self {
             inner: Arc::new(StudioStateInner {
                 platform,
@@ -63,86 +86,268 @@ impl StudioState {
                 ice_server_urls,
                 turn_username,
                 turn_credential,
-                devices: RwLock::new(BTreeMap::new()),
+                sources: RwLock::new(BTreeMap::new()),
+                source_statuses: RwLock::new(vec![
+                    CaptureSourceStatus {
+                        kind: CaptureKind::Webcam,
+                        supported: true,
+                        error: None,
+                    },
+                    CaptureSourceStatus {
+                        kind: CaptureKind::App,
+                        supported: false,
+                        error: Some("app-window discovery has not run yet".to_owned()),
+                    },
+                    CaptureSourceStatus {
+                        kind: CaptureKind::Desktop,
+                        supported: false,
+                        error: Some("display discovery has not run yet".to_owned()),
+                    },
+                ]),
                 sessions: AsyncMutex::new(HashMap::new()),
                 discovery_events,
+                camera_discovery_events,
             }),
         }
     }
 
-    pub fn subscribe_discovery(&self) -> broadcast::Receiver<CameraDiscoveryEvent> {
+    pub fn subscribe_discovery(&self) -> broadcast::Receiver<CaptureSourceDiscoveryEvent> {
         self.inner.discovery_events.subscribe()
     }
 
-    pub fn cameras(&self) -> Result<Vec<CameraDevice>, String> {
-        let devices = self
+    pub fn subscribe_camera_discovery(&self) -> broadcast::Receiver<CameraDiscoveryEvent> {
+        self.inner.camera_discovery_events.subscribe()
+    }
+
+    pub fn capture_sources(&self) -> Result<Vec<CaptureSource>, String> {
+        let sources = self
             .inner
-            .devices
+            .sources
             .read()
-            .map_err(|_| "camera registry lock was poisoned".to_owned())?;
-        Ok(devices.values().cloned().collect())
+            .map_err(|_| "capture-source registry lock was poisoned".to_owned())?;
+        Ok(sources
+            .values()
+            .map(|registered| registered.source.clone())
+            .collect())
+    }
+
+    pub fn source_statuses(&self) -> Result<Vec<CaptureSourceStatus>, String> {
+        let statuses = self
+            .inner
+            .source_statuses
+            .read()
+            .map_err(|_| "capture-source status lock was poisoned".to_owned())?;
+        Ok(statuses.clone())
+    }
+
+    pub fn source_by_uuid(&self, uuid: &str) -> Result<Option<RegisteredSource>, String> {
+        let sources = self
+            .inner
+            .sources
+            .read()
+            .map_err(|_| "capture-source registry lock was poisoned".to_owned())?;
+        Ok(sources.get(uuid).cloned())
+    }
+
+    pub fn source_by_provider_id(
+        &self,
+        kind: CaptureKind,
+        provider_id: &str,
+    ) -> Result<Option<RegisteredSource>, String> {
+        let sources = self
+            .inner
+            .sources
+            .read()
+            .map_err(|_| "capture-source registry lock was poisoned".to_owned())?;
+        Ok(sources
+            .values()
+            .find(|registered| {
+                registered.source.kind == kind && registered.provider_id == provider_id
+            })
+            .cloned())
+    }
+
+    pub fn cameras(&self) -> Result<Vec<CameraDevice>, String> {
+        let sources = self
+            .inner
+            .sources
+            .read()
+            .map_err(|_| "capture-source registry lock was poisoned".to_owned())?;
+        Ok(sources
+            .values()
+            .filter(|registered| registered.source.kind == CaptureKind::Webcam)
+            .map(|registered| CameraDevice {
+                device_id: registered.provider_id.clone(),
+                name: registered.source.label.clone(),
+            })
+            .collect())
     }
 }
 
-pub fn start_camera_discovery(state: StudioState) -> JoinHandle<()> {
+pub fn start_capture_source_discovery(state: StudioState) -> JoinHandle<()> {
     tokio::spawn(async move {
-        let mut previous = BTreeMap::<String, CameraDevice>::new();
-        let mut reported_empty = false;
+        let mut previous = BTreeMap::<String, RegisteredSource>::new();
+        let mut uuid_by_key = HashMap::<String, String>::new();
+        let mut reported_no_camera = false;
         loop {
             let platform = state.inner.platform;
             let camera_index_limit = state.inner.camera_index_limit;
-            let cameras = match tokio::task::spawn_blocking(move || {
-                crate::camera::discover_cameras(platform, camera_index_limit)
+            let scan = match tokio::task::spawn_blocking(move || {
+                let cameras = crate::camera::discover_cameras(platform, camera_index_limit);
+                let screens = crate::screen_capture::discover_screen_sources();
+                (cameras, screens)
             })
             .await
             {
-                Ok(cameras) => cameras,
+                Ok(scan) => scan,
                 Err(error) => {
-                    eprintln!("camera discovery worker failed: {error}");
+                    eprintln!("capture-source discovery worker failed: {error}");
                     return;
                 }
             };
-            let discovered: BTreeMap<String, CameraDevice> = cameras
-                .into_iter()
-                .map(|device| (device.device_id.clone(), device))
-                .collect();
-            if discovered.is_empty() && !reported_empty {
+            let (cameras, screens) = scan;
+
+            if cameras.is_empty() && !reported_no_camera {
                 eprintln!(
                     "no webcam detected through OpenCV backend {}; verify backend support and camera permissions",
                     state.inner.platform.label()
                 );
-                reported_empty = true;
-            } else if !discovered.is_empty() {
-                reported_empty = false;
+                reported_no_camera = true;
+            } else if !cameras.is_empty() {
+                reported_no_camera = false;
             }
 
-            if let Ok(mut devices) = state.inner.devices.write() {
-                let mut events = Vec::new();
-                for (device_id, device) in &discovered {
-                    if !previous.contains_key(device_id) {
-                        events.push(CameraDiscoveryEvent {
-                            change: crate::model::CameraChange::Added,
-                            device: device.clone(),
+            let mut candidates: Vec<SourceCandidate> = cameras
+                .into_iter()
+                .map(|device| SourceCandidate {
+                    key: device.device_id.clone(),
+                    provider_id: device.device_id,
+                    kind: CaptureKind::Webcam,
+                    label: device.name,
+                })
+                .collect();
+            candidates.extend(screens.sources.into_iter().map(|screen| SourceCandidate {
+                key: screen.key,
+                provider_id: screen.provider_id,
+                kind: screen.kind,
+                label: screen.label,
+            }));
+
+            let unsupported_kinds: Vec<_> = screens
+                .statuses
+                .iter()
+                .filter(|status| !status.supported)
+                .map(|status| status.kind)
+                .collect();
+            for registered in previous.values() {
+                if unsupported_kinds.contains(&registered.source.kind) {
+                    candidates.push(SourceCandidate {
+                        key: registered.provider_id.clone(),
+                        provider_id: registered.provider_id.clone(),
+                        kind: registered.source.kind,
+                        label: registered.source.label.clone(),
+                    });
+                }
+            }
+
+            let mut discovered = BTreeMap::new();
+            let mut active_keys = HashSet::new();
+            for candidate in candidates {
+                active_keys.insert(candidate.key.clone());
+                let uuid = uuid_by_key
+                    .entry(candidate.key)
+                    .or_insert_with(|| Uuid::new_v4().to_string())
+                    .clone();
+                let source = CaptureSource {
+                    uuid: uuid.clone().into(),
+                    kind: candidate.kind,
+                    label: candidate.label,
+                };
+                discovered.insert(
+                    uuid,
+                    RegisteredSource {
+                        source,
+                        provider_id: candidate.provider_id,
+                    },
+                );
+            }
+            uuid_by_key.retain(|key, _| active_keys.contains(key));
+
+            let mut statuses = vec![CaptureSourceStatus {
+                kind: CaptureKind::Webcam,
+                supported: true,
+                error: None,
+            }];
+            statuses.extend(screens.statuses);
+
+            let mut events = Vec::new();
+            for (uuid, registered) in &discovered {
+                match previous.get(uuid) {
+                    None => events.push(CaptureSourceDiscoveryEvent {
+                        change: SourceChange::Added,
+                        source: registered.source.clone(),
+                    }),
+                    Some(old) if old.source.label != registered.source.label => {
+                        events.push(CaptureSourceDiscoveryEvent {
+                            change: SourceChange::Updated,
+                            source: registered.source.clone(),
                         });
                     }
+                    Some(_) => {}
                 }
-                for (device_id, device) in &previous {
-                    if !discovered.contains_key(device_id) {
-                        events.push(CameraDiscoveryEvent {
-                            change: crate::model::CameraChange::Removed,
-                            device: device.clone(),
-                        });
-                    }
+            }
+            for (uuid, registered) in &previous {
+                if !discovered.contains_key(uuid) {
+                    events.push(CaptureSourceDiscoveryEvent {
+                        change: SourceChange::Removed,
+                        source: registered.source.clone(),
+                    });
                 }
-                *devices = discovered.clone();
-                for event in events {
-                    if state.inner.discovery_events.send(event).is_err() {
-                        // No event consumer is connected yet; the query remains current.
-                    }
-                }
+            }
+
+            if let Ok(mut sources) = state.inner.sources.write() {
+                *sources = discovered.clone();
             } else {
-                eprintln!("camera registry lock was poisoned; discovery stopped");
+                eprintln!("capture-source registry lock was poisoned; discovery stopped");
                 return;
+            }
+            if let Ok(mut current) = state.inner.source_statuses.write() {
+                *current = statuses;
+            } else {
+                eprintln!("capture-source status lock was poisoned; discovery stopped");
+                return;
+            }
+
+            for event in events {
+                if let CaptureKind::Webcam = event.source.kind {
+                    let camera_event = match event.change {
+                        SourceChange::Added => Some(CameraDiscoveryEvent {
+                            change: CameraChange::Added,
+                            device: CameraDevice {
+                                device_id: discovered
+                                    .get(event.source.uuid.as_str())
+                                    .map_or_else(String::new, |source| source.provider_id.clone()),
+                                name: event.source.label.clone(),
+                            },
+                        }),
+                        SourceChange::Updated => None,
+                        SourceChange::Removed => {
+                            previous.get(event.source.uuid.as_str()).map(|source| {
+                                CameraDiscoveryEvent {
+                                    change: CameraChange::Removed,
+                                    device: CameraDevice {
+                                        device_id: source.provider_id.clone(),
+                                        name: source.source.label.clone(),
+                                    },
+                                }
+                            })
+                        }
+                    };
+                    if let Some(camera_event) = camera_event {
+                        let _ = state.inner.camera_discovery_events.send(camera_event);
+                    }
+                }
+                let _ = state.inner.discovery_events.send(event);
             }
             previous = discovered;
             tokio::time::sleep(Duration::from_secs(3)).await;

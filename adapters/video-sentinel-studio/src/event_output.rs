@@ -6,7 +6,7 @@ use lapin::{
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
-use crate::model::CameraDiscoveryEvent;
+use crate::model::CaptureSourceDiscoveryEvent;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
 #[value(rename_all = "kebab-case")]
@@ -20,7 +20,7 @@ pub enum EventOutputMode {
 
 pub async fn start_event_output(
     mode: EventOutputMode,
-    mut receiver: broadcast::Receiver<CameraDiscoveryEvent>,
+    mut receiver: broadcast::Receiver<CaptureSourceDiscoveryEvent>,
     rabbitmq_uri: Option<String>,
     exchange: String,
 ) -> Result<Option<JoinHandle<Result<(), String>>>, String> {
@@ -29,8 +29,9 @@ pub async fn start_event_output(
         EventOutputMode::ConsoleOut => Ok(Some(tokio::spawn(async move {
             loop {
                 let event = receive_event(&mut receiver).await?;
-                let json = serde_json::to_string(&event)
-                    .map_err(|error| format!("failed to serialize camera event: {error}"))?;
+                let json = serde_json::to_string(&event).map_err(|error| {
+                    format!("failed to serialize capture-source event: {error}")
+                })?;
                 println!("{json}");
             }
         }))),
@@ -74,16 +75,16 @@ pub async fn start_event_output(
 async fn publish_events(
     channel: &Channel,
     exchange: &str,
-    receiver: &mut broadcast::Receiver<CameraDiscoveryEvent>,
+    receiver: &mut broadcast::Receiver<CaptureSourceDiscoveryEvent>,
 ) -> Result<(), String> {
     loop {
         let event = receive_event(receiver).await?;
         let payload = serde_json::to_vec(&event)
-            .map_err(|error| format!("failed to serialize camera event: {error}"))?;
+            .map_err(|error| format!("failed to serialize capture-source event: {error}"))?;
         let confirmation = channel
             .basic_publish(
                 exchange.to_owned().into(),
-                "camera.discovery".into(),
+                "capture.source.discovery".into(),
                 BasicPublishOptions {
                     mandatory: true,
                     ..BasicPublishOptions::default()
@@ -94,25 +95,25 @@ async fn publish_events(
                     .with_delivery_mode(2),
             )
             .await
-            .map_err(|error| format!("failed to publish RabbitMQ camera event: {error}"))?
+            .map_err(|error| format!("failed to publish capture-source event: {error}"))?
             .await
-            .map_err(|error| format!("RabbitMQ camera event was not confirmed: {error}"))?;
+            .map_err(|error| format!("RabbitMQ capture-source event was not confirmed: {error}"))?;
         if !matches!(confirmation, Confirmation::Ack(None)) {
-            return Err("RabbitMQ did not confirm or route a camera event".to_owned());
+            return Err("RabbitMQ did not confirm or route a capture-source event".to_owned());
         }
     }
 }
 
 async fn receive_event(
-    receiver: &mut broadcast::Receiver<CameraDiscoveryEvent>,
-) -> Result<CameraDiscoveryEvent, String> {
+    receiver: &mut broadcast::Receiver<CaptureSourceDiscoveryEvent>,
+) -> Result<CaptureSourceDiscoveryEvent, String> {
     match receiver.recv().await {
         Ok(event) => Ok(event),
         Err(broadcast::error::RecvError::Lagged(count)) => Err(format!(
-            "camera event output lagged and missed {count} event(s)"
+            "capture-source event output lagged and missed {count} event(s)"
         )),
         Err(broadcast::error::RecvError::Closed) => {
-            Err("camera event channel closed unexpectedly".to_owned())
+            Err("capture-source event channel closed unexpectedly".to_owned())
         }
     }
 }

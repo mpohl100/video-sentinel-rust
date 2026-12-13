@@ -10,6 +10,7 @@ mod camera;
 mod control;
 mod event_output;
 mod model;
+mod screen_capture;
 mod state;
 mod whip;
 
@@ -31,7 +32,7 @@ use tokio::net::TcpListener;
 use control::{StudioSchema, create_schema};
 use event_output::{EventOutputMode, start_event_output};
 use model::Platform;
-use state::{StudioState, start_camera_discovery};
+use state::{StudioState, start_capture_source_discovery};
 
 #[derive(Parser)]
 #[command(name = "video-sentinel-studio")]
@@ -51,7 +52,7 @@ struct CliArgs {
     #[arg(long)]
     rabbitmq_uri: Option<String>,
 
-    #[arg(long, default_value = "video-sentinel.camera-discovery")]
+    #[arg(long, default_value = "video-sentinel.capture-source-discovery")]
     rabbitmq_exchange: String,
 
     #[arg(long, default_value = "video-sentinel-previews")]
@@ -105,7 +106,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let address = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), args.port);
     let listener = TcpListener::bind(address).await?;
     eprintln!("Video Sentinel Studio GraphQL: http://{address}/graphql");
-    let discovery = start_camera_discovery(state);
+    let discovery = start_capture_source_discovery(state);
     let server = axum::serve(listener, app).into_future();
     tokio::pin!(server);
 
@@ -114,7 +115,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             result = &mut server => result.map_err(Box::<dyn Error>::from),
             output = &mut output_task => {
                 match output {
-                    Ok(Ok(())) => Err("camera event output stopped unexpectedly".into()),
+                    Ok(Ok(())) => Err("capture-source event output stopped unexpectedly".into()),
                     Ok(Err(error)) => Err(error.into()),
                     Err(error) => Err(format!("camera event output task failed: {error}").into()),
                 }

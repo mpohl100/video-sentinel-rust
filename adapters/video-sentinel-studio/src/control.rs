@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -17,9 +17,11 @@ use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSampl
 
 use crate::camera;
 use crate::model::{
-    CamSession, CameraDevice, CameraDiscoveryEvent, PreviewOutputMode, WebcamSession,
+    CamSession, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSession, CaptureSource,
+    CaptureSourceDiscoveryEvent, CaptureSourceStatus, PreviewArtifact, PreviewOutputMode,
+    WebcamPreviewSettings, WebcamSession,
 };
-use crate::state::{RunningSession, StudioState};
+use crate::state::{RegisteredSource, RunningSession, StudioState};
 use crate::whip::WhipSession;
 
 pub type StudioSchema = Schema<QueryRoot, MutationRoot, SubscriptionRoot>;
@@ -41,14 +43,30 @@ impl QueryRoot {
         studio_state(ctx)?.cameras().map_err(Error::new)
     }
 
+    #[allow(clippy::unused_async)]
+    async fn capture_sources(&self, ctx: &Context<'_>) -> Result<Vec<CaptureSource>> {
+        studio_state(ctx)?.capture_sources().map_err(Error::new)
+    }
+
+    #[allow(clippy::unused_async)]
+    async fn capture_source_statuses(&self, ctx: &Context<'_>) -> Result<Vec<CaptureSourceStatus>> {
+        studio_state(ctx)?.source_statuses().map_err(Error::new)
+    }
+
     async fn webcam_sessions(&self, ctx: &Context<'_>) -> Result<Vec<WebcamSession>> {
         let state = studio_state(ctx)?;
         let sessions = state.inner.sessions.lock().await;
         let mut results = Vec::with_capacity(sessions.len());
         for (session_id, session) in sessions.iter() {
+            if session.source.kind != CaptureKind::Webcam {
+                continue;
+            }
             results.push(WebcamSession {
                 session_id: session_id.clone(),
-                device_id: session.device_id.clone(),
+                device_id: session.provider_id.clone(),
+                source_uuid: session.source.uuid.clone(),
+                kind: session.source.kind,
+                label: session.source.label.clone(),
                 preview_output_mode: session.preview_output_mode,
                 whep_url: session.whep_url.clone(),
                 active: !session.task.is_finished(),
@@ -63,20 +81,61 @@ impl QueryRoot {
         Ok(results)
     }
 
+    async fn capture_sessions(&self, ctx: &Context<'_>) -> Result<Vec<CaptureSession>> {
+        let state = studio_state(ctx)?;
+        let sessions = state.inner.sessions.lock().await;
+        let mut results = Vec::with_capacity(sessions.len());
+        for (session_id, session) in sessions.iter() {
+            results.push(CaptureSession {
+                session_id: session_id.clone(),
+                source_uuid: session.source.uuid.clone(),
+                kind: session.source.kind,
+                label: session.source.label.clone(),
+                preview_output_mode: session.preview_output_mode,
+                whep_url: session.whep_url.clone(),
+                active: !session.task.is_finished(),
+                last_error: session
+                    .last_error
+                    .lock()
+                    .map_err(|_| Error::new("capture-session error lock was poisoned"))?
+                    .clone(),
+            });
+        }
+        results.sort_by(|left, right| left.session_id.cmp(&right.session_id));
+        Ok(results)
+    }
+
     async fn preview_files(&self, ctx: &Context<'_>, session_id: ID) -> Result<Vec<String>> {
         let state = studio_state(ctx)?;
         let sessions = state.inner.sessions.lock().await;
         let session = sessions
             .get(session_id.as_str())
             .ok_or_else(|| Error::new("webcam session was not found"))?;
-        let files = session
-            .preview_files
+        let artifacts = session
+            .preview_artifacts
             .lock()
             .map_err(|_| Error::new("preview-file registry lock was poisoned"))?;
-        Ok(files
+        Ok(artifacts
             .iter()
-            .map(|path| path.to_string_lossy().into_owned())
+            .map(|artifact| artifact.path.clone())
             .collect())
+    }
+
+    async fn preview_artifacts(
+        &self,
+        ctx: &Context<'_>,
+        session_id: ID,
+    ) -> Result<Vec<PreviewArtifact>> {
+        let state = studio_state(ctx)?;
+        let sessions = state.inner.sessions.lock().await;
+        let session = sessions
+            .get(session_id.as_str())
+            .ok_or_else(|| Error::new("capture session was not found"))?;
+        let artifacts = session
+            .preview_artifacts
+            .lock()
+            .map_err(|_| Error::new("preview-file registry lock was poisoned"))?;
+        Ok(artifacts.iter().cloned().collect())
     }
 }
 
@@ -87,196 +146,291 @@ impl MutationRoot {
         ctx: &Context<'_>,
         device_id: ID,
         session_id: ID,
-        session: CamSession,
+        session: WebcamPreviewSettings,
         #[graphql(name = "whipUrl")] publish_endpoint: Option<String>,
         #[graphql(name = "whepUrl")] receive_endpoint: Option<String>,
     ) -> Result<WebcamSession> {
         let state = studio_state(ctx)?;
-        validate_session(&session)?;
-
-        if !state
-            .cameras()
+        let source = state
+            .source_by_provider_id(CaptureKind::Webcam, device_id.as_str())
             .map_err(Error::new)?
-            .iter()
-            .any(|camera| camera.device_id == device_id.as_str())
-        {
-            return Err(Error::new("camera is not currently available"));
-        }
-
-        {
-            let sessions = state.inner.sessions.lock().await;
-            if sessions.contains_key(session_id.as_str()) {
-                return Err(Error::new("webcam session already exists"));
-            }
-        }
-
-        let mut whip = match session.preview_output_mode {
-            PreviewOutputMode::WebRtc => {
-                let url = publish_endpoint
-                    .as_deref()
-                    .ok_or_else(|| Error::new("whipUrl is required for WEB_RTC output"))?;
-                let receive_url = receive_endpoint
-                    .as_deref()
-                    .ok_or_else(|| Error::new("whepUrl is required for WEB_RTC output"))?;
-                let parsed_whep_url = reqwest::Url::parse(receive_url)
-                    .map_err(|error| Error::new(format!("invalid WHEP URL: {error}")))?;
-                if !matches!(parsed_whep_url.scheme(), "http" | "https") {
-                    return Err(Error::new("WHEP URL must use http or https"));
-                }
-                let url = reqwest::Url::parse(url)
-                    .map_err(|error| Error::new(format!("invalid WHIP URL: {error}")))?;
-                if !matches!(url.scheme(), "http" | "https") {
-                    return Err(Error::new("WHIP URL must use http or https"));
-                }
-                Some(
-                    WhipSession::connect(
-                        url,
-                        session_id.as_str(),
-                        &state.inner.ice_server_urls,
-                        &state.inner.turn_username,
-                        &state.inner.turn_credential,
-                    )
-                    .await
-                    .map_err(Error::new)?,
-                )
-            }
-            PreviewOutputMode::PngFile => {
-                if publish_endpoint.is_some() || receive_endpoint.is_some() {
-                    return Err(Error::new(
-                        "whipUrl and whepUrl are only valid for WEB_RTC output",
-                    ));
-                }
-                None
-            }
-        };
-
-        let session_output_dir = if session.preview_output_mode == PreviewOutputMode::PngFile {
-            let directory = state.inner.preview_dir.join(Uuid::new_v4().to_string());
-            fs::create_dir_all(&directory).map_err(|error| {
-                Error::new(format!("failed to create preview directory: {error}"))
-            })?;
-            Some(directory)
-        } else {
-            None
-        };
-
-        let stop = Arc::new(AtomicBool::new(false));
-        let preview_files = Arc::new(Mutex::new(VecDeque::new()));
-        let last_error = Arc::new(Mutex::new(None));
-        let (ready_sender, ready_receiver) = oneshot::channel();
-        let runtime = tokio::runtime::Handle::current();
-        let device_id_string = device_id.to_string();
-        let session_id_string = session_id.to_string();
-        let platform = state.inner.platform;
-        let session_config = session.clone();
-        let output_dir = session_output_dir.clone();
-        let worker_files = Arc::clone(&preview_files);
-        let worker_stop = Arc::clone(&stop);
-        let worker_error = Arc::clone(&last_error);
-        let track = whip.as_ref().map(|publisher| Arc::clone(&publisher.track));
-        let task = tokio::task::spawn_blocking(move || {
-            let result = run_capture(
-                &device_id_string,
-                platform,
-                &session_config,
-                output_dir.as_deref(),
-                worker_files.as_ref(),
-                worker_stop.as_ref(),
-                track.as_deref(),
-                &runtime,
-                ready_sender,
-            );
-            if let Err(error) = &result {
-                eprintln!("webcam session {session_id_string} stopped: {error}");
-                match worker_error.lock() {
-                    Ok(mut last_error) => *last_error = Some(error.clone()),
-                    Err(_) => eprintln!("webcam-session error lock was poisoned"),
-                }
-            }
-            result
-        });
-
-        match ready_receiver.await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                if let Some(publisher) = whip.take()
-                    && let Err(close_error) = publisher.close().await
-                {
-                    return Err(Error::new(format!("{error}; additionally, {close_error}")));
-                }
-                return Err(Error::new(error));
-            }
-            Err(_) => {
-                if let Some(publisher) = whip.take()
-                    && let Err(close_error) = publisher.close().await
-                {
-                    return Err(Error::new(format!(
-                        "webcam capture worker stopped during startup; additionally, {close_error}"
-                    )));
-                }
-                return Err(Error::new("webcam capture worker stopped during startup"));
-            }
-        }
-
-        let session_info = WebcamSession {
-            session_id: session_id.to_string(),
-            device_id: device_id.to_string(),
+            .ok_or_else(|| Error::new("camera is not currently available"))?;
+        let session = CamSession {
+            kind: CaptureKind::Webcam,
+            uuid: source.source.uuid.clone(),
+            label: source.source.label.clone(),
+            num_preview_frames_per_second: session.num_preview_frames_per_second,
+            preview_frame_width: session.preview_frame_width,
             preview_output_mode: session.preview_output_mode,
-            active: true,
-            last_error: None,
-            whep_url: receive_endpoint.clone(),
+            preview_num_retain_files: session.preview_num_retain_files,
         };
-        let mut sessions = state.inner.sessions.lock().await;
-        if sessions.contains_key(session_id.as_str()) {
-            stop.store(true, Ordering::Release);
-            drop(sessions);
-            let _ = task.await;
-            if let Some(publisher) = whip {
-                publisher.close().await.map_err(|error| {
-                    Error::new(format!("webcam session already exists; {error}"))
-                })?;
-            }
-            return Err(Error::new("webcam session already exists"));
+        let capture_session = connect_capture_session(
+            state,
+            source,
+            session_id,
+            session,
+            publish_endpoint,
+            receive_endpoint,
+        )
+        .await?;
+        Ok(WebcamSession {
+            session_id: capture_session.session_id,
+            device_id: device_id.to_string(),
+            source_uuid: capture_session.source_uuid,
+            kind: capture_session.kind,
+            label: capture_session.label,
+            preview_output_mode: capture_session.preview_output_mode,
+            active: capture_session.active,
+            last_error: capture_session.last_error,
+            whep_url: capture_session.whep_url,
+        })
+    }
+
+    async fn connect_source(
+        &self,
+        ctx: &Context<'_>,
+        session_id: ID,
+        session: CamSession,
+        #[graphql(name = "whipUrl")] publish_endpoint: Option<String>,
+        #[graphql(name = "whepUrl")] receive_endpoint: Option<String>,
+    ) -> Result<CaptureSession> {
+        let state = studio_state(ctx)?;
+        validate_session(&session)?;
+        let source = state
+            .source_by_uuid(session.uuid.as_str())
+            .map_err(Error::new)?
+            .ok_or_else(|| Error::new("capture source is not currently available"))?;
+        if source.source.kind != session.kind {
+            return Err(Error::new(
+                "capture source kind does not match the selected UUID",
+            ));
         }
-        sessions.insert(
-            session_id.to_string(),
-            RunningSession {
-                device_id: device_id.to_string(),
-                preview_output_mode: session.preview_output_mode,
-                whep_url: receive_endpoint.clone(),
-                stop,
-                task,
-                whip,
-                preview_files,
-                last_error,
-            },
-        );
-        Ok(session_info)
+        if source.source.label != session.label {
+            return Err(Error::new(
+                "capture source label is stale or does not match the selected UUID",
+            ));
+        }
+        connect_capture_session(
+            state,
+            source,
+            session_id,
+            session,
+            publish_endpoint,
+            receive_endpoint,
+        )
+        .await
     }
 
     async fn disconnect_webcam(&self, ctx: &Context<'_>, session_id: ID) -> Result<bool> {
-        let state = studio_state(ctx)?;
-        let session = state
-            .inner
-            .sessions
-            .lock()
-            .await
-            .remove(session_id.as_str());
-        let Some(session) = session else {
-            return Ok(false);
-        };
-        session.stop.store(true, Ordering::Release);
-        let worker_result = match session.task.await {
-            Ok(result) => result,
-            Err(error) => Err(format!("webcam capture worker failed: {error}")),
-        };
-        let publisher_result = match session.whip {
-            Some(publisher) => publisher.close().await,
-            None => Ok(()),
-        };
-        worker_result.map_err(Error::new)?;
-        publisher_result.map_err(Error::new)?;
-        Ok(true)
+        disconnect_capture_session(studio_state(ctx)?, session_id.as_str()).await
+    }
+
+    async fn disconnect_source(&self, ctx: &Context<'_>, session_id: ID) -> Result<bool> {
+        disconnect_capture_session(studio_state(ctx)?, session_id.as_str()).await
+    }
+}
+
+async fn disconnect_capture_session(state: StudioState, session_id: &str) -> Result<bool> {
+    let session = state.inner.sessions.lock().await.remove(session_id);
+    let Some(session) = session else {
+        return Ok(false);
+    };
+    session.stop.store(true, Ordering::Release);
+    let worker_result = match session.task.await {
+        Ok(result) => result,
+        Err(error) => Err(format!("webcam capture worker failed: {error}")),
+    };
+    let publisher_result = match session.whip {
+        Some(publisher) => publisher.close().await,
+        None => Ok(()),
+    };
+    worker_result.map_err(Error::new)?;
+    publisher_result.map_err(Error::new)?;
+    Ok(true)
+}
+
+async fn connect_capture_session(
+    state: StudioState,
+    source: RegisteredSource,
+    session_id: ID,
+    session: CamSession,
+    publish_endpoint: Option<String>,
+    receive_endpoint: Option<String>,
+) -> Result<CaptureSession> {
+    validate_session(&session)?;
+    if source.source.kind != session.kind || source.source.uuid != session.uuid {
+        return Err(Error::new(
+            "capture source identity does not match the session",
+        ));
+    }
+
+    {
+        let sessions = state.inner.sessions.lock().await;
+        if sessions.contains_key(session_id.as_str()) {
+            return Err(Error::new("capture session already exists"));
+        }
+    }
+
+    let mut whip = match session.preview_output_mode {
+        PreviewOutputMode::WebRtc => {
+            let url = publish_endpoint
+                .as_deref()
+                .ok_or_else(|| Error::new("whipUrl is required for WEB_RTC output"))?;
+            let receive_url = receive_endpoint
+                .as_deref()
+                .ok_or_else(|| Error::new("whepUrl is required for WEB_RTC output"))?;
+            let parsed_whep_url = reqwest::Url::parse(receive_url)
+                .map_err(|error| Error::new(format!("invalid WHEP URL: {error}")))?;
+            if !matches!(parsed_whep_url.scheme(), "http" | "https") {
+                return Err(Error::new("WHEP URL must use http or https"));
+            }
+            let url = reqwest::Url::parse(url)
+                .map_err(|error| Error::new(format!("invalid WHIP URL: {error}")))?;
+            if !matches!(url.scheme(), "http" | "https") {
+                return Err(Error::new("WHIP URL must use http or https"));
+            }
+            Some(
+                WhipSession::connect(
+                    url,
+                    session_id.as_str(),
+                    &state.inner.ice_server_urls,
+                    &state.inner.turn_username,
+                    &state.inner.turn_credential,
+                )
+                .await
+                .map_err(Error::new)?,
+            )
+        }
+        PreviewOutputMode::PngFile => {
+            if publish_endpoint.is_some() || receive_endpoint.is_some() {
+                return Err(Error::new(
+                    "whipUrl and whepUrl are only valid for WEB_RTC output",
+                ));
+            }
+            None
+        }
+    };
+
+    let session_output_dir = if session.preview_output_mode == PreviewOutputMode::PngFile {
+        let directory = state.inner.preview_dir.join(Uuid::new_v4().to_string());
+        fs::create_dir_all(&directory)
+            .map_err(|error| Error::new(format!("failed to create preview directory: {error}")))?;
+        Some(directory)
+    } else {
+        None
+    };
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let preview_artifacts = Arc::new(Mutex::new(VecDeque::new()));
+    let last_error = Arc::new(Mutex::new(None));
+    let (ready_sender, ready_receiver) = oneshot::channel();
+    let runtime = tokio::runtime::Handle::current();
+    let session_id_string = session_id.to_string();
+    let platform = state.inner.platform;
+    let session_config = session.clone();
+    let output_dir = session_output_dir.clone();
+    let worker_source = source.clone();
+    let worker_artifacts = Arc::clone(&preview_artifacts);
+    let worker_stop = Arc::clone(&stop);
+    let worker_error = Arc::clone(&last_error);
+    let track = whip.as_ref().map(|publisher| Arc::clone(&publisher.track));
+    let task = tokio::task::spawn_blocking(move || {
+        let result = run_capture(
+            &worker_source,
+            platform,
+            &session_config,
+            output_dir.as_deref(),
+            worker_artifacts.as_ref(),
+            worker_stop.as_ref(),
+            track.as_deref(),
+            &runtime,
+            ready_sender,
+        );
+        if let Err(error) = &result {
+            eprintln!("capture session {session_id_string} stopped: {error}");
+            match worker_error.lock() {
+                Ok(mut last_error) => *last_error = Some(error.clone()),
+                Err(_) => eprintln!("capture-session error lock was poisoned"),
+            }
+        }
+        result
+    });
+
+    match ready_receiver.await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            let error = cleanup_failed_preview_directory(error, session_output_dir.as_deref());
+            if let Some(publisher) = whip.take()
+                && let Err(close_error) = publisher.close().await
+            {
+                return Err(Error::new(format!("{error}; additionally, {close_error}")));
+            }
+            return Err(Error::new(error));
+        }
+        Err(_) => {
+            let error = cleanup_failed_preview_directory(
+                "capture worker stopped during startup".to_owned(),
+                session_output_dir.as_deref(),
+            );
+            if let Some(publisher) = whip.take()
+                && let Err(close_error) = publisher.close().await
+            {
+                return Err(Error::new(format!("{error}; additionally, {close_error}")));
+            }
+            return Err(Error::new(error));
+        }
+    }
+
+    let session_info = CaptureSession {
+        session_id: session_id.to_string(),
+        source_uuid: source.source.uuid.clone(),
+        kind: source.source.kind,
+        label: source.source.label.clone(),
+        preview_output_mode: session.preview_output_mode,
+        active: true,
+        last_error: None,
+        whep_url: receive_endpoint.clone(),
+    };
+    let mut sessions = state.inner.sessions.lock().await;
+    if sessions.contains_key(session_id.as_str()) {
+        stop.store(true, Ordering::Release);
+        drop(sessions);
+        let _ = task.await;
+        if let Some(publisher) = whip {
+            publisher
+                .close()
+                .await
+                .map_err(|error| Error::new(format!("capture session already exists; {error}")))?;
+        }
+        return Err(Error::new("capture session already exists"));
+    }
+    sessions.insert(
+        session_id.to_string(),
+        RunningSession {
+            source: source.source,
+            provider_id: source.provider_id,
+            preview_output_mode: session.preview_output_mode,
+            whep_url: receive_endpoint,
+            stop,
+            task,
+            whip,
+            preview_artifacts,
+            last_error,
+        },
+    );
+    Ok(session_info)
+}
+
+fn cleanup_failed_preview_directory(message: String, directory: Option<&Path>) -> String {
+    let Some(directory) = directory else {
+        return message;
+    };
+    match fs::remove_dir(directory) {
+        Ok(()) => message,
+        Err(error) => format!(
+            "{message}; additionally, failed to remove empty preview directory {}: {error}",
+            directory.display()
+        ),
     }
 }
 
@@ -288,14 +442,21 @@ impl SubscriptionRoot {
         ctx: &Context<'_>,
     ) -> Result<impl Stream<Item = Result<CameraDiscoveryEvent>>> {
         let state = studio_state(ctx)?;
-        let devices = state
+        let sources = state
             .inner
-            .devices
+            .sources
             .read()
-            .map_err(|_| Error::new("camera registry lock was poisoned"))?;
-        let receiver = state.subscribe_discovery();
-        let initial_devices: Vec<_> = devices.values().cloned().collect();
-        drop(devices);
+            .map_err(|_| Error::new("capture-source registry lock was poisoned"))?;
+        let receiver = state.subscribe_camera_discovery();
+        let initial_devices: Vec<_> = sources
+            .values()
+            .filter(|registered| registered.source.kind == CaptureKind::Webcam)
+            .map(|registered| CameraDevice {
+                device_id: registered.provider_id.clone(),
+                name: registered.source.label.clone(),
+            })
+            .collect();
+        drop(sources);
         Ok(stream::unfold(
             (receiver, initial_devices.into_iter()),
             |(mut receiver, mut initial_devices)| async move {
@@ -321,6 +482,49 @@ impl SubscriptionRoot {
             },
         ))
     }
+
+    #[allow(clippy::unused_async)]
+    async fn source_discovery(
+        &self,
+        ctx: &Context<'_>,
+    ) -> Result<impl Stream<Item = Result<CaptureSourceDiscoveryEvent>>> {
+        let state = studio_state(ctx)?;
+        let sources = state
+            .inner
+            .sources
+            .read()
+            .map_err(|_| Error::new("capture-source registry lock was poisoned"))?;
+        let receiver = state.subscribe_discovery();
+        let initial_sources: Vec<_> = sources
+            .values()
+            .map(|registered| registered.source.clone())
+            .collect();
+        drop(sources);
+        Ok(stream::unfold(
+            (receiver, initial_sources.into_iter()),
+            |(mut receiver, mut initial_sources)| async move {
+                if let Some(source) = initial_sources.next() {
+                    return Some((
+                        Ok(CaptureSourceDiscoveryEvent {
+                            change: crate::model::SourceChange::Added,
+                            source,
+                        }),
+                        (receiver, initial_sources),
+                    ));
+                }
+                match receiver.recv().await {
+                    Ok(event) => Some((Ok(event), (receiver, initial_sources))),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(count)) => Some((
+                        Err(Error::new(format!(
+                            "source discovery subscription lagged and missed {count} event(s)"
+                        ))),
+                        (receiver, initial_sources),
+                    )),
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => None,
+                }
+            },
+        ))
+    }
 }
 
 fn studio_state(ctx: &Context<'_>) -> Result<StudioState> {
@@ -330,6 +534,14 @@ fn studio_state(ctx: &Context<'_>) -> Result<StudioState> {
 }
 
 fn validate_session(session: &CamSession) -> Result<()> {
+    Uuid::parse_str(session.uuid.as_str())
+        .map_err(|error| Error::new(format!("uuid must be a valid UUID: {error}")))?;
+    if session.label.trim().is_empty() {
+        return Err(Error::new("label must not be empty"));
+    }
+    if session.label.chars().count() > 180 {
+        return Err(Error::new("label must not exceed 180 characters"));
+    }
     let max_fps = match session.preview_output_mode {
         PreviewOutputMode::WebRtc => 30,
         PreviewOutputMode::PngFile => 60,
@@ -367,21 +579,41 @@ fn validate_session(session: &CamSession) -> Result<()> {
 
 #[allow(clippy::too_many_arguments)]
 fn run_capture(
-    device_id: &str,
+    source: &RegisteredSource,
     platform: crate::model::Platform,
     session: &CamSession,
     output_dir: Option<&Path>,
-    preview_files: &Mutex<VecDeque<PathBuf>>,
+    preview_artifacts: &Mutex<VecDeque<PreviewArtifact>>,
     stop: &AtomicBool,
     track: Option<&TrackLocalStaticSample>,
     runtime: &tokio::runtime::Handle,
     ready: oneshot::Sender<Result<(), String>>,
 ) -> Result<(), String> {
-    let mut capture = match camera::open_camera(device_id, platform) {
-        Ok(capture) => capture,
-        Err(error) => {
-            let _ = ready.send(Err(error.clone()));
-            return Err(error);
+    let mut ready = Some(ready);
+    let mut camera_capture = if source.source.kind == CaptureKind::Webcam {
+        match camera::open_camera(&source.provider_id, platform) {
+            Ok(capture) => Some(capture),
+            Err(error) => {
+                if let Some(sender) = ready.take() {
+                    let _ = sender.send(Err(error.clone()));
+                }
+                return Err(error);
+            }
+        }
+    } else {
+        None
+    };
+    let screen_target = if source.source.kind == CaptureKind::Webcam {
+        None
+    } else {
+        match crate::screen_capture::open_screen_source(source.source.kind, &source.provider_id) {
+            Ok(target) => Some(target),
+            Err(error) => {
+                if let Some(sender) = ready.take() {
+                    let _ = sender.send(Err(error.clone()));
+                }
+                return Err(error);
+            }
         }
     };
 
@@ -396,27 +628,43 @@ fn run_capture(
             Ok(encoder) => Some(encoder),
             Err(error) => {
                 let message = format!("failed to initialize H.264 encoder: {error}");
-                let _ = ready.send(Err(message.clone()));
+                if let Some(sender) = ready.take() {
+                    let _ = sender.send(Err(message.clone()));
+                }
                 return Err(message);
             }
         }
     } else {
         None
     };
-    let mut ready = Some(ready);
     let frame_period =
         Duration::from_secs_f64(1.0 / f64::from(session.num_preview_frames_per_second));
     let mut next_index = 0_u64;
     while !stop.load(Ordering::Acquire) {
         let next_frame_time = Instant::now() + frame_period;
-        let frame = match camera::read_preview_frame(
-            &mut capture,
-            session.preview_frame_width,
-            session.preview_output_mode == PreviewOutputMode::WebRtc,
-        ) {
+        let frame_result = if let Some(capture) = camera_capture.as_mut() {
+            camera::read_preview_frame(
+                capture,
+                session.preview_frame_width,
+                session.preview_output_mode == PreviewOutputMode::WebRtc,
+            )
+        } else if let Some(target) = screen_target.as_ref() {
+            target
+                .read_preview_frame(
+                    session.preview_frame_width,
+                    session.preview_output_mode == PreviewOutputMode::WebRtc,
+                )
+                .map(Some)
+        } else {
+            Err("capture session has no source backend".to_owned())
+        };
+        let frame = match frame_result {
             Ok(Some(frame)) => frame,
             Ok(None) => {
-                let error = format!("camera {device_id} stopped producing frames");
+                let error = format!(
+                    "capture source {} stopped producing frames",
+                    source.source.uuid.as_str()
+                );
                 if let Some(sender) = ready.take() {
                     let _ = sender.send(Err(error.clone()));
                 }
@@ -445,7 +693,25 @@ fn run_capture(
         if let Some(directory) = output_dir {
             let path = directory.join(format!("{next_index:012}.png"));
             camera::write_png(&path, &frame)?;
-            retain_preview_file(preview_files, path, session.preview_num_retain_files)?;
+            let frame_index = i32::try_from(next_index)
+                .map_err(|error| format!("preview frame index is out of range: {error}"))?;
+            let captured_at_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|error| format!("system clock is before the Unix epoch: {error}"))?
+                .as_secs_f64()
+                * 1000.0;
+            retain_preview_file(
+                preview_artifacts,
+                PreviewArtifact {
+                    source_uuid: source.source.uuid.clone(),
+                    kind: source.source.kind,
+                    label: source.source.label.clone(),
+                    path: path.to_string_lossy().into_owned(),
+                    frame_index,
+                    captured_at_ms,
+                },
+                session.preview_num_retain_files,
+            )?;
         }
 
         if let (Some(encoder), Some(track)) = (encoder.as_mut(), track) {
@@ -467,7 +733,7 @@ fn run_capture(
             if !h264_frame.is_empty() {
                 runtime
                     .block_on(WhipSession::write_sample(track, h264_frame, frame_period))
-                    .map_err(|error| format!("failed to send webcam preview: {error}"))?;
+                    .map_err(|error| format!("failed to send capture preview: {error}"))?;
             }
         }
 
@@ -480,21 +746,18 @@ fn run_capture(
 }
 
 fn retain_preview_file(
-    preview_files: &Mutex<VecDeque<PathBuf>>,
-    path: PathBuf,
+    preview_artifacts: &Mutex<VecDeque<PreviewArtifact>>,
+    artifact: PreviewArtifact,
     max_files: usize,
 ) -> Result<(), String> {
-    let mut retained = preview_files
+    let mut retained = preview_artifacts
         .lock()
         .map_err(|_| "preview-file registry lock was poisoned".to_owned())?;
-    retained.push_back(path);
+    retained.push_back(artifact);
     while retained.len() > max_files {
         if let Some(oldest) = retained.pop_front() {
-            fs::remove_file(&oldest).map_err(|error| {
-                format!(
-                    "failed to remove expired preview {}: {error}",
-                    oldest.display()
-                )
+            fs::remove_file(&oldest.path).map_err(|error| {
+                format!("failed to remove expired preview {}: {error}", oldest.path)
             })?;
         }
     }
@@ -508,10 +771,12 @@ mod tests {
     use std::sync::Mutex;
 
     use super::{
-        CamSession, PreviewOutputMode, create_schema, retain_preview_file, validate_session,
+        CamSession, PreviewArtifact, PreviewOutputMode, cleanup_failed_preview_directory,
+        create_schema, retain_preview_file, validate_session,
     };
-    use crate::model::Platform;
+    use crate::model::{CaptureKind, Platform};
     use crate::state::StudioState;
+    use async_graphql::ID;
 
     #[test]
     fn public_schema_contains_the_camera_discovery_and_control_contract() {
@@ -527,12 +792,22 @@ mod tests {
         let public_sdl = include_str!("../schema.graphql");
         for field in [
             "cameraDiscovery: CameraDiscoveryEvent!",
+            "sourceDiscovery: CaptureSourceDiscoveryEvent!",
+            "captureSources: [CaptureSource!]!",
+            "captureSourceStatuses: [CaptureSourceStatus!]!",
+            "captureSessions: [CaptureSession!]!",
+            "connectSource(",
+            "disconnectSource(sessionId: ID!): Boolean!",
             "connectWebcam(",
             "disconnectWebcam(sessionId: ID!): Boolean!",
             "previewFiles(sessionId: ID!): [String!]!",
             "whepUrl: String",
             "whipUrl: String",
             "input CamSession {",
+            "kind: CaptureKind!",
+            "uuid: ID!",
+            "label: String!",
+            "previewArtifacts(sessionId: ID!): [PreviewArtifact!]!",
             "numPreviewFramesPerSecond: Int!",
             "previewFrameWidth: Int!",
             "previewOutputMode: PreviewOutputMode!",
@@ -551,12 +826,31 @@ mod tests {
     #[test]
     fn rejects_invalid_preview_limits_and_accepts_png_without_web_rtc_constraints() {
         let valid_png = CamSession {
+            kind: CaptureKind::Webcam,
+            uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            label: "Camera 0".to_owned(),
             num_preview_frames_per_second: 1,
             preview_frame_width: 321,
             preview_output_mode: PreviewOutputMode::PngFile,
             preview_num_retain_files: 1,
         };
         assert!(validate_session(&valid_png).is_ok());
+
+        let invalid_uuid = CamSession {
+            uuid: ID::from("not-a-uuid"),
+            ..valid_png.clone()
+        };
+        assert!(validate_session(&invalid_uuid).is_err());
+        let invalid_label = CamSession {
+            label: " ".to_owned(),
+            ..valid_png.clone()
+        };
+        assert!(validate_session(&invalid_label).is_err());
+        let excessive_label = CamSession {
+            label: "x".repeat(181),
+            ..valid_png.clone()
+        };
+        assert!(validate_session(&excessive_label).is_err());
 
         let invalid_png = CamSession {
             preview_num_retain_files: 0,
@@ -565,7 +859,7 @@ mod tests {
         assert!(validate_session(&invalid_png).is_err());
         let invalid_rate = CamSession {
             num_preview_frames_per_second: 0,
-            ..valid_png
+            ..valid_png.clone()
         };
         assert!(validate_session(&invalid_rate).is_err());
         let invalid_webrtc = CamSession {
@@ -573,6 +867,7 @@ mod tests {
             preview_frame_width: 321,
             preview_output_mode: PreviewOutputMode::WebRtc,
             preview_num_retain_files: 0,
+            ..valid_png
         };
         assert!(validate_session(&invalid_webrtc).is_err());
     }
@@ -588,13 +883,36 @@ mod tests {
         fs::write(&second, []).unwrap();
         fs::write(&third, []).unwrap();
 
-        retain_preview_file(&retained, first.clone(), 2).unwrap();
-        retain_preview_file(&retained, second.clone(), 2).unwrap();
-        retain_preview_file(&retained, third.clone(), 2).unwrap();
+        let artifact = |path: &std::path::Path| PreviewArtifact {
+            source_uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            kind: CaptureKind::Webcam,
+            label: "Camera 0".to_owned(),
+            path: path.to_string_lossy().into_owned(),
+            frame_index: 0,
+            captured_at_ms: 0.0,
+        };
+        retain_preview_file(&retained, artifact(&first), 2).unwrap();
+        retain_preview_file(&retained, artifact(&second), 2).unwrap();
+        retain_preview_file(&retained, artifact(&third), 2).unwrap();
 
         assert!(!first.exists());
         assert!(second.exists());
         assert!(third.exists());
         assert_eq!(retained.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn failed_png_startup_removes_its_empty_preview_directory() {
+        let parent = tempfile::tempdir().unwrap();
+        let directory = parent.path().join("failed-session");
+        fs::create_dir(&directory).unwrap();
+
+        let message = cleanup_failed_preview_directory(
+            "capture failed".to_owned(),
+            Some(directory.as_path()),
+        );
+
+        assert_eq!(message, "capture failed");
+        assert!(!directory.exists());
     }
 }
