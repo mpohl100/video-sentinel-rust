@@ -1,0 +1,183 @@
+#![warn(clippy::pedantic)]
+#![allow(
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::too_many_lines,
+    clippy::unused_async_trait_impl
+)]
+
+mod camera;
+mod control;
+mod event_output;
+mod model;
+mod state;
+mod whip;
+
+use std::error::Error;
+use std::fs;
+use std::future::IntoFuture;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+
+use async_graphql::http::{GraphQLPlaygroundConfig, playground_source};
+use async_graphql_axum::{GraphQLRequest, GraphQLResponse, GraphQLSubscription};
+use axum::Router;
+use axum::extract::State;
+use axum::response::Html;
+use axum::routing::post;
+use clap::Parser;
+use tokio::net::TcpListener;
+
+use control::{StudioSchema, create_schema};
+use event_output::{EventOutputMode, start_event_output};
+use model::Platform;
+use state::{StudioState, start_camera_discovery};
+
+#[derive(Parser)]
+#[command(name = "video-sentinel-studio")]
+struct CliArgs {
+    #[arg(long, default_value_t = 8082)]
+    port: u16,
+
+    #[arg(long, default_value_t = 8)]
+    camera_index_limit: u32,
+
+    #[arg(long, value_enum, default_value = "auto")]
+    platform: Platform,
+
+    #[arg(long, value_enum, default_value = "graphql-subscription")]
+    output_mode: EventOutputMode,
+
+    #[arg(long)]
+    rabbitmq_uri: Option<String>,
+
+    #[arg(long, default_value = "video-sentinel.camera-discovery")]
+    rabbitmq_exchange: String,
+
+    #[arg(long, default_value = "video-sentinel-previews")]
+    preview_directory: PathBuf,
+
+    #[arg(long = "ice-server")]
+    ice_servers: Vec<String>,
+
+    #[arg(long, requires = "turn_credential")]
+    turn_username: Option<String>,
+
+    #[arg(long, requires = "turn_username")]
+    turn_credential: Option<String>,
+}
+
+#[tokio::main]
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("error: {error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn Error>> {
+    let args = CliArgs::parse();
+    validate_args(&args)?;
+
+    fs::create_dir_all(&args.preview_directory)?;
+    let preview_directory = fs::canonicalize(args.preview_directory)?;
+    let state = StudioState::new(
+        args.platform,
+        args.camera_index_limit,
+        preview_directory,
+        args.ice_servers,
+        args.turn_username.unwrap_or_default(),
+        args.turn_credential.unwrap_or_default(),
+    );
+    let event_output = start_event_output(
+        args.output_mode,
+        state.subscribe_discovery(),
+        args.rabbitmq_uri,
+        args.rabbitmq_exchange,
+    )
+    .await?;
+    let schema = create_schema(state.clone());
+    let app = Router::new()
+        .route("/graphql", post(graphql_handler).get(graphql_playground))
+        .route_service("/graphql/ws", GraphQLSubscription::new(schema.clone()))
+        .with_state(schema);
+
+    let address = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), args.port);
+    let listener = TcpListener::bind(address).await?;
+    eprintln!("Video Sentinel Studio GraphQL: http://{address}/graphql");
+    let discovery = start_camera_discovery(state);
+    let server = axum::serve(listener, app).into_future();
+    tokio::pin!(server);
+
+    let result = if let Some(mut output_task) = event_output {
+        tokio::select! {
+            result = &mut server => result.map_err(Box::<dyn Error>::from),
+            output = &mut output_task => {
+                match output {
+                    Ok(Ok(())) => Err("camera event output stopped unexpectedly".into()),
+                    Ok(Err(error)) => Err(error.into()),
+                    Err(error) => Err(format!("camera event output task failed: {error}").into()),
+                }
+            }
+        }
+    } else {
+        server.await.map_err(Box::<dyn Error>::from)
+    };
+
+    discovery.abort();
+    result
+}
+
+fn validate_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
+    if !(1..=256).contains(&args.camera_index_limit) {
+        return Err("--camera-index-limit must be between 1 and 256".into());
+    }
+    if args.output_mode == EventOutputMode::RabbitMq && args.rabbitmq_uri.is_none() {
+        return Err("--rabbitmq-uri is required for rabbitmq output".into());
+    }
+    if args.output_mode != EventOutputMode::RabbitMq && args.rabbitmq_uri.is_some() {
+        return Err("--rabbitmq-uri is only valid with --output-mode rabbitmq".into());
+    }
+    if args.turn_username.is_some() && args.ice_servers.is_empty() {
+        return Err(
+            "--turn-username and --turn-credential require at least one --ice-server".into(),
+        );
+    }
+    let requested_os = match args.platform {
+        Platform::Auto => None,
+        Platform::Linux => Some("linux"),
+        Platform::Windows => Some("windows"),
+        Platform::Macos => Some("macos"),
+    };
+    let current_os = if cfg!(target_os = "linux") {
+        "linux"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "unsupported"
+    };
+    if requested_os.is_some_and(|platform| platform != current_os) {
+        return Err(format!(
+            "--platform {} is not supported by this {} build",
+            requested_os.unwrap_or_default(),
+            current_os
+        )
+        .into());
+    }
+    Ok(())
+}
+
+async fn graphql_handler(
+    State(schema): State<StudioSchema>,
+    request: GraphQLRequest,
+) -> GraphQLResponse {
+    schema.execute(request.into_inner()).await.into()
+}
+
+async fn graphql_playground() -> Html<String> {
+    Html(playground_source(
+        GraphQLPlaygroundConfig::new("/graphql").subscription_endpoint("/graphql/ws"),
+    ))
+}

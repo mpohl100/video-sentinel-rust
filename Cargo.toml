@@ -14,6 +14,7 @@ members = [
     "lib/vs-ros2",
     "adapters/video-sentinel-exe",
     "adapters/video-sentinel-webrtc-exe",
+    "adapters/video-sentinel-studio",
     "adapters/video-sentinel-service",
     "adapters/video-sentinel-ros2",
     "adapters/trace-probe", 
@@ -37,9 +38,10 @@ vs-session-config = { path = "lib/vs-session-config" }
 vs-graphql = { path = "lib/vs-graphql" }
 vs-ros2 = { path = "lib/vs-ros2" }
 
-opencv = { version = "0.101.0", default-features = false, features = ["clang-runtime", "calib3d", "imgcodecs", "imgproc"] }
+opencv = { version = "0.101.0", default-features = false, features = ["clang-runtime", "calib3d", "imgcodecs", "imgproc", "videoio"] }
 video-rs = { version = "0.11", features = ["ndarray"] }
 webrtc = "0.11"
+webrtc-media = "0.8"
 openh264 = "0.9"
 rtp = "0.11"
 bytes = "1"

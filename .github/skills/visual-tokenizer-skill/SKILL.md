@@ -177,6 +177,54 @@ rolling `--max-files` limit retains only the newest frame directories. Existing
 target directories are not overwritten. Remove the temporary output directory
 when finished.
 
+## Webcam capture through Video Sentinel Studio
+
+Start Studio with
+`cargo run --release -p video-sentinel-studio -- --output-mode graphql-subscription`.
+Run `video-sentinel-studio` locally and subscribe to its `cameraDiscovery`
+GraphQL subscription at `http://127.0.0.1:8082/graphql/ws`. Events are minimal:
+`change` and `device { deviceId name }`. Pass the selected `deviceId` to the
+`connectWebcam` mutation. The discovery transports can instead be selected
+with `--output-mode console-out` (JSON Lines) or `--output-mode rabbitmq`;
+these affect discovery events only.
+
+For WebRTC previews, call `connectWebcam` with
+`previewOutputMode: WEB_RTC`, the desired preview FPS and width, and the
+WHIP endpoint of a WHIP/WHEP-compatible relay. Then analyze that relay's WHEP
+URL with the continuous WebRTC workflow above. Use low preview rates and
+widths to keep frame processing and retained context small. The relay is
+required: Studio publishes WHIP and `video-sentinel-webrtc-exe` receives WHEP.
+For compatibility with the current receiver, WebRTC previews are limited to
+30 fps, 1280 pixels wide, and 1280×720 overall.
+
+Example mutation for an event's device:
+
+```graphql
+mutation {
+  connectWebcam(
+    deviceId: "opencv/auto/0"
+    sessionId: "tokenizer-camera"
+    session: {
+      numPreviewFramesPerSecond: 1
+      previewFrameWidth: 320
+      previewOutputMode: WEB_RTC
+      previewNumRetainFiles: 0
+    }
+    whipUrl: "http://localhost:8889/tokenizer-camera/whip"
+    whepUrl: "http://localhost:8889/tokenizer-camera/whep"
+  ) {
+    sessionId
+    active
+    whepUrl
+  }
+}
+```
+
+For `previewOutputMode: PNG_FILE`, omit both relay URLs; query
+`previewFiles(sessionId: ...)` to obtain retained frame paths. Process one of
+those PNGs with the image workflow. `previewNumRetainFiles` controls the
+rolling file count. Always disconnect a webcam session when finished.
+
 ## Response
 
 Give a concise description grounded in the actual processed output: image ASCII
