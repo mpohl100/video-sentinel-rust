@@ -11,8 +11,8 @@ use crate::llm::ConfiguredLlm;
 use crate::model::{
     CameraChange, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSource,
     CaptureSourceDiscoveryEvent, CaptureSourceStatus, LlmConfigInput, LlmConfigStatus,
-    LlmResponseEvent, PreviewArtifact, PreviewOutputMode, PromptEvent, SourceChange,
-    StudioFrameEvent,
+    LlmResponseEvent, NothingChangedEvent, PreviewArtifact, PreviewOutputMode, PromptEvent,
+    SourceChange, StudioFrameEvent,
 };
 use crate::whip::WhipSession;
 
@@ -37,6 +37,7 @@ pub(crate) struct StudioStateInner {
     pub frame_events: broadcast::Sender<StudioFrameEvent>,
     pub prompt_events: broadcast::Sender<PromptEvent>,
     pub llm_response_events: broadcast::Sender<LlmResponseEvent>,
+    pub nothing_changed_events: broadcast::Sender<NothingChangedEvent>,
 }
 
 #[derive(Clone, Debug)]
@@ -90,6 +91,7 @@ impl StudioState {
         let (frame_events, _) = broadcast::channel(256);
         let (prompt_events, _) = broadcast::channel(128);
         let (llm_response_events, _) = broadcast::channel(128);
+        let (nothing_changed_events, _) = broadcast::channel(128);
         Self {
             inner: Arc::new(StudioStateInner {
                 platform,
@@ -124,6 +126,7 @@ impl StudioState {
                 frame_events,
                 prompt_events,
                 llm_response_events,
+                nothing_changed_events,
             }),
         }
     }
@@ -187,6 +190,10 @@ impl StudioState {
 
     pub fn subscribe_llm_response_events(&self) -> broadcast::Receiver<LlmResponseEvent> {
         self.inner.llm_response_events.subscribe()
+    }
+
+    pub fn subscribe_nothing_changed_events(&self) -> broadcast::Receiver<NothingChangedEvent> {
+        self.inner.nothing_changed_events.subscribe()
     }
 
     pub fn publish_prompt_event(&self, event: PromptEvent) -> usize {

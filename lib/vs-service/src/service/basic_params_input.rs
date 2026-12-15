@@ -541,7 +541,7 @@ mod tests {
         assert!(
             first_eye_rectangles
                 .iter()
-                .all(|mosaic| mosaic.color == Color::Blue)
+                .all(|mosaic| mosaic.color == Color::Red)
         );
 
         let mosaics = calculate_ordinary_mosaics(

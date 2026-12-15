@@ -40,6 +40,7 @@ input CamSession {
   uuid: ID!
   label: String!
   prompt: String
+  changedAreaThresholdPercentage: Float! = 0.0
   numPreviewFramesPerSecond: Int!
   previewFrameWidth: Int!
   previewOutputMode: PreviewOutputMode!
@@ -48,6 +49,7 @@ input CamSession {
 
 input WebcamPreviewSettings {
   prompt: String
+  changedAreaThresholdPercentage: Float! = 0.0
   numPreviewFramesPerSecond: Int!
   previewFrameWidth: Int!
   previewOutputMode: PreviewOutputMode!
@@ -171,6 +173,14 @@ type LlmResponseEvent {
   error: String
 }
 
+type NothingChangedEvent {
+  sessionId: String!
+  sourceUuid: ID!
+  kind: CaptureKind!
+  frameIndex: Int!
+  capturedAtMs: Float!
+}
+
 type Query {
   autoStreamEnabled: Boolean!
   llmConfig: LlmConfigStatus!
@@ -209,4 +219,5 @@ type Subscription {
   studioFrames: StudioFrameEvent!
   monitorEvents(monitorId: ID): PromptEvent!
   llmResponses(sessionId: ID): LlmResponseEvent!
+  nothingChanged(sessionId: ID): NothingChangedEvent!
 }

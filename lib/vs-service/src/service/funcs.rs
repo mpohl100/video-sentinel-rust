@@ -607,7 +607,7 @@ pub(super) async fn calculate_eye(
         return Ok((
             current_mosaics
                 .into_iter()
-                .map(|mosaic| ColoredAnonymizedMosaic::new(Color::Blue, None, mosaic))
+                .map(|mosaic| ColoredAnonymizedMosaic::new(Color::Red, None, mosaic))
                 .collect(),
             current_bucketed_mosaics,
         ));

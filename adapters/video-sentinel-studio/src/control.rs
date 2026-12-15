@@ -14,6 +14,12 @@ use openh264::formats::{RgbSliceU8, YUVBuffer};
 use tokio::sync::{broadcast, oneshot};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
+use vs_imaging::mosaics::Results;
+use vs_imaging::slices::{Color, WrappedRgbImage};
+use vs_service::service::{
+    BasicParamsInput, CreateEyeSessionResult, EyeParamsInput, GetRectanglesResult, Service,
+    TileParamsInput, TraceParamsInput,
+};
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
 use crate::camera;
@@ -21,8 +27,8 @@ use crate::llm::ConfiguredLlm;
 use crate::model::{
     CamSession, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSession, CaptureSource,
     CaptureSourceDiscoveryEvent, CaptureSourceStatus, LlmConfigInput, LlmConfigStatus,
-    LlmResponseEvent, PreviewArtifact, PreviewOutputMode, PromptEvent, PromptEventInput,
-    StudioFrameEvent, WebcamPreviewSettings, WebcamSession,
+    LlmResponseEvent, NothingChangedEvent, PreviewArtifact, PreviewOutputMode, PromptEvent,
+    PromptEventInput, StudioFrameEvent, WebcamPreviewSettings, WebcamSession,
 };
 use crate::state::{RegisteredSource, RunningSession, StudioState};
 use crate::whip::WhipSession;
@@ -184,6 +190,7 @@ impl MutationRoot {
             uuid: source.source.uuid.clone(),
             label: source.source.label.clone(),
             prompt: session.prompt,
+            changed_area_threshold_percentage: session.changed_area_threshold_percentage,
             num_preview_frames_per_second: session.num_preview_frames_per_second,
             preview_frame_width: session.preview_frame_width,
             preview_output_mode: session.preview_output_mode,
@@ -436,6 +443,7 @@ pub(crate) async fn connect_capture_session(
     let worker_frame_events = state.inner.frame_events.clone();
     let worker_llm_config = Arc::clone(&state.inner.llm_config);
     let worker_llm_response_events = state.inner.llm_response_events.clone();
+    let worker_nothing_changed_events = state.inner.nothing_changed_events.clone();
     let track = whip.as_ref().map(|publisher| Arc::clone(&publisher.track));
     let task = tokio::task::spawn_blocking(move || {
         let result = run_capture(
@@ -448,6 +456,7 @@ pub(crate) async fn connect_capture_session(
             &worker_frame_events,
             worker_llm_config.as_ref(),
             &worker_llm_response_events,
+            &worker_nothing_changed_events,
             worker_stop.as_ref(),
             track.as_deref(),
             &runtime,
@@ -731,6 +740,43 @@ impl SubscriptionRoot {
             },
         ))
     }
+
+    #[allow(clippy::unused_async)]
+    async fn nothing_changed(
+        &self,
+        ctx: &Context<'_>,
+        session_id: Option<ID>,
+    ) -> Result<impl Stream<Item = Result<NothingChangedEvent>>> {
+        let state = studio_state(ctx)?;
+        let receiver = state.subscribe_nothing_changed_events();
+        tokio::task::yield_now().await;
+        Ok(stream::unfold(
+            (receiver, session_id),
+            |(mut receiver, session_id)| async move {
+                loop {
+                    match receiver.recv().await {
+                        Ok(event)
+                            if session_id
+                                .as_ref()
+                                .is_none_or(|id| id.as_str() == event.session_id) =>
+                        {
+                            return Some((Ok(event), (receiver, session_id)));
+                        }
+                        Ok(_) => {}
+                        Err(broadcast::error::RecvError::Lagged(count)) => {
+                            return Some((
+                                Err(Error::new(format!(
+                                    "nothing-changed subscription lagged and missed {count} event(s)"
+                                ))),
+                                (receiver, session_id),
+                            ));
+                        }
+                        Err(broadcast::error::RecvError::Closed) => return None,
+                    }
+                }
+            },
+        ))
+    }
 }
 
 fn studio_state(ctx: &Context<'_>) -> Result<StudioState> {
@@ -747,6 +793,13 @@ fn validate_session(session: &CamSession) -> Result<()> {
     }
     if session.label.chars().count() > 180 {
         return Err(Error::new("label must not exceed 180 characters"));
+    }
+    if !session.changed_area_threshold_percentage.is_finite()
+        || !(0.0..=100.0).contains(&session.changed_area_threshold_percentage)
+    {
+        return Err(Error::new(
+            "changedAreaThresholdPercentage must be between 0 and 100",
+        ));
     }
     let max_fps = match session.preview_output_mode {
         PreviewOutputMode::WebRtc => 30,
@@ -783,6 +836,80 @@ fn validate_session(session: &CamSession) -> Result<()> {
     Ok(())
 }
 
+fn create_eye_service(session_id: &str) -> Result<Service, String> {
+    let mut service = Service::new();
+    match service.create_eye_session(
+        session_id,
+        BasicParamsInput {
+            do_grayscale: true,
+            gradient_threshold: 15,
+            blur_kernel_size: 3,
+            num_mosaic_expansions: 1,
+            include_ascii_art: true,
+            include_complete_image_ascii: true,
+            min_area: 0.0,
+        },
+        EyeParamsInput {
+            tile_params: TileParamsInput {
+                tile_x: 0.1,
+                tile_y: 0.1,
+            },
+            bucket_delta: 0.05,
+            trace_params: TraceParamsInput { num_skeleton: 18 },
+            target_similarity: 0.7,
+            do_adjust_similarity: true,
+        },
+        Results::Absolute,
+    ) {
+        CreateEyeSessionResult::Success => Ok(service),
+        CreateEyeSessionResult::SessionAlreadyExists => {
+            Err(format!("eye-analysis session {session_id} already exists"))
+        }
+    }
+}
+
+fn changed_area_percentage(
+    service: &Service,
+    session_id: &str,
+    frame: &opencv::core::Mat,
+    runtime: &tokio::runtime::Handle,
+) -> Result<f64, String> {
+    let width = u32::try_from(frame.cols())
+        .map_err(|error| format!("invalid frame width for eye analysis: {error}"))?;
+    let height = u32::try_from(frame.rows())
+        .map_err(|error| format!("invalid frame height for eye analysis: {error}"))?;
+    if width == 0 || height == 0 {
+        return Err("eye analysis received an empty frame".to_owned());
+    }
+    let rgb = camera::rgb_bytes(frame)?;
+    let image = WrappedRgbImage::from_rgb_data(width, height, &rgb)
+        .map_err(|error| format!("failed to construct RGB image for eye analysis: {error}"))?;
+    let result = runtime.block_on(service.get_rectangles(session_id, image));
+    let mosaics = match result {
+        GetRectanglesResult::Success(result) => result.mosaics,
+        GetRectanglesResult::SessionNotFound => {
+            return Err(format!("eye-analysis session {session_id} was not found"));
+        }
+        GetRectanglesResult::ComputationFailed(error) => {
+            return Err(format!("eye-analysis calculation failed: {error}"));
+        }
+    };
+    let changed_area = mosaics
+        .iter()
+        .filter(|mosaic| mosaic.color != Color::Blue)
+        .map(|mosaic| mosaic.bounding_box.get_area())
+        .sum::<f64>();
+    let frame_area = f64::from(width) * f64::from(height);
+    if !changed_area.is_finite() || changed_area < 0.0 {
+        return Err("eye analysis returned an invalid changed area".to_owned());
+    }
+    Ok(changed_area / frame_area * 100.0)
+}
+
+fn changed_area_exceeds_threshold(changed_percentage: f64, threshold: f64) -> bool {
+    changed_percentage > threshold
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_capture(
     source: &RegisteredSource,
@@ -794,6 +921,7 @@ fn run_capture(
     frame_events: &broadcast::Sender<StudioFrameEvent>,
     llm_config: &RwLock<Option<Arc<ConfiguredLlm>>>,
     llm_response_events: &broadcast::Sender<LlmResponseEvent>,
+    nothing_changed_events: &broadcast::Sender<NothingChangedEvent>,
     stop: &AtomicBool,
     track: Option<&TrackLocalStaticSample>,
     runtime: &tokio::runtime::Handle,
@@ -825,6 +953,20 @@ fn run_capture(
                 return Err(error);
             }
         }
+    };
+
+    let eye_service = if session.preview_output_mode == PreviewOutputMode::PngFile {
+        match create_eye_service(session_id) {
+            Ok(service) => Some(service),
+            Err(error) => {
+                if let Some(sender) = ready.take() {
+                    let _ = sender.send(Err(error.clone()));
+                }
+                return Err(error);
+            }
+        }
+    } else {
+        None
     };
 
     let mut encoder = if track.is_some() {
@@ -936,67 +1078,103 @@ fn run_capture(
             preview_path: preview_path.clone(),
         });
 
-        if llm_request_slot_available(&mut llm_task, runtime, session_id)
-            && let (Some(prompt), Some(path)) = (
-                session
-                    .prompt
-                    .as_deref()
-                    .filter(|prompt| !prompt.trim().is_empty()),
-                preview_path.as_deref(),
-            )
-        {
+        let request_slot_available = llm_request_slot_available(&mut llm_task, runtime, session_id);
+        if let (Some(prompt), Some(path)) = (
+            session
+                .prompt
+                .as_deref()
+                .filter(|prompt| !prompt.trim().is_empty()),
+            preview_path.as_deref(),
+        ) {
             let configured = llm_config
                 .read()
                 .map_err(|_| "LLM configuration lock was poisoned".to_owned())?
                 .clone();
             if let Some(configured) = configured {
-                let png = match fs::read(path) {
-                    Ok(png) => Some(png),
-                    Err(error) => {
-                        eprintln!(
-                            "LLM request for session {session_id} failed to read captured PNG {path}: {error}"
-                        );
-                        let event = LlmResponseEvent {
+                let eye_service = eye_service
+                    .as_ref()
+                    .ok_or_else(|| "PNG_FILE session has no eye-analysis service".to_owned())?;
+                let changed_percentage =
+                    match changed_area_percentage(eye_service, session_id, &frame, runtime) {
+                        Ok(percentage) => Some(percentage),
+                        Err(error) => {
+                            eprintln!("eye analysis for session {session_id} failed: {error}");
+                            let _ = llm_response_events.send(LlmResponseEvent {
+                                session_id: session_id.to_owned(),
+                                source_uuid: source.source.uuid.clone(),
+                                kind: source.source.kind,
+                                frame_index,
+                                captured_at_ms,
+                                response: None,
+                                error: Some(format!("failed to analyze image change: {error}")),
+                            });
+                            None
+                        }
+                    };
+                if let Some(changed_percentage) = changed_percentage {
+                    if !changed_area_exceeds_threshold(
+                        changed_percentage,
+                        session.changed_area_threshold_percentage,
+                    ) {
+                        let _ = nothing_changed_events.send(NothingChangedEvent {
                             session_id: session_id.to_owned(),
                             source_uuid: source.source.uuid.clone(),
                             kind: source.source.kind,
                             frame_index,
                             captured_at_ms,
-                            response: None,
-                            error: Some(format!("failed to read captured PNG {path}: {error}")),
+                        });
+                    } else if request_slot_available {
+                        let png = match fs::read(path) {
+                            Ok(png) => Some(png),
+                            Err(error) => {
+                                eprintln!(
+                                    "LLM request for session {session_id} failed to read captured PNG {path}: {error}"
+                                );
+                                let event = LlmResponseEvent {
+                                    session_id: session_id.to_owned(),
+                                    source_uuid: source.source.uuid.clone(),
+                                    kind: source.source.kind,
+                                    frame_index,
+                                    captured_at_ms,
+                                    response: None,
+                                    error: Some(format!(
+                                        "failed to read captured PNG {path}: {error}"
+                                    )),
+                                };
+                                let _ = llm_response_events.send(event);
+                                None
+                            }
                         };
-                        let _ = llm_response_events.send(event);
-                        None
-                    }
-                };
-                if let Some(png) = png {
-                    let request_prompt = prompt.to_owned();
-                    let request_session_id = session_id.to_owned();
-                    let request_source_uuid = source.source.uuid.clone();
-                    let request_kind = source.source.kind;
-                    let response_events = llm_response_events.clone();
-                    llm_task = Some(runtime.spawn(async move {
-                        let result = configured.complete_png(request_prompt, png).await;
-                        if let Err(error) = &result {
-                            eprintln!(
-                                "LLM request for session {request_session_id} failed: {error}"
-                            );
+                        if let Some(png) = png {
+                            let request_prompt = prompt.to_owned();
+                            let request_session_id = session_id.to_owned();
+                            let request_source_uuid = source.source.uuid.clone();
+                            let request_kind = source.source.kind;
+                            let response_events = llm_response_events.clone();
+                            llm_task = Some(runtime.spawn(async move {
+                                let result = configured.complete_png(request_prompt, png).await;
+                                if let Err(error) = &result {
+                                    eprintln!(
+                                        "LLM request for session {request_session_id} failed: {error}"
+                                    );
+                                }
+                                let (response, error) = match result {
+                                    Ok(response) => (Some(response), None),
+                                    Err(error) => (None, Some(error)),
+                                };
+                                let event = LlmResponseEvent {
+                                    session_id: request_session_id,
+                                    source_uuid: request_source_uuid,
+                                    kind: request_kind,
+                                    frame_index,
+                                    captured_at_ms,
+                                    response,
+                                    error,
+                                };
+                                let _ = response_events.send(event);
+                            }));
                         }
-                        let (response, error) = match result {
-                            Ok(response) => (Some(response), None),
-                            Err(error) => (None, Some(error)),
-                        };
-                        let event = LlmResponseEvent {
-                            session_id: request_session_id,
-                            source_uuid: request_source_uuid,
-                            kind: request_kind,
-                            frame_index,
-                            captured_at_ms,
-                            response,
-                            error,
-                        };
-                        let _ = response_events.send(event);
-                    }));
+                    }
                 }
             }
         }
@@ -1080,14 +1258,20 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use opencv::{
+        core::{self, Mat, Scalar},
+        prelude::*,
+    };
+
     use super::{
-        CamSession, PreviewArtifact, PreviewOutputMode, cleanup_failed_preview_directory,
+        CamSession, PreviewArtifact, PreviewOutputMode, changed_area_exceeds_threshold,
+        changed_area_percentage, cleanup_failed_preview_directory, create_eye_service,
         create_schema, disconnect_capture_session, llm_request_slot_available, retain_preview_file,
         validate_session,
     };
     use crate::model::{
-        CaptureKind, CaptureSource, LlmResponseEvent, Platform, PromptEvent, PromptEventTransition,
-        StudioFrameEvent,
+        CaptureKind, CaptureSource, LlmResponseEvent, NothingChangedEvent, Platform, PromptEvent,
+        PromptEventTransition, StudioFrameEvent,
     };
     use crate::state::{RunningSession, StudioState};
     use async_graphql::{ID, Request};
@@ -1123,6 +1307,8 @@ mod tests {
             "studioFrames: StudioFrameEvent!",
             "monitorEvents(monitorId: ID): PromptEvent!",
             "llmResponses(sessionId: ID): LlmResponseEvent!",
+            "nothingChanged(sessionId: ID): NothingChangedEvent!",
+            "nothingChanged(sessionId: ID): NothingChangedEvent!",
             "publishPromptEvent(input: PromptEventInput!): PromptEvent!",
             "whepUrl: String",
             "whipUrl: String",
@@ -1138,11 +1324,16 @@ mod tests {
             "uuid: ID!",
             "label: String!",
             "prompt: String",
+            "changedAreaThresholdPercentage: Float!",
+            "changedAreaThresholdPercentage: Float! = 0.0",
+            "changedAreaThresholdPercentage: Float!",
             "enum LlmProvider {",
             "input LlmConfigInput {",
             "apiKey: String",
             "type LlmConfigStatus {",
             "type LlmResponseEvent {",
+            "type NothingChangedEvent {",
+            "type NothingChangedEvent {",
             "previewArtifacts(sessionId: ID!): [PreviewArtifact!]!",
             "numPreviewFramesPerSecond: Int!",
             "previewFrameWidth: Int!",
@@ -1566,6 +1757,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn nothing_changed_subscription_filters_and_publishes_frame_metadata() {
+        let state = StudioState::new(
+            Platform::Auto,
+            1,
+            PathBuf::from("unused-test-preview-dir"),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        );
+        let schema = create_schema(state.clone());
+        let query = Request::new(
+            r#"subscription {
+                nothingChanged(sessionId: "desktop-session") {
+                    sessionId sourceUuid kind frameIndex capturedAtMs
+                }
+            }"#,
+        );
+        let mut events = Box::pin(schema.execute_stream(query));
+
+        let publisher = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            for session_id in ["other-session", "desktop-session"] {
+                let _ = publisher
+                    .inner
+                    .nothing_changed_events
+                    .send(NothingChangedEvent {
+                        session_id: session_id.to_owned(),
+                        source_uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+                        kind: CaptureKind::Desktop,
+                        frame_index: 12,
+                        captured_at_ms: 1234.5,
+                    });
+            }
+        });
+
+        let response = tokio::time::timeout(Duration::from_secs(2), events.next())
+            .await
+            .expect("NothingChanged subscription should receive an event")
+            .expect("NothingChanged subscription should remain open");
+        assert_eq!(response.errors, Vec::new());
+        let event = &response.data.into_json().unwrap()["nothingChanged"];
+        assert_eq!(event["sessionId"], "desktop-session");
+        assert_eq!(event["sourceUuid"], "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11");
+        assert_eq!(event["kind"], "DESKTOP");
+        assert_eq!(event["frameIndex"], 12);
+        assert_eq!(event["capturedAtMs"], 1234.5);
+    }
+
+    #[tokio::test]
     async fn busy_llm_request_slot_drops_new_frames_until_the_request_finishes() {
         let runtime = tokio::runtime::Handle::current();
         let task = tokio::spawn(async {
@@ -1593,12 +1835,26 @@ mod tests {
             uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
             label: "Camera 0".to_owned(),
             prompt: None,
+            changed_area_threshold_percentage: 0.0,
             num_preview_frames_per_second: 1,
             preview_frame_width: 321,
             preview_output_mode: PreviewOutputMode::PngFile,
             preview_num_retain_files: 1,
         };
         assert!(validate_session(&valid_png).is_ok());
+
+        for invalid_threshold in [-0.01, 100.01, f64::NAN] {
+            let invalid_threshold = CamSession {
+                changed_area_threshold_percentage: invalid_threshold,
+                ..valid_png.clone()
+            };
+            assert!(validate_session(&invalid_threshold).is_err());
+        }
+        let max_threshold = CamSession {
+            changed_area_threshold_percentage: 100.0,
+            ..valid_png.clone()
+        };
+        assert!(validate_session(&max_threshold).is_ok());
 
         let invalid_uuid = CamSession {
             uuid: ID::from("not-a-uuid"),
@@ -1634,6 +1890,57 @@ mod tests {
             ..valid_png
         };
         assert!(validate_session(&invalid_webrtc).is_err());
+    }
+
+    fn test_frame(with_vertical_edge: bool) -> Mat {
+        let mut frame =
+            Mat::new_rows_cols_with_default(64, 64, core::CV_8UC3, Scalar::default()).unwrap();
+        if with_vertical_edge {
+            for (pixel_index, pixel) in frame
+                .data_bytes_mut()
+                .unwrap()
+                .as_chunks_mut::<3>()
+                .0
+                .iter_mut()
+                .enumerate()
+            {
+                if pixel_index % 64 >= 32 {
+                    pixel.fill(255);
+                }
+            }
+        }
+        frame
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn eye_session_reports_first_frame_as_changed_and_threshold_is_strict() {
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let service = create_eye_service("changed-area-session").unwrap();
+            let baseline = changed_area_percentage(
+                &service,
+                "changed-area-session",
+                &test_frame(false),
+                &runtime,
+            )
+            .unwrap();
+            assert!(baseline > 0.0);
+            assert!(changed_area_exceeds_threshold(baseline, 0.0));
+            assert!(!changed_area_exceeds_threshold(baseline, baseline));
+
+            let changed = changed_area_percentage(
+                &service,
+                "changed-area-session",
+                &test_frame(true),
+                &runtime,
+            )
+            .unwrap();
+            assert!(changed > 0.0);
+            assert!(changed_area_exceeds_threshold(changed, 0.0));
+            assert!(!changed_area_exceeds_threshold(changed, changed));
+        })
+        .await
+        .unwrap();
     }
 
     #[test]

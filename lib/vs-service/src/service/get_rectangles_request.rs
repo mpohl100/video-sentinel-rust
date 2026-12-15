@@ -817,7 +817,7 @@ mod tests {
         assert!(
             mosaics
                 .iter()
-                .all(|mosaic| mosaic.color == crate::slices::Color::Blue)
+                .all(|mosaic| mosaic.color == crate::slices::Color::Red)
         );
         assert!(
             service

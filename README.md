@@ -247,6 +247,30 @@ mutation {
 Use `configureLlm(config: null)` to clear it. An in-flight request continues
 with the configuration it started with.
 
+For PNG capture sessions, `CamSession` and `WebcamPreviewSettings` accept
+`changedAreaThresholdPercentage`, defaulting to `0.0` and limited to `0`–`100`.
+Studio configures a `vs-service` eye session per capture session using its
+default parameters except for a blur size of `3`. It sums the areas of all
+non-blue bounding boxes and divides by the PNG's pixel area. The prompt and PNG
+are sent only when that percentage is strictly greater than the configured
+threshold; at the default, any detected change can trigger an LLM request.
+Below-threshold frames for sessions with a prompt and configured LLM are
+published through `nothingChanged`, which includes session, source, kind, frame,
+and capture-time metadata. Changed frames are still dropped while that
+session's previous LLM request is in flight.
+
+```graphql
+subscription {
+  nothingChanged(sessionId: "desktop-session") {
+    sessionId
+    sourceUuid
+    kind
+    frameIndex
+    capturedAtMs
+  }
+}
+```
+
 Pass `--auto-stream` to automatically create local PNG preview sessions for
 all discovered webcams, app windows, and displays, including sources added
 later. Each session uses 1 fps, 320 px width, and one retained file. Source
