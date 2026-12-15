@@ -12,6 +12,7 @@ use chat_rs::{
 use crate::model::{LlmConfigInput, LlmConfigStatus, LlmProvider};
 
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const LLM_API_KEY_ENV: &str = "VIDEO_SENTINEL_STUDIO_LLM_API_KEY";
 
 struct RuntimeConfig {
     provider: LlmProvider,
@@ -231,23 +232,15 @@ impl RuntimeConfig {
             validate_base_url(url)?;
         }
 
-        let api_key = input
-            .api_key
-            .filter(|key| !key.trim().is_empty())
-            .or_else(|| {
-                input
-                    .provider
-                    .api_key_env()
-                    .and_then(|variable| env::var(variable).ok())
-            });
+        let api_key = resolve_api_key(input.api_key, input.provider, |variable| {
+            env::var(variable).ok()
+        });
         if input.provider.requires_api_key() && api_key.is_none() {
-            let variable = input
-                .provider
-                .api_key_env()
-                .unwrap_or("provider-specific API key");
-            return Err(format!(
-                "apiKey or the {variable} environment variable is required"
-            ));
+            let sources = match input.provider.api_key_env() {
+                Some(variable) => format!("apiKey, {variable}, or {LLM_API_KEY_ENV}"),
+                None => format!("apiKey or {LLM_API_KEY_ENV}"),
+            };
+            return Err(format!("provide {sources} for the selected LLM provider"));
         }
 
         Ok(Self {
@@ -257,6 +250,26 @@ impl RuntimeConfig {
             api_key,
         })
     }
+}
+
+fn resolve_api_key(
+    explicit: Option<String>,
+    provider: LlmProvider,
+    mut read_env: impl FnMut(&str) -> Option<String>,
+) -> Option<String> {
+    let explicit = explicit.filter(|key| !key.trim().is_empty());
+    if explicit.is_some() {
+        return explicit;
+    }
+
+    if let Some(variable) = provider.api_key_env() {
+        let provider_key = read_env(variable).filter(|key| !key.trim().is_empty());
+        if provider_key.is_some() {
+            return provider_key;
+        }
+    }
+
+    read_env(LLM_API_KEY_ENV).filter(|key| !key.trim().is_empty())
 }
 
 pub(crate) fn validate_input(input: &LlmConfigInput) -> Result<(), String> {
@@ -362,7 +375,10 @@ mod tests {
 
     use chat_rs::types::messages::{file::FileSource, parts::PartEnum};
 
-    use super::{ConfiguredLlm, RuntimeConfig, request_messages, validate_base_url, with_timeout};
+    use super::{
+        ConfiguredLlm, LLM_API_KEY_ENV, RuntimeConfig, request_messages, resolve_api_key,
+        validate_base_url, with_timeout,
+    };
     use crate::model::{LlmConfigInput, LlmProvider};
 
     fn config(
@@ -424,6 +440,43 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn api_key_resolution_prefers_explicit_provider_and_shared_values_in_order() {
+        let explicit =
+            resolve_api_key(Some("explicit-key".to_owned()), LlmProvider::OpenAi, |_| {
+                Some("environment-key".to_owned())
+            });
+        assert_eq!(explicit.as_deref(), Some("explicit-key"));
+
+        let provider_specific =
+            resolve_api_key(None, LlmProvider::OpenAi, |variable| match variable {
+                "OPENAI_API_KEY" => Some("provider-key".to_owned()),
+                LLM_API_KEY_ENV => Some("shared-key".to_owned()),
+                _ => None,
+            });
+        assert_eq!(provider_specific.as_deref(), Some("provider-key"));
+
+        let shared = resolve_api_key(None, LlmProvider::ResponsesApi, |variable| {
+            (variable == LLM_API_KEY_ENV).then(|| "shared-key".to_owned())
+        });
+        assert_eq!(shared.as_deref(), Some("shared-key"));
+    }
+
+    #[test]
+    fn blank_api_key_values_fall_through_to_the_next_source() {
+        let key =
+            resolve_api_key(
+                Some("  ".to_owned()),
+                LlmProvider::OpenAi,
+                |variable| match variable {
+                    "OPENAI_API_KEY" => Some(String::new()),
+                    LLM_API_KEY_ENV => Some("shared-key".to_owned()),
+                    _ => None,
+                },
+            );
+        assert_eq!(key.as_deref(), Some("shared-key"));
     }
 
     #[test]

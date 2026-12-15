@@ -194,7 +194,13 @@ cargo run --release -p video-sentinel-studio -- \
 
 Studio can send PNG preview frames to an LLM. Configure it on startup with
 `--llm-provider` and `--llm-model`; use `--llm-api-key` or the provider's
-standard environment variable for credentials. `--llm-base-url` is available
+standard environment variable for credentials. You can also set
+`VIDEO_SENTINEL_STUDIO_LLM_API_KEY` as a shared fallback for providers without
+a provider-specific environment variable. Explicit `--llm-api-key` or
+GraphQL `apiKey` values take precedence over environment variables; a
+provider-specific variable takes precedence over the shared fallback.
+Environment variables supply credentials only and do not select a provider or
+model. `--llm-base-url` is available
 for OpenAI-compatible and Responses API servers, Ollama, DeepSeek, Cerebras,
 Hugging Face, and OpenRouter. For example:
 
@@ -215,7 +221,10 @@ platform.
 The selected model must accept image inputs.
 Provider environment variables are `OPENAI_API_KEY`, `CLAUDE_API_KEY`,
 `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN`, and
-`OPENROUTER_API_KEY`, respectively.
+`OPENROUTER_API_KEY`, respectively. `VIDEO_SENTINEL_STUDIO_LLM_API_KEY` can
+provide a key for generic OpenAI-compatible or Responses API endpoints (and
+other providers that accept an API key). Local providers that do not use API
+keys, such as MistralRS and Apple Foundation Models, do not consume it.
 
 The global configuration can also be set or cleared through GraphQL and applies
 to all active and future `PNG_FILE` sessions. `llmConfig` returns only the
