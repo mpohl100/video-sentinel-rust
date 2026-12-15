@@ -14,6 +14,21 @@ enum CaptureKind {
   DESKTOP
 }
 
+enum LlmProvider {
+  OPENAI
+  ANTHROPIC
+  GEMINI
+  DEEPSEEK
+  CEREBRAS
+  HUGGING_FACE
+  OPENROUTER
+  OLLAMA
+  MISTRALRS
+  APPLE_FM
+  OPENAI_COMPATIBLE
+  RESPONSES_API
+}
+
 enum SourceChange {
   ADDED
   REMOVED
@@ -24,6 +39,7 @@ input CamSession {
   kind: CaptureKind!
   uuid: ID!
   label: String!
+  prompt: String
   numPreviewFramesPerSecond: Int!
   previewFrameWidth: Int!
   previewOutputMode: PreviewOutputMode!
@@ -31,6 +47,7 @@ input CamSession {
 }
 
 input WebcamPreviewSettings {
+  prompt: String
   numPreviewFramesPerSecond: Int!
   previewFrameWidth: Int!
   previewOutputMode: PreviewOutputMode!
@@ -131,8 +148,32 @@ type WebcamSession {
   whepUrl: String
 }
 
+input LlmConfigInput {
+  provider: LlmProvider!
+  model: String
+  baseUrl: String
+  apiKey: String
+}
+
+type LlmConfigStatus {
+  configured: Boolean!
+  provider: LlmProvider
+  model: String
+}
+
+type LlmResponseEvent {
+  sessionId: String!
+  sourceUuid: ID!
+  kind: CaptureKind!
+  frameIndex: Int!
+  capturedAtMs: Float!
+  response: String
+  error: String
+}
+
 type Query {
   autoStreamEnabled: Boolean!
+  llmConfig: LlmConfigStatus!
   cameras: [CameraDevice!]!
   captureSources: [CaptureSource!]!
   captureSourceStatuses: [CaptureSourceStatus!]!
@@ -143,6 +184,7 @@ type Query {
 }
 
 type Mutation {
+  configureLlm(config: LlmConfigInput): LlmConfigStatus!
   connectSource(
     sessionId: ID!
     session: CamSession!
@@ -166,4 +208,5 @@ type Subscription {
   sourceDiscovery: CaptureSourceDiscoveryEvent!
   studioFrames: StudioFrameEvent!
   monitorEvents(monitorId: ID): PromptEvent!
+  llmResponses(sessionId: ID): LlmResponseEvent!
 }

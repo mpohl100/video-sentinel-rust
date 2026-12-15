@@ -7,10 +7,12 @@ use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
+use crate::llm::ConfiguredLlm;
 use crate::model::{
     CameraChange, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSource,
-    CaptureSourceDiscoveryEvent, CaptureSourceStatus, PreviewArtifact, PreviewOutputMode,
-    PromptEvent, SourceChange, StudioFrameEvent,
+    CaptureSourceDiscoveryEvent, CaptureSourceStatus, LlmConfigInput, LlmConfigStatus,
+    LlmResponseEvent, PreviewArtifact, PreviewOutputMode, PromptEvent, SourceChange,
+    StudioFrameEvent,
 };
 use crate::whip::WhipSession;
 
@@ -26,6 +28,7 @@ pub(crate) struct StudioStateInner {
     pub turn_username: String,
     pub turn_credential: String,
     pub auto_stream_enabled: bool,
+    pub llm_config: Arc<RwLock<Option<Arc<ConfiguredLlm>>>>,
     pub sources: RwLock<BTreeMap<String, RegisteredSource>>,
     pub source_statuses: RwLock<Vec<CaptureSourceStatus>>,
     pub sessions: AsyncMutex<HashMap<String, RunningSession>>,
@@ -33,6 +36,7 @@ pub(crate) struct StudioStateInner {
     pub camera_discovery_events: broadcast::Sender<CameraDiscoveryEvent>,
     pub frame_events: broadcast::Sender<StudioFrameEvent>,
     pub prompt_events: broadcast::Sender<PromptEvent>,
+    pub llm_response_events: broadcast::Sender<LlmResponseEvent>,
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +89,7 @@ impl StudioState {
         let (camera_discovery_events, _) = broadcast::channel(32);
         let (frame_events, _) = broadcast::channel(256);
         let (prompt_events, _) = broadcast::channel(128);
+        let (llm_response_events, _) = broadcast::channel(128);
         Self {
             inner: Arc::new(StudioStateInner {
                 platform,
@@ -94,6 +99,7 @@ impl StudioState {
                 turn_username,
                 turn_credential,
                 auto_stream_enabled,
+                llm_config: Arc::new(RwLock::new(None)),
                 sources: RwLock::new(BTreeMap::new()),
                 source_statuses: RwLock::new(vec![
                     CaptureSourceStatus {
@@ -117,8 +123,50 @@ impl StudioState {
                 camera_discovery_events,
                 frame_events,
                 prompt_events,
+                llm_response_events,
             }),
         }
+    }
+
+    pub async fn configure_llm(
+        &self,
+        config: Option<LlmConfigInput>,
+    ) -> Result<LlmConfigStatus, String> {
+        let configured = match config {
+            Some(config) => Some(Arc::new(ConfiguredLlm::new(config).await?)),
+            None => None,
+        };
+        let status = configured.as_ref().map_or(
+            LlmConfigStatus {
+                configured: false,
+                provider: None,
+                model: None,
+            },
+            |config| config.status(),
+        );
+        let mut current = self
+            .inner
+            .llm_config
+            .write()
+            .map_err(|_| "LLM configuration lock was poisoned".to_owned())?;
+        *current = configured;
+        Ok(status)
+    }
+
+    pub fn llm_config_status(&self) -> Result<LlmConfigStatus, String> {
+        let current = self
+            .inner
+            .llm_config
+            .read()
+            .map_err(|_| "LLM configuration lock was poisoned".to_owned())?;
+        Ok(current.as_ref().map_or(
+            LlmConfigStatus {
+                configured: false,
+                provider: None,
+                model: None,
+            },
+            |config| config.status(),
+        ))
     }
 
     pub fn subscribe_discovery(&self) -> broadcast::Receiver<CaptureSourceDiscoveryEvent> {
@@ -135,6 +183,10 @@ impl StudioState {
 
     pub fn subscribe_prompt_events(&self) -> broadcast::Receiver<PromptEvent> {
         self.inner.prompt_events.subscribe()
+    }
+
+    pub fn subscribe_llm_response_events(&self) -> broadcast::Receiver<LlmResponseEvent> {
+        self.inner.llm_response_events.subscribe()
     }
 
     pub fn publish_prompt_event(&self, event: PromptEvent) -> usize {
