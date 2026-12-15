@@ -122,6 +122,16 @@ pub struct LlmResponseEvent {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct NothingChangedEvent {
+    pub session_id: String,
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub frame_index: i32,
+    pub captured_at_ms: f64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SourceChange {
@@ -185,6 +195,8 @@ pub struct CamSession {
     pub uuid: ID,
     pub label: String,
     pub prompt: Option<String>,
+    #[graphql(default = 0.0)]
+    pub changed_area_threshold_percentage: f64,
     pub num_preview_frames_per_second: u16,
     pub preview_frame_width: u32,
     pub preview_output_mode: PreviewOutputMode,
@@ -195,6 +207,8 @@ pub struct CamSession {
 #[graphql(rename_fields = "camelCase")]
 pub struct WebcamPreviewSettings {
     pub prompt: Option<String>,
+    #[graphql(default = 0.0)]
+    pub changed_area_threshold_percentage: f64,
     pub num_preview_frames_per_second: u16,
     pub preview_frame_width: u32,
     pub preview_output_mode: PreviewOutputMode,

@@ -1648,7 +1648,7 @@ async fn ordinary_session_graphql_roundtrip_covers_success_and_unsupported_opera
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn eye_session_graphql_roundtrip_requires_previous_frame_and_exposes_eye_queries() {
+async fn eye_session_without_previous_frame_returns_red_rectangles() {
     let frames = example_frames();
     let server = TestServer::spawn().await;
     let session_id = "eye-session";
@@ -1769,7 +1769,7 @@ async fn eye_session_graphql_roundtrip_requires_previous_frame_and_exposes_eye_q
     assert!(
         first_eye_colors
             .iter()
-            .all(|rectangle| rectangle["color"] == Value::String("BLUE".to_string()))
+            .all(|rectangle| rectangle["color"] == Value::String("RED".to_string()))
     );
     let second_eye_response = get_rectangles(&server, session_id, &frames[1]).await;
     assert_rectangles_payload(&second_eye_response);

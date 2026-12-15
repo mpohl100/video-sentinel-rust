@@ -9730,6 +9730,7 @@ dependencies = [
  "tokio",
  "uuid 1.28.0",
  "vs-imaging",
+ "vs-service",
  "webrtc",
  "webrtc-media",
  "xcap",
