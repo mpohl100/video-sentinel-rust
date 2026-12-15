@@ -52,6 +52,76 @@ pub enum CaptureKind {
     Desktop,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum LlmProvider {
+    #[graphql(name = "OPENAI")]
+    #[value(name = "openai")]
+    OpenAi,
+    #[graphql(name = "ANTHROPIC")]
+    #[value(name = "anthropic")]
+    Anthropic,
+    #[graphql(name = "GEMINI")]
+    #[value(name = "gemini")]
+    Gemini,
+    #[graphql(name = "DEEPSEEK")]
+    #[value(name = "deepseek")]
+    DeepSeek,
+    #[graphql(name = "CEREBRAS")]
+    #[value(name = "cerebras")]
+    Cerebras,
+    #[graphql(name = "HUGGING_FACE")]
+    #[value(name = "hugging-face")]
+    HuggingFace,
+    #[graphql(name = "OPENROUTER")]
+    #[value(name = "openrouter")]
+    OpenRouter,
+    #[graphql(name = "OLLAMA")]
+    #[value(name = "ollama")]
+    Ollama,
+    #[graphql(name = "MISTRALRS")]
+    #[value(name = "mistralrs")]
+    MistralRs,
+    #[graphql(name = "APPLE_FM")]
+    #[value(name = "apple-fm")]
+    AppleFoundationModels,
+    #[graphql(name = "OPENAI_COMPATIBLE")]
+    #[value(name = "openai-compatible")]
+    OpenAiCompatible,
+    #[graphql(name = "RESPONSES_API")]
+    #[value(name = "responses-api")]
+    ResponsesApi,
+}
+
+#[derive(Clone, InputObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct LlmConfigInput {
+    pub provider: LlmProvider,
+    pub model: Option<String>,
+    pub base_url: Option<String>,
+    pub api_key: Option<String>,
+}
+
+#[derive(Clone, Debug, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct LlmConfigStatus {
+    pub configured: bool,
+    pub provider: Option<LlmProvider>,
+    pub model: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, SimpleObject)]
+#[graphql(rename_fields = "camelCase")]
+pub struct LlmResponseEvent {
+    pub session_id: String,
+    pub source_uuid: ID,
+    pub kind: CaptureKind,
+    pub frame_index: i32,
+    pub captured_at_ms: f64,
+    pub response: Option<String>,
+    pub error: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Enum, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SourceChange {
@@ -114,6 +184,7 @@ pub struct CamSession {
     pub kind: CaptureKind,
     pub uuid: ID,
     pub label: String,
+    pub prompt: Option<String>,
     pub num_preview_frames_per_second: u16,
     pub preview_frame_width: u32,
     pub preview_output_mode: PreviewOutputMode,
@@ -123,6 +194,7 @@ pub struct CamSession {
 #[derive(Clone, Debug, InputObject)]
 #[graphql(rename_fields = "camelCase")]
 pub struct WebcamPreviewSettings {
+    pub prompt: Option<String>,
     pub num_preview_frames_per_second: u16,
     pub preview_frame_width: u32,
     pub preview_output_mode: PreviewOutputMode,

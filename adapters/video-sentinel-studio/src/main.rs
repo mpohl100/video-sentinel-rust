@@ -10,6 +10,7 @@ mod auto_stream;
 mod camera;
 mod control;
 mod event_output;
+mod llm;
 mod model;
 mod screen_capture;
 mod state;
@@ -32,7 +33,7 @@ use tokio::net::TcpListener;
 
 use control::{StudioSchema, create_schema};
 use event_output::{EventOutputMode, start_event_output};
-use model::Platform;
+use model::{LlmConfigInput, LlmProvider, Platform};
 use state::{StudioState, start_capture_source_discovery};
 
 #[derive(Parser)]
@@ -71,6 +72,18 @@ struct CliArgs {
 
     #[arg(long, requires = "turn_username")]
     turn_credential: Option<String>,
+
+    #[arg(long, value_enum)]
+    llm_provider: Option<LlmProvider>,
+
+    #[arg(long, requires = "llm_provider")]
+    llm_model: Option<String>,
+
+    #[arg(long, requires = "llm_provider")]
+    llm_base_url: Option<String>,
+
+    #[arg(long, requires = "llm_provider")]
+    llm_api_key: Option<String>,
 }
 
 #[tokio::main]
@@ -85,6 +98,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let args = CliArgs::parse();
     validate_args(&args)?;
 
+    let llm_config = args.llm_provider.map(|provider| LlmConfigInput {
+        provider,
+        model: args.llm_model.clone(),
+        base_url: args.llm_base_url.clone(),
+        api_key: args.llm_api_key.clone(),
+    });
     fs::create_dir_all(&args.preview_directory)?;
     let preview_directory = fs::canonicalize(args.preview_directory)?;
     let state = StudioState::new(
@@ -96,6 +115,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
         args.turn_credential.unwrap_or_default(),
         args.auto_stream,
     );
+    state
+        .configure_llm(llm_config)
+        .await
+        .map_err(|error| format!("failed to configure LLM: {error}"))?;
     let mut event_output = start_event_output(
         args.output_mode,
         state.subscribe_discovery(),
@@ -172,6 +195,17 @@ fn validate_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
             "--turn-username and --turn-credential require at least one --ice-server".into(),
         );
     }
+    if let Some(provider) = args.llm_provider {
+        llm::validate_input(&LlmConfigInput {
+            provider,
+            model: args.llm_model.clone(),
+            base_url: args.llm_base_url.clone(),
+            api_key: args.llm_api_key.clone(),
+        })?;
+    } else if args.llm_model.is_some() || args.llm_base_url.is_some() || args.llm_api_key.is_some()
+    {
+        return Err("--llm-provider is required with other --llm-* options".into());
+    }
     let requested_os = match args.platform {
         Platform::Auto => None,
         Platform::Linux => Some("linux"),
@@ -213,7 +247,7 @@ async fn graphql_playground() -> Html<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::CliArgs;
+    use super::{CliArgs, LlmProvider};
     use clap::Parser;
 
     #[test]
@@ -224,5 +258,26 @@ mod tests {
                 .unwrap()
                 .auto_stream
         );
+    }
+
+    #[test]
+    fn llm_provider_options_are_accepted_at_startup() {
+        let args = CliArgs::try_parse_from([
+            "studio",
+            "--llm-provider",
+            "openai-compatible",
+            "--llm-model",
+            "vision-model",
+            "--llm-base-url",
+            "http://localhost:8000/v1",
+        ])
+        .unwrap();
+        assert_eq!(args.llm_provider, Some(LlmProvider::OpenAiCompatible));
+        assert_eq!(args.llm_model.as_deref(), Some("vision-model"));
+    }
+
+    #[test]
+    fn llm_options_require_a_provider() {
+        assert!(CliArgs::try_parse_from(["studio", "--llm-api-key", "test-key"]).is_err());
     }
 }

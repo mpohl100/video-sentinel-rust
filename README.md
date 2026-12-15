@@ -192,6 +192,52 @@ cargo run --release -p video-sentinel-studio -- \
   --output-mode graphql-subscription
 ```
 
+Studio can send PNG preview frames to an LLM. Configure it on startup with
+`--llm-provider` and `--llm-model`; use `--llm-api-key` or the provider's
+standard environment variable for credentials. `--llm-base-url` is available
+for OpenAI-compatible and Responses API servers, Ollama, DeepSeek, Cerebras,
+Hugging Face, and OpenRouter. For example:
+
+```sh
+OPENAI_API_KEY='YOUR_API_KEY' cargo run --release -p video-sentinel-studio -- \
+  --llm-provider openai \
+  --llm-model gpt-4o-mini
+```
+
+Provider values are `openai`, `anthropic`, `gemini`, `deepseek`, `cerebras`,
+`hugging-face`, `openrouter`, `ollama`, `mistralrs`, `apple-fm`,
+`openai-compatible`, and `responses-api`. The generic OpenAI-compatible
+provider requires `--llm-base-url`; the generic Responses API provider requires
+both `--llm-base-url` and an API key. Ollama uses `OLLAMA_HOST` or
+`http://localhost:11434` by default. MistralRS loads its selected multimodal
+model when configured. Apple Foundation Models requires a supported Apple
+platform.
+The selected model must accept image inputs.
+Provider environment variables are `OPENAI_API_KEY`, `CLAUDE_API_KEY`,
+`GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN`, and
+`OPENROUTER_API_KEY`, respectively.
+
+The global configuration can also be set or cleared through GraphQL and applies
+to all active and future `PNG_FILE` sessions. `llmConfig` returns only the
+provider and model; it never returns the API key:
+
+```graphql
+mutation {
+  configureLlm(config: {
+    provider: OPENAI
+    model: "gpt-4o-mini"
+    apiKey: "YOUR_API_KEY"
+  }) {
+    configured
+    provider
+    model
+  }
+}
+```
+
+Use `configureLlm(config: null)` to clear it. An in-flight request continues
+with the configuration it started with.
+
 Pass `--auto-stream` to automatically create local PNG preview sessions for
 all discovered webcams, app windows, and displays, including sources added
 later. Each session uses 1 fps, 320 px width, and one retained file. Source
@@ -267,6 +313,7 @@ mutation {
       kind: APP
       uuid: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
       label: "Firefox: Work dashboard"
+      prompt: "Summarize the visible page."
       numPreviewFramesPerSecond: 1
       previewFrameWidth: 320
       previewOutputMode: PNG_FILE
@@ -297,6 +344,34 @@ available with the original preview-settings fields through the
 `WebcamPreviewSettings` input, as do `cameraDiscovery` and `previewFiles`.
 `captureSessions` lists all running source sessions; `webcamSessions` remains
 webcam-only.
+
+`CamSession.prompt` (and `WebcamPreviewSettings.prompt` for
+`connectWebcam`) is optional; omit it or pass an empty string to disable LLM
+analysis for that session. For `PNG_FILE` sessions with a configured LLM and a
+non-empty prompt, Studio sends the captured PNG bytes with that prompt. It
+allows one request per session at a time: while a request is running, new
+frames are still captured and saved as previews but are not queued or submitted.
+Requests time out after five seconds, after which a later frame can be sent.
+`WEB_RTC` sessions do not submit images to the LLM.
+
+Subscribe to `llmResponses` to receive successful responses and request errors.
+Events include the session, source, frame index, capture timestamp, and either
+`response` or `error`; events are transient, so subscribe before expecting
+results:
+
+```graphql
+subscription {
+  llmResponses(sessionId: "work-window") {
+    sessionId
+    sourceUuid
+    kind
+    frameIndex
+    capturedAtMs
+    response
+    error
+  }
+}
+```
 
 Subscribe to `studioFrames` for new frames from every active capture session
 through one GraphQL subscription using

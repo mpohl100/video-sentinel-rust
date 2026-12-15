@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use async_graphql::{Context, Error, ID, Object, Result, Schema, Subscription};
@@ -12,14 +12,17 @@ use openh264::OpenH264API;
 use openh264::encoder::{Encoder, EncoderConfig, FrameRate, Level, Profile};
 use openh264::formats::{RgbSliceU8, YUVBuffer};
 use tokio::sync::{broadcast, oneshot};
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
 use crate::camera;
+use crate::llm::ConfiguredLlm;
 use crate::model::{
     CamSession, CameraDevice, CameraDiscoveryEvent, CaptureKind, CaptureSession, CaptureSource,
-    CaptureSourceDiscoveryEvent, CaptureSourceStatus, PreviewArtifact, PreviewOutputMode,
-    PromptEvent, PromptEventInput, StudioFrameEvent, WebcamPreviewSettings, WebcamSession,
+    CaptureSourceDiscoveryEvent, CaptureSourceStatus, LlmConfigInput, LlmConfigStatus,
+    LlmResponseEvent, PreviewArtifact, PreviewOutputMode, PromptEvent, PromptEventInput,
+    StudioFrameEvent, WebcamPreviewSettings, WebcamSession,
 };
 use crate::state::{RegisteredSource, RunningSession, StudioState};
 use crate::whip::WhipSession;
@@ -41,6 +44,11 @@ impl QueryRoot {
     #[allow(clippy::unused_async)]
     async fn auto_stream_enabled(&self, ctx: &Context<'_>) -> Result<bool> {
         Ok(studio_state(ctx)?.inner.auto_stream_enabled)
+    }
+
+    #[allow(clippy::unused_async)]
+    async fn llm_config(&self, ctx: &Context<'_>) -> Result<LlmConfigStatus> {
+        studio_state(ctx)?.llm_config_status().map_err(Error::new)
     }
 
     #[allow(clippy::unused_async)]
@@ -146,6 +154,17 @@ impl QueryRoot {
 
 #[Object]
 impl MutationRoot {
+    async fn configure_llm(
+        &self,
+        ctx: &Context<'_>,
+        config: Option<LlmConfigInput>,
+    ) -> Result<LlmConfigStatus> {
+        studio_state(ctx)?
+            .configure_llm(config)
+            .await
+            .map_err(Error::new)
+    }
+
     async fn connect_webcam(
         &self,
         ctx: &Context<'_>,
@@ -164,6 +183,7 @@ impl MutationRoot {
             kind: CaptureKind::Webcam,
             uuid: source.source.uuid.clone(),
             label: source.source.label.clone(),
+            prompt: session.prompt,
             num_preview_frames_per_second: session.num_preview_frames_per_second,
             preview_frame_width: session.preview_frame_width,
             preview_output_mode: session.preview_output_mode,
@@ -414,6 +434,8 @@ pub(crate) async fn connect_capture_session(
     let worker_stop = Arc::clone(&stop);
     let worker_error = Arc::clone(&last_error);
     let worker_frame_events = state.inner.frame_events.clone();
+    let worker_llm_config = Arc::clone(&state.inner.llm_config);
+    let worker_llm_response_events = state.inner.llm_response_events.clone();
     let track = whip.as_ref().map(|publisher| Arc::clone(&publisher.track));
     let task = tokio::task::spawn_blocking(move || {
         let result = run_capture(
@@ -424,6 +446,8 @@ pub(crate) async fn connect_capture_session(
             output_dir.as_deref(),
             worker_artifacts.as_ref(),
             &worker_frame_events,
+            worker_llm_config.as_ref(),
+            &worker_llm_response_events,
             worker_stop.as_ref(),
             track.as_deref(),
             &runtime,
@@ -572,6 +596,43 @@ impl SubscriptionRoot {
                                     "monitor-event subscription lagged and missed {count} event(s)"
                                 ))),
                                 (receiver, monitor_id),
+                            ));
+                        }
+                        Err(broadcast::error::RecvError::Closed) => return None,
+                    }
+                }
+            },
+        ))
+    }
+
+    #[allow(clippy::unused_async)]
+    async fn llm_responses(
+        &self,
+        ctx: &Context<'_>,
+        session_id: Option<ID>,
+    ) -> Result<impl Stream<Item = Result<LlmResponseEvent>>> {
+        let state = studio_state(ctx)?;
+        let receiver = state.subscribe_llm_response_events();
+        tokio::task::yield_now().await;
+        Ok(stream::unfold(
+            (receiver, session_id),
+            |(mut receiver, session_id)| async move {
+                loop {
+                    match receiver.recv().await {
+                        Ok(event)
+                            if session_id
+                                .as_ref()
+                                .is_none_or(|id| id.as_str() == event.session_id) =>
+                        {
+                            return Some((Ok(event), (receiver, session_id)));
+                        }
+                        Ok(_) => {}
+                        Err(broadcast::error::RecvError::Lagged(count)) => {
+                            return Some((
+                                Err(Error::new(format!(
+                                    "LLM-response subscription lagged and missed {count} event(s)"
+                                ))),
+                                (receiver, session_id),
                             ));
                         }
                         Err(broadcast::error::RecvError::Closed) => return None,
@@ -731,6 +792,8 @@ fn run_capture(
     output_dir: Option<&Path>,
     preview_artifacts: &Mutex<VecDeque<PreviewArtifact>>,
     frame_events: &broadcast::Sender<StudioFrameEvent>,
+    llm_config: &RwLock<Option<Arc<ConfiguredLlm>>>,
+    llm_response_events: &broadcast::Sender<LlmResponseEvent>,
     stop: &AtomicBool,
     track: Option<&TrackLocalStaticSample>,
     runtime: &tokio::runtime::Handle,
@@ -787,6 +850,7 @@ fn run_capture(
     let frame_period =
         Duration::from_secs_f64(1.0 / f64::from(session.num_preview_frames_per_second));
     let mut next_index = 0_u64;
+    let mut llm_task: Option<JoinHandle<()>> = None;
     while !stop.load(Ordering::Acquire) {
         let next_frame_time = Instant::now() + frame_period;
         let frame_result = if let Some(capture) = camera_capture.as_mut() {
@@ -869,8 +933,73 @@ fn run_capture(
             kind: source.source.kind,
             frame_index,
             captured_at_ms,
-            preview_path,
+            preview_path: preview_path.clone(),
         });
+
+        if llm_request_slot_available(&mut llm_task, runtime, session_id)
+            && let (Some(prompt), Some(path)) = (
+                session
+                    .prompt
+                    .as_deref()
+                    .filter(|prompt| !prompt.trim().is_empty()),
+                preview_path.as_deref(),
+            )
+        {
+            let configured = llm_config
+                .read()
+                .map_err(|_| "LLM configuration lock was poisoned".to_owned())?
+                .clone();
+            if let Some(configured) = configured {
+                let png = match fs::read(path) {
+                    Ok(png) => Some(png),
+                    Err(error) => {
+                        eprintln!(
+                            "LLM request for session {session_id} failed to read captured PNG {path}: {error}"
+                        );
+                        let event = LlmResponseEvent {
+                            session_id: session_id.to_owned(),
+                            source_uuid: source.source.uuid.clone(),
+                            kind: source.source.kind,
+                            frame_index,
+                            captured_at_ms,
+                            response: None,
+                            error: Some(format!("failed to read captured PNG {path}: {error}")),
+                        };
+                        let _ = llm_response_events.send(event);
+                        None
+                    }
+                };
+                if let Some(png) = png {
+                    let request_prompt = prompt.to_owned();
+                    let request_session_id = session_id.to_owned();
+                    let request_source_uuid = source.source.uuid.clone();
+                    let request_kind = source.source.kind;
+                    let response_events = llm_response_events.clone();
+                    llm_task = Some(runtime.spawn(async move {
+                        let result = configured.complete_png(request_prompt, png).await;
+                        if let Err(error) = &result {
+                            eprintln!(
+                                "LLM request for session {request_session_id} failed: {error}"
+                            );
+                        }
+                        let (response, error) = match result {
+                            Ok(response) => (Some(response), None),
+                            Err(error) => (None, Some(error)),
+                        };
+                        let event = LlmResponseEvent {
+                            session_id: request_session_id,
+                            source_uuid: request_source_uuid,
+                            kind: request_kind,
+                            frame_index,
+                            captured_at_ms,
+                            response,
+                            error,
+                        };
+                        let _ = response_events.send(event);
+                    }));
+                }
+            }
+        }
 
         if let (Some(encoder), Some(track)) = (encoder.as_mut(), track) {
             let rgb = camera::rgb_bytes(&frame)?;
@@ -900,6 +1029,10 @@ fn run_capture(
             std::thread::sleep(remaining);
         }
     }
+    if let Some(task) = llm_task {
+        task.abort();
+        let _ = runtime.block_on(task);
+    }
     Ok(())
 }
 
@@ -922,6 +1055,22 @@ fn retain_preview_file(
     Ok(())
 }
 
+fn llm_request_slot_available(
+    task: &mut Option<JoinHandle<()>>,
+    runtime: &tokio::runtime::Handle,
+    session_id: &str,
+) -> bool {
+    if task.as_ref().is_some_and(|task| !task.is_finished()) {
+        return false;
+    }
+    if let Some(task) = task.take()
+        && let Err(error) = runtime.block_on(task)
+    {
+        eprintln!("LLM request task for session {session_id} failed: {error}");
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
@@ -933,10 +1082,12 @@ mod tests {
 
     use super::{
         CamSession, PreviewArtifact, PreviewOutputMode, cleanup_failed_preview_directory,
-        create_schema, disconnect_capture_session, retain_preview_file, validate_session,
+        create_schema, disconnect_capture_session, llm_request_slot_available, retain_preview_file,
+        validate_session,
     };
     use crate::model::{
-        CaptureKind, CaptureSource, Platform, PromptEvent, PromptEventTransition, StudioFrameEvent,
+        CaptureKind, CaptureSource, LlmResponseEvent, Platform, PromptEvent, PromptEventTransition,
+        StudioFrameEvent,
     };
     use crate::state::{RunningSession, StudioState};
     use async_graphql::{ID, Request};
@@ -962,13 +1113,16 @@ mod tests {
             "captureSourceStatuses: [CaptureSourceStatus!]!",
             "captureSessions: [CaptureSession!]!",
             "autoStreamEnabled: Boolean!",
+            "llmConfig: LlmConfigStatus!",
             "connectSource(",
+            "configureLlm(config: LlmConfigInput): LlmConfigStatus!",
             "disconnectSource(sessionId: ID!): Boolean!",
             "connectWebcam(",
             "disconnectWebcam(sessionId: ID!): Boolean!",
             "previewFiles(sessionId: ID!): [String!]!",
             "studioFrames: StudioFrameEvent!",
             "monitorEvents(monitorId: ID): PromptEvent!",
+            "llmResponses(sessionId: ID): LlmResponseEvent!",
             "publishPromptEvent(input: PromptEventInput!): PromptEvent!",
             "whepUrl: String",
             "whipUrl: String",
@@ -983,6 +1137,12 @@ mod tests {
             "kind: CaptureKind!",
             "uuid: ID!",
             "label: String!",
+            "prompt: String",
+            "enum LlmProvider {",
+            "input LlmConfigInput {",
+            "apiKey: String",
+            "type LlmConfigStatus {",
+            "type LlmResponseEvent {",
             "previewArtifacts(sessionId: ID!): [PreviewArtifact!]!",
             "numPreviewFramesPerSecond: Int!",
             "previewFrameWidth: Int!",
@@ -1282,12 +1442,157 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn graphql_llm_configuration_is_global_and_redacts_credentials() {
+        let schema = create_schema(StudioState::new(
+            Platform::Auto,
+            1,
+            PathBuf::from("unused-test-preview-dir"),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        ));
+        let configured = schema
+            .execute(
+                r#"mutation {
+                    configureLlm(config: {
+                        provider: OPENAI_COMPATIBLE
+                        model: "vision-model"
+                        baseUrl: "http://localhost:8000/v1"
+                        apiKey: "sensitive-test-key"
+                    }) {
+                        configured
+                        provider
+                        model
+                    }
+                }"#,
+            )
+            .await;
+        assert_eq!(configured.errors, Vec::new());
+        assert_eq!(
+            configured.data.into_json().unwrap(),
+            serde_json::json!({
+                "configureLlm": {
+                    "configured": true,
+                    "provider": "OPENAI_COMPATIBLE",
+                    "model": "vision-model"
+                }
+            })
+        );
+
+        let status = schema
+            .execute("{ llmConfig { configured provider model } }")
+            .await;
+        assert_eq!(status.errors, Vec::new());
+        assert_eq!(
+            status.data.into_json().unwrap(),
+            serde_json::json!({
+                "llmConfig": {
+                    "configured": true,
+                    "provider": "OPENAI_COMPATIBLE",
+                    "model": "vision-model"
+                }
+            })
+        );
+        assert!(
+            schema
+                .execute("{ llmConfig { apiKey } }")
+                .await
+                .errors
+                .iter()
+                .any(|error| error.message.contains("apiKey"))
+        );
+
+        let cleared = schema
+            .execute("mutation { configureLlm(config: null) { configured provider model } }")
+            .await;
+        assert_eq!(cleared.errors, Vec::new());
+        assert_eq!(
+            cleared.data.into_json().unwrap(),
+            serde_json::json!({
+                "configureLlm": {
+                    "configured": false,
+                    "provider": null,
+                    "model": null
+                }
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn llm_response_subscription_publishes_response_and_frame_metadata() {
+        let state = StudioState::new(
+            Platform::Auto,
+            1,
+            PathBuf::from("unused-test-preview-dir"),
+            Vec::new(),
+            String::new(),
+            String::new(),
+            false,
+        );
+        let schema = create_schema(state.clone());
+        let query = Request::new(
+            "subscription { llmResponses { sessionId sourceUuid kind frameIndex capturedAtMs response error } }",
+        );
+        let mut events = Box::pin(schema.execute_stream(query));
+
+        let publisher = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            let _ = publisher.inner.llm_response_events.send(LlmResponseEvent {
+                session_id: "desktop-session".to_owned(),
+                source_uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+                kind: CaptureKind::Desktop,
+                frame_index: 12,
+                captured_at_ms: 1234.5,
+                response: Some("A document is visible.".to_owned()),
+                error: None,
+            });
+        });
+
+        let response = tokio::time::timeout(Duration::from_secs(2), events.next())
+            .await
+            .expect("LLM response subscription should receive an event")
+            .expect("LLM response stream should remain open");
+        assert_eq!(response.errors, Vec::new());
+        let value = response.data.into_json().unwrap();
+        let event = &value["llmResponses"];
+        assert_eq!(event["sessionId"], "desktop-session");
+        assert_eq!(event["kind"], "DESKTOP");
+        assert_eq!(event["frameIndex"], 12);
+        assert_eq!(event["response"], "A document is visible.");
+        assert!(event["error"].is_null());
+    }
+
+    #[tokio::test]
+    async fn busy_llm_request_slot_drops_new_frames_until_the_request_finishes() {
+        let runtime = tokio::runtime::Handle::current();
+        let task = tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        });
+        let (busy, available, empty) = tokio::task::spawn_blocking(move || {
+            let mut task = Some(task);
+            let busy = !llm_request_slot_available(&mut task, &runtime, "test-session");
+            let not_finished = task.is_some();
+            std::thread::sleep(Duration::from_millis(60));
+            let available = llm_request_slot_available(&mut task, &runtime, "test-session");
+            (busy && not_finished, available, task.is_none())
+        })
+        .await
+        .unwrap();
+        assert!(busy);
+        assert!(available);
+        assert!(empty);
+    }
+
     #[test]
     fn rejects_invalid_preview_limits_and_accepts_png_without_web_rtc_constraints() {
         let valid_png = CamSession {
             kind: CaptureKind::Webcam,
             uuid: ID::from("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
             label: "Camera 0".to_owned(),
+            prompt: None,
             num_preview_frames_per_second: 1,
             preview_frame_width: 321,
             preview_output_mode: PreviewOutputMode::PngFile,

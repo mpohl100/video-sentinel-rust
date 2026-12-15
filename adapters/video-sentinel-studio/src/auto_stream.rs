@@ -129,6 +129,7 @@ fn preview_session(source: &CaptureSource) -> CamSession {
         kind: source.kind,
         uuid: source.uuid.clone(),
         label: source.label.clone(),
+        prompt: None,
         num_preview_frames_per_second: 1,
         preview_frame_width: 320,
         preview_output_mode: PreviewOutputMode::PngFile,
