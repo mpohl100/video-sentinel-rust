@@ -1,13 +1,19 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use video_sentinel_android_backend::{
     BasicPreviewParams, EyePreviewParams, FrameCalculationStatus, ObjectPreviewParams,
     PreviewColor, PreviewMosaicType, PreviewRectangle, ScannedObjectPreview,
 };
-use vs_imaging::slices::WrappedRgbImage;
+use vs_core::math::Vec2D;
+use vs_imaging::mosaics::Results;
+use vs_imaging::slices::{Rectangle, WrappedRgbImage};
 use vs_service::service::Service;
+use vs_service::service::{
+    AddObjectToBeDetectedResult, BasicParamsInput, CreateObjectSessionResult,
+    ObjectDetectionParamsInput, TileParamsInput, TraceParamsInput,
+};
 
 const IMAGE_WIDTH: u32 = 1152;
 const IMAGE_HEIGHT: u32 = 720;
@@ -80,6 +86,8 @@ const SIGN_REGIONS: [SignRegion; 7] = [
     },
 ];
 
+static REFERENCE_MOSAIC_RECTANGLES: OnceLock<Vec<Rectangle>> = OnceLock::new();
+
 fn traffic_sign_image() -> WrappedRgbImage {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video/traffic_signs.jpg");
     let image = WrappedRgbImage::from_file(path.to_str().expect("fixture path should be UTF-8"))
@@ -106,23 +114,23 @@ fn basic_params() -> BasicPreviewParams {
 
 fn eye_params() -> EyePreviewParams {
     EyePreviewParams {
-        tile_x: 0.5,
-        tile_y: 0.5,
-        bucket_delta: 0.25,
-        num_skeleton: 12,
-        target_similarity: 0.9,
-        do_adjust_similarity: None,
+        tile_x: 0.1,
+        tile_y: 0.1,
+        bucket_delta: 0.05,
+        num_skeleton: 18,
+        target_similarity: 0.5,
+        do_adjust_similarity: Some(true),
     }
 }
 
 fn object_params(show_sub_mosaics: bool) -> ObjectPreviewParams {
     ObjectPreviewParams {
-        tile_x: 0.5,
-        tile_y: 0.5,
-        bucket_delta: 0.25,
-        num_skeleton: 12,
-        target_similarity: 0.9,
-        do_adjust_similarity: None,
+        tile_x: 0.1,
+        tile_y: 0.1,
+        bucket_delta: 0.05,
+        num_skeleton: 18,
+        target_similarity: 0.5,
+        do_adjust_similarity: Some(true),
         show_sub_mosaics: Some(show_sub_mosaics),
     }
 }
@@ -140,6 +148,111 @@ fn scanner_rectangle(region: &SignRegion) -> PreviewRectangle {
         average_color: None,
         ascii_art: None,
     }
+}
+
+fn reference_mosaic_rectangles(image: &WrappedRgbImage, region: &SignRegion) -> Vec<Rectangle> {
+    let mut service = Service::new();
+    assert!(matches!(
+        service.create_object_session(
+            "reference-session",
+            BasicParamsInput {
+                do_grayscale: false,
+                gradient_threshold: 15,
+                blur_kernel_size: 0,
+                num_mosaic_expansions: 1,
+                include_ascii_art: true,
+                include_complete_image_ascii: true,
+                min_area: 0.0,
+            },
+            ObjectDetectionParamsInput {
+                tile_params: TileParamsInput {
+                    tile_x: 0.1,
+                    tile_y: 0.1,
+                },
+                bucket_delta: 0.05,
+                trace_params: TraceParamsInput { num_skeleton: 18 },
+                target_similarity: 0.5,
+                do_adjust_similarity: true,
+                show_sub_mosaics: true,
+            },
+            Results::Absolute,
+        ),
+        CreateObjectSessionResult::Success
+    ));
+
+    let surrounding_rectangle = Rectangle::new(
+        Vec2D::new(region.left, region.top),
+        Vec2D::new(region.right, region.bottom),
+    );
+    assert!(matches!(
+        service.add_object_to_be_detected_as_image(
+            "reference-session",
+            "scanned-target",
+            image,
+            surrounding_rectangle,
+            Some(5),
+        ),
+        AddObjectToBeDetectedResult::Success
+    ));
+
+    service
+        .get_reference_object("reference-session", "scanned-target")
+        .expect("reference object getter should find the scanned target")
+        .get_mosaics(usize::MAX)
+        .into_iter()
+        .map(|mosaic| {
+            let bounding_box = mosaic
+                .get_relative_mosaic()
+                .get_mosaic()
+                .get_bounding_box()
+                .to_global_rectangle();
+            Rectangle::new_from_math_rectangle(&bounding_box)
+        })
+        .collect()
+}
+
+fn all_reference_mosaic_rectangles(image: &WrappedRgbImage) -> &'static [Rectangle] {
+    REFERENCE_MOSAIC_RECTANGLES
+        .get_or_init(|| {
+            SIGN_REGIONS
+                .iter()
+                .flat_map(|region| reference_mosaic_rectangles(image, region))
+                .collect()
+        })
+        .as_slice()
+}
+
+fn save_annotated_scanner_regions(show_sub_mosaics: bool, blue_rectangles: &[Rectangle]) {
+    let image = traffic_sign_image();
+    for region in &SIGN_REGIONS {
+        image.draw_rectangle_outline(
+            (region.left.round() as i32, region.top.round() as i32),
+            (region.right.round() as i32, region.bottom.round() as i32),
+            [255, 0, 0],
+        );
+    }
+    for rectangle in blue_rectangles {
+        image.draw_rectangle_outline(
+            (
+                rectangle.get_top_left().x.round() as i32,
+                rectangle.get_top_left().y.round() as i32,
+            ),
+            (
+                rectangle.get_bottom_right().x.round() as i32,
+                rectangle.get_bottom_right().y.round() as i32,
+            ),
+            [0, 0, 255],
+        );
+    }
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../video")
+        .join(format!(
+            "traffic_signs_scan_regions_sub_mosaics_{show_sub_mosaics}.jpg"
+        ));
+    image
+        .save_to_file(path.to_str().expect("annotation path should be UTF-8"))
+        .expect("annotated traffic-sign regions should be saved");
 }
 
 fn scan_sign(
@@ -196,6 +309,8 @@ fn scan_sign(
 
 fn assert_sign_detection_results(show_sub_mosaics: bool) {
     let image = traffic_sign_image();
+    let reference_mosaic_rectangles = all_reference_mosaic_rectangles(&image);
+    save_annotated_scanner_regions(show_sub_mosaics, reference_mosaic_rectangles);
     let mut actual_green_counts = Vec::with_capacity(SIGN_REGIONS.len());
     let mut actual_blue_counts = Vec::with_capacity(SIGN_REGIONS.len());
 

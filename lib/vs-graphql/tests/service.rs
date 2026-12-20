@@ -111,6 +111,18 @@ query FetchSessionState($sessionId: String!) {
           z
         }
       }
+      mosaics {
+        topLeft {
+          x
+          y
+          z
+        }
+        bottomRight {
+          x
+          y
+          z
+        }
+      }
     }
     results
   }
@@ -402,6 +414,38 @@ mutation DeleteSession($sessionId: String!) {
 const DELETE_REFERENCE_OBJECT: &str = r"
 mutation DeleteReferenceObject($sessionId: String!, $objectId: String!) {
   deleteReferenceObject(sessionId: $sessionId, objectId: $objectId)
+}
+";
+
+const GET_REFERENCE_OBJECT: &str = r"
+query GetReferenceObject($sessionId: String!, $objectId: String!) {
+  getReferenceObject(sessionId: $sessionId, objectId: $objectId) {
+    objectId
+    surroundingBoundingBox {
+      topLeft {
+        x
+        y
+        z
+      }
+      bottomRight {
+        x
+        y
+        z
+      }
+    }
+    mosaics {
+      topLeft {
+        x
+        y
+        z
+      }
+      bottomRight {
+        x
+        y
+        z
+      }
+    }
+  }
 }
 ";
 
@@ -2027,6 +2071,38 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
         .await,
         "addObjectToBeDetectedAsImage",
     );
+    let reference_object = server
+        .graphql_json(
+            GET_REFERENCE_OBJECT,
+            "GetReferenceObject",
+            json!({
+                "sessionId": session_id,
+                "objectId": "ref-image",
+            }),
+        )
+        .await;
+    assert_no_errors(&reference_object);
+    let reference_object_data = data(&reference_object, "getReferenceObject");
+    assert_eq!(reference_object_data["objectId"], "ref-image");
+    let reference_mosaics = reference_object_data["mosaics"]
+        .as_array()
+        .expect("reference object getter should return its mosaics");
+    assert!(
+        !reference_mosaics.is_empty(),
+        "reference object getter should return every reference mosaic"
+    );
+    let missing_reference_object = server
+        .graphql_json(
+            GET_REFERENCE_OBJECT,
+            "GetReferenceObject",
+            json!({
+                "sessionId": session_id,
+                "objectId": "missing-object",
+            }),
+        )
+        .await;
+    assert_no_errors(&missing_reference_object);
+    assert!(data(&missing_reference_object, "getReferenceObject").is_null());
 
     let session_state = server
         .graphql_json(
@@ -2075,6 +2151,17 @@ async fn object_session_graphql_roundtrip_covers_reference_objects_and_detection
             .as_array()
             .map(Vec::len),
         Some(2)
+    );
+    let reference_from_session = data(&session_state, "getObjectSession")["objectsToBeDetected"]
+        .as_array()
+        .expect("object session should return its reference objects")
+        .iter()
+        .find(|reference| reference["objectId"] == "ref-image")
+        .expect("object session should contain the image reference");
+    assert_eq!(
+        reference_from_session["mosaics"].as_array().map(Vec::len),
+        Some(reference_mosaics.len()),
+        "the reference object getter should expose all mosaics, not only comparison-limited ones"
     );
     assert!(data(&session_state, "getObjectSession")["results"].is_string());
     assert_eq!(
