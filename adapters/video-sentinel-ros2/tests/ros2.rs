@@ -48,6 +48,7 @@ const DETECTION_TYPE_NAME: &str = "Detection2DArray";
 const PUBLISHER_LIFETIME: Duration = Duration::from_secs(6);
 const DETECTION_GRACE_PERIOD: Duration = Duration::from_secs(20);
 const IMAGE_PUBLISH_COUNT: usize = 6;
+const MAX_OBJECT_REFERENCE_MOSAICS: usize = 5;
 
 static VIDEO_RS_INIT: Once = Once::new();
 static EXAMPLE_FRAME: OnceLock<ExampleFrame> = OnceLock::new();
@@ -759,7 +760,7 @@ async fn expected_detection_signatures(
                     "reference-object",
                     &reference,
                     *reference_rectangle,
-                    None,
+                    Some(MAX_OBJECT_REFERENCE_MOSAICS),
                 ),
                 AddObjectToBeDetectedResult::Success
             ));
@@ -889,13 +890,13 @@ fn write_config(
 ) {
     let session_yaml = match (session_type, object_reference) {
         (RosSessionType::Ordinary, _) => format!(
-            "session:\n  type: ordinary\n  id: {session_id}\n  basic_params:\n    do_grayscale: false\n    gradient_threshold: 15\n"
+            "session:\n  type: ordinary\n  id: {session_id}\n  basic_params:\n    do_grayscale: false\n    gradient_threshold: 15\n    blur_kernel_size: 3\n    num_mosaic_expansions: 1\n    include_ascii_art: true\n    include_complete_image_ascii: true\n    min_area: 250.0\n"
         ),
         (RosSessionType::Eye, _) => format!(
-            "session:\n  type: eye\n  id: {session_id}\n  basic_params:\n    do_grayscale: false\n    gradient_threshold: 15\n  eye_params:\n    tile_params:\n      tile_x: 0.5\n      tile_y: 0.5\n    bucket_delta: 0.25\n    trace_params:\n      num_skeleton: 12\n    target_similarity: 0.9\n"
+            "session:\n  type: eye\n  id: {session_id}\n  basic_params:\n    do_grayscale: false\n    gradient_threshold: 15\n    blur_kernel_size: 3\n    num_mosaic_expansions: 1\n    include_ascii_art: true\n    include_complete_image_ascii: true\n    min_area: 250.0\n  eye_params:\n    tile_params:\n      tile_x: 0.5\n      tile_y: 0.5\n    bucket_delta: 0.25\n    trace_params:\n      num_skeleton: 12\n    target_similarity: 0.9\n"
         ),
         (RosSessionType::Object, Some((reference_image, rectangle))) => format!(
-            "session:\n  type: object\n  id: {session_id}\n  basic_params:\n    do_grayscale: false\n    gradient_threshold: 15\n  object_detection_params:\n    tile_params:\n      tile_x: 0.5\n      tile_y: 0.5\n    bucket_delta: 0.25\n    trace_params:\n      num_skeleton: 12\n    target_similarity: 0.9\n  reference_objects:\n    - source: image_path\n      object_id: reference-object\n      image_path: {}\n      surrounding_rectangle:\n        top_left:\n          x: {}\n          y: {}\n        bottom_right:\n          x: {}\n          y: {}\n",
+            "session:\n  type: object\n  id: {session_id}\n  basic_params:\n    do_grayscale: false\n    gradient_threshold: 15\n    blur_kernel_size: 3\n    num_mosaic_expansions: 1\n    include_ascii_art: true\n    include_complete_image_ascii: true\n    min_area: 250.0\n  object_detection_params:\n    tile_params:\n      tile_x: 0.1\n      tile_y: 0.1\n    bucket_delta: 0.05\n    trace_params:\n      num_skeleton: 18\n    target_similarity: 0.8\n    do_adjust_similarity: false\n    show_sub_mosaics: true\n  reference_objects:\n    - source: image_path\n      object_id: reference-object\n      image_path: {}\n      surrounding_rectangle:\n        top_left:\n          x: {}\n          y: {}\n        bottom_right:\n          x: {}\n          y: {}\n      include_biggest_mosaics_number: {MAX_OBJECT_REFERENCE_MOSAICS}\n",
             reference_image.path.display(),
             rectangle.get_top_left().x,
             rectangle.get_top_left().y,
@@ -976,11 +977,11 @@ fn basic_params() -> BasicParamsInput {
     BasicParamsInput {
         do_grayscale: false,
         gradient_threshold: 15,
-        blur_kernel_size: 0,
+        blur_kernel_size: 3,
         num_mosaic_expansions: 1,
         include_ascii_art: true,
-        include_complete_image_ascii: false,
-        min_area: 0.0,
+        include_complete_image_ascii: true,
+        min_area: 250.0,
     }
 }
 
@@ -1000,13 +1001,13 @@ fn eye_params() -> EyeParamsInput {
 fn object_detection_params() -> ObjectDetectionParamsInput {
     ObjectDetectionParamsInput {
         tile_params: TileParamsInput {
-            tile_x: 0.5,
-            tile_y: 0.5,
+            tile_x: 0.1,
+            tile_y: 0.1,
         },
-        bucket_delta: 0.25,
-        trace_params: TraceParamsInput { num_skeleton: 12 },
-        target_similarity: 0.9,
-        do_adjust_similarity: true,
+        bucket_delta: 0.05,
+        trace_params: TraceParamsInput { num_skeleton: 18 },
+        target_similarity: 0.8,
+        do_adjust_similarity: false,
         show_sub_mosaics: true,
     }
 }
