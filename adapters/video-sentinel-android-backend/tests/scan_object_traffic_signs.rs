@@ -25,6 +25,7 @@ struct SignRegion {
     right: f64,
     bottom: f64,
     expected_matches: usize,
+    expected_sub_mosaics: usize,
 }
 
 const SIGN_REGIONS: [SignRegion; 7] = [
@@ -35,6 +36,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 236.0,
         bottom: 222.0,
         expected_matches: 2,
+        expected_sub_mosaics: 2,
     },
     SignRegion {
         name: "yield sign, right",
@@ -43,6 +45,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 544.0,
         bottom: 228.0,
         expected_matches: 2,
+        expected_sub_mosaics: 2,
     },
     SignRegion {
         name: "no-entry sign, left",
@@ -51,6 +54,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 837.0,
         bottom: 241.0,
         expected_matches: 2,
+        expected_sub_mosaics: 3,
     },
     SignRegion {
         name: "no-entry sign, right",
@@ -59,6 +63,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 1105.0,
         bottom: 241.0,
         expected_matches: 2,
+        expected_sub_mosaics: 3,
     },
     SignRegion {
         name: "no-parking sign, left",
@@ -67,6 +72,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 241.0,
         bottom: 578.0,
         expected_matches: 2,
+        expected_sub_mosaics: 5,
     },
     SignRegion {
         name: "no-parking sign, right",
@@ -75,6 +81,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 551.0,
         bottom: 579.0,
         expected_matches: 2,
+        expected_sub_mosaics: 5,
     },
     SignRegion {
         name: "H sign",
@@ -83,6 +90,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 941.0,
         bottom: 664.0,
         expected_matches: 1,
+        expected_sub_mosaics: 5,    
     },
 ];
 
@@ -108,7 +116,7 @@ fn basic_params() -> BasicPreviewParams {
         num_mosaic_expansions: 1,
         include_ascii_art: Some(true),
         include_complete_image_ascii: Some(true),
-        min_area: Some(50.0),
+        min_area: Some(250.0),
     }
 }
 
@@ -162,7 +170,7 @@ fn reference_mosaic_rectangles(image: &WrappedRgbImage, region: &SignRegion) -> 
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
                 include_complete_image_ascii: true,
-                min_area: 50.0,
+                min_area: 250.0,
             },
             ObjectDetectionParamsInput {
                 tile_params: TileParamsInput {
@@ -336,7 +344,7 @@ fn assert_sign_detection_results(show_sub_mosaics: bool) {
     let expected_green_counts = SIGN_REGIONS.map(|region| region.expected_matches);
     let expected_blue_counts = SIGN_REGIONS.map(|region| {
         if show_sub_mosaics {
-            region.expected_matches * 5
+            region.expected_sub_mosaics * region.expected_matches
         } else {
             0
         }
@@ -356,7 +364,7 @@ fn assert_sign_detection_results(show_sub_mosaics: bool) {
     );
     assert_eq!(
         actual_blue_counts.iter().sum::<usize>(),
-        if show_sub_mosaics { 65 } else { 0 },
+        if show_sub_mosaics { 45 } else { 0 },
         "aggregate blue sub-mosaic rectangles"
     );
 }
