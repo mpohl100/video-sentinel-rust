@@ -424,11 +424,16 @@ mod tests {
         let first_area = ordered_boxes[0].get_area();
         let second_area = ordered_boxes[1].get_area();
         assert!(first_area >= second_area);
-        if first_area == second_area {
+        if first_area.total_cmp(&second_area).is_eq() {
+            let first_top_left = ordered_boxes[0].get_top_left();
+            let second_top_left = ordered_boxes[1].get_top_left();
+            let position_order = first_top_left
+                .y
+                .total_cmp(&second_top_left.y)
+                .then_with(|| first_top_left.x.total_cmp(&second_top_left.x));
             assert!(
-                ordered_boxes[0].get_top_left().x < ordered_boxes[1].get_top_left().x
-                    || (ordered_boxes[0].get_top_left().x == ordered_boxes[1].get_top_left().x
-                        && ordered_boxes[0].get_top_left().y <= ordered_boxes[1].get_top_left().y)
+                position_order.is_le(),
+                "equal-area mosaics should be ordered by top-left position"
             );
         }
     }

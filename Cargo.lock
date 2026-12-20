@@ -9650,6 +9650,7 @@ version = "0.1.0"
 dependencies = [
  "camino",
  "criterion",
+ "num-traits",
  "tokio",
  "uniffi",
  "uuid 1.28.0",

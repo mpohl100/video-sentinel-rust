@@ -13,6 +13,11 @@ pub struct MosaicRasterizer {
 
 impl MosaicRasterizer {
     /// Reads and validates the source image pixels once for a frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if image dimensions overflow, RGB pixels cannot be read, or the pixel
+    /// buffer does not match the image dimensions.
     pub fn new(source_image: &WrappedRgbImage) -> Result<Self, String> {
         let source_width = usize::try_from(source_image.width())
             .map_err(|error| format!("invalid source image width: {error}"))?;
@@ -41,6 +46,11 @@ impl MosaicRasterizer {
     }
 
     /// Renders one mosaic with black pixels outside the mosaic's slice spans.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the requested dimension is zero, the slice matrix is empty or outside
+    /// the source image, image dimensions overflow, or the output image cannot be created/resized.
     pub fn render(
         &self,
         slice_matrix: &[SliceLine],
