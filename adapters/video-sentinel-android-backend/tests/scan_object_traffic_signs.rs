@@ -104,7 +104,7 @@ fn basic_params() -> BasicPreviewParams {
     BasicPreviewParams {
         do_grayscale: false,
         gradient_threshold: 15,
-        blur_kernel_size: 0,
+        blur_kernel_size: 3,
         num_mosaic_expansions: 1,
         include_ascii_art: Some(true),
         include_complete_image_ascii: Some(true),
