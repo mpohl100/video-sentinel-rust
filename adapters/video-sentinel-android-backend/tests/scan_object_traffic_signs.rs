@@ -158,11 +158,11 @@ fn reference_mosaic_rectangles(image: &WrappedRgbImage, region: &SignRegion) -> 
             BasicParamsInput {
                 do_grayscale: false,
                 gradient_threshold: 15,
-                blur_kernel_size: 0,
+                blur_kernel_size: 3,
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
                 include_complete_image_ascii: true,
-                min_area: 0.0,
+                min_area: 50.0,
             },
             ObjectDetectionParamsInput {
                 tile_params: TileParamsInput {
@@ -171,8 +171,8 @@ fn reference_mosaic_rectangles(image: &WrappedRgbImage, region: &SignRegion) -> 
                 },
                 bucket_delta: 0.05,
                 trace_params: TraceParamsInput { num_skeleton: 18 },
-                target_similarity: 0.5,
-                do_adjust_similarity: true,
+                target_similarity: 0.8,
+                do_adjust_similarity: false,
                 show_sub_mosaics: true,
             },
             Results::Absolute,
