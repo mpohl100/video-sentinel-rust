@@ -34,19 +34,32 @@ impl ReferenceObject {
     ) -> Self {
         let mut mosaics = mosaics;
         mosaics.sort_by(|a, b| {
-            a.get_relative_mosaic()
+            let a_box = a
+                .get_relative_mosaic()
                 .get_bounding_box()
-                .to_global_rectangle()
+                .to_global_rectangle();
+            let b_box = b
+                .get_relative_mosaic()
+                .get_bounding_box()
+                .to_global_rectangle();
+            b_box
                 .get_area()
-                .partial_cmp(
-                    &b.get_relative_mosaic()
-                        .get_bounding_box()
-                        .to_global_rectangle()
-                        .get_area(),
-                )
-                .unwrap()
+                .total_cmp(&a_box.get_area())
+                .then_with(|| a_box.get_top_left().y.total_cmp(&b_box.get_top_left().y))
+                .then_with(|| a_box.get_top_left().x.total_cmp(&b_box.get_top_left().x))
+                .then_with(|| {
+                    a_box
+                        .get_bottom_right()
+                        .y
+                        .total_cmp(&b_box.get_bottom_right().y)
+                })
+                .then_with(|| {
+                    a_box
+                        .get_bottom_right()
+                        .x
+                        .total_cmp(&b_box.get_bottom_right().x)
+                })
         });
-        mosaics.reverse();
         ReferenceObject {
             object_id,
             mosaics,
@@ -370,6 +383,54 @@ mod tests {
             Some(0),
         );
         assert_eq!(zero_is_unlimited.get_mosaics_for_comparison().len(), 3);
+    }
+
+    #[test]
+    fn reference_object_orders_mosaics_by_bounding_box_area_then_position() {
+        let image = create_test_image_with_shapes(
+            &ShapesData {
+                rectangles: vec![
+                    ColoredTestRectangle {
+                        top_left: Vec2D::new(5.0, 10.0),
+                        bottom_right: Vec2D::new(15.0, 20.0),
+                        color: "white",
+                        rotation_angle_degrees: 0.0,
+                    },
+                    ColoredTestRectangle {
+                        top_left: Vec2D::new(35.0, 10.0),
+                        bottom_right: Vec2D::new(45.0, 20.0),
+                        color: "white",
+                        rotation_angle_degrees: 0.0,
+                    },
+                ],
+                circles: Vec::new(),
+            },
+            60,
+            40,
+        );
+        let left = deduce_mosaic_at_position(&image, Vec2D::new(10.0, 15.0)).unwrap();
+        let right = deduce_mosaic_at_position(&image, Vec2D::new(40.0, 15.0)).unwrap();
+        let reference = ReferenceObject::new("area-and-position".to_owned(), vec![right, left]);
+        let ordered = reference.get_mosaics(usize::MAX);
+        let ordered_boxes: Vec<_> = ordered
+            .iter()
+            .map(|mosaic| {
+                mosaic
+                    .get_relative_mosaic()
+                    .get_bounding_box()
+                    .to_global_rectangle()
+            })
+            .collect();
+        let first_area = ordered_boxes[0].get_area();
+        let second_area = ordered_boxes[1].get_area();
+        assert!(first_area >= second_area);
+        if first_area == second_area {
+            assert!(
+                ordered_boxes[0].get_top_left().x < ordered_boxes[1].get_top_left().x
+                    || (ordered_boxes[0].get_top_left().x == ordered_boxes[1].get_top_left().x
+                        && ordered_boxes[0].get_top_left().y <= ordered_boxes[1].get_top_left().y)
+            );
+        }
     }
 
     #[test]

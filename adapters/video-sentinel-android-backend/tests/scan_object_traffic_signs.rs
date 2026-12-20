@@ -1,0 +1,257 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+use video_sentinel_android_backend::{
+    BasicPreviewParams, EyePreviewParams, FrameCalculationStatus, ObjectPreviewParams,
+    PreviewColor, PreviewMosaicType, PreviewRectangle, ScannedObjectPreview,
+};
+use vs_imaging::slices::WrappedRgbImage;
+use vs_service::service::Service;
+
+const IMAGE_WIDTH: u32 = 1152;
+const IMAGE_HEIGHT: u32 = 720;
+
+struct SignRegion {
+    name: &'static str,
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    expected_matches: usize,
+}
+
+const SIGN_REGIONS: [SignRegion; 7] = [
+    SignRegion {
+        name: "yield sign, left",
+        left: 28.0,
+        top: 38.0,
+        right: 236.0,
+        bottom: 222.0,
+        expected_matches: 2,
+    },
+    SignRegion {
+        name: "yield sign, right",
+        left: 335.0,
+        top: 42.0,
+        right: 544.0,
+        bottom: 228.0,
+        expected_matches: 2,
+    },
+    SignRegion {
+        name: "no-entry sign, left",
+        left: 626.0,
+        top: 29.0,
+        right: 837.0,
+        bottom: 241.0,
+        expected_matches: 2,
+    },
+    SignRegion {
+        name: "no-entry sign, right",
+        left: 894.0,
+        top: 31.0,
+        right: 1105.0,
+        bottom: 241.0,
+        expected_matches: 2,
+    },
+    SignRegion {
+        name: "no-parking sign, left",
+        left: 27.0,
+        top: 364.0,
+        right: 241.0,
+        bottom: 578.0,
+        expected_matches: 2,
+    },
+    SignRegion {
+        name: "no-parking sign, right",
+        left: 337.0,
+        top: 365.0,
+        right: 551.0,
+        bottom: 579.0,
+        expected_matches: 2,
+    },
+    SignRegion {
+        name: "H sign",
+        left: 600.0,
+        top: 321.0,
+        right: 941.0,
+        bottom: 664.0,
+        expected_matches: 1,
+    },
+];
+
+fn traffic_sign_image() -> WrappedRgbImage {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video/traffic_signs.jpg");
+    let image = WrappedRgbImage::from_file(path.to_str().expect("fixture path should be UTF-8"))
+        .expect("traffic-sign fixture should load");
+    assert_eq!(
+        (image.width(), image.height()),
+        (IMAGE_WIDTH, IMAGE_HEIGHT),
+        "traffic-sign fixture dimensions changed; update the scanner regions"
+    );
+    image
+}
+
+fn basic_params() -> BasicPreviewParams {
+    BasicPreviewParams {
+        do_grayscale: false,
+        gradient_threshold: 15,
+        blur_kernel_size: 0,
+        num_mosaic_expansions: 1,
+        include_ascii_art: Some(true),
+        include_complete_image_ascii: Some(true),
+        min_area: None,
+    }
+}
+
+fn eye_params() -> EyePreviewParams {
+    EyePreviewParams {
+        tile_x: 0.5,
+        tile_y: 0.5,
+        bucket_delta: 0.25,
+        num_skeleton: 12,
+        target_similarity: 0.9,
+        do_adjust_similarity: None,
+    }
+}
+
+fn object_params(show_sub_mosaics: bool) -> ObjectPreviewParams {
+    ObjectPreviewParams {
+        tile_x: 0.5,
+        tile_y: 0.5,
+        bucket_delta: 0.25,
+        num_skeleton: 12,
+        target_similarity: 0.9,
+        do_adjust_similarity: None,
+        show_sub_mosaics: Some(show_sub_mosaics),
+    }
+}
+
+fn scanner_rectangle(region: &SignRegion) -> PreviewRectangle {
+    PreviewRectangle {
+        x: region.left / f64::from(IMAGE_WIDTH),
+        y: region.top / f64::from(IMAGE_HEIGHT),
+        width: (region.right - region.left) / f64::from(IMAGE_WIDTH),
+        height: (region.bottom - region.top) / f64::from(IMAGE_HEIGHT),
+        label: "scanner".to_owned(),
+        color: PreviewColor::Red,
+        mosaic_type: None,
+        uuid: None,
+        average_color: None,
+        ascii_art: None,
+    }
+}
+
+fn scan_sign(
+    image: &WrappedRgbImage,
+    region: &SignRegion,
+    show_sub_mosaics: bool,
+) -> Vec<PreviewRectangle> {
+    let preview = ScannedObjectPreview::new(
+        Arc::new(Mutex::new(Service::new())),
+        basic_params(),
+        eye_params(),
+        object_params(show_sub_mosaics),
+        scanner_rectangle(region),
+        Some(5),
+    )
+    .expect("ScanObject preview should configure");
+    let frame = image
+        .rgb_data()
+        .expect("fixture RGB bytes should be available");
+
+    preview
+        .set_mat(image.width(), image.height(), frame.clone())
+        .expect("scanner should accept the fixture");
+    preview
+        .toggle_view()
+        .expect("scanner region should become the object reference");
+    preview
+        .set_mat(image.width(), image.height(), frame)
+        .expect("object scanner should accept the same fixture");
+
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match preview
+            .get_frame_calculation_status()
+            .expect("ScanObject status should be available")
+        {
+            FrameCalculationStatus::Done => break,
+            FrameCalculationStatus::NotStarted => {
+                panic!("ScanObject frame calculation unexpectedly did not start")
+            }
+            FrameCalculationStatus::InProgress if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            FrameCalculationStatus::InProgress => {
+                panic!("ScanObject frame calculation timed out for {}", region.name)
+            }
+        }
+    }
+
+    preview
+        .get_all_rectangles()
+        .expect("ScanObject rectangles should be available")
+}
+
+fn assert_sign_detection_results(show_sub_mosaics: bool) {
+    let image = traffic_sign_image();
+    let mut actual_green_counts = Vec::with_capacity(SIGN_REGIONS.len());
+    let mut actual_blue_counts = Vec::with_capacity(SIGN_REGIONS.len());
+
+    for region in &SIGN_REGIONS {
+        let rectangles = scan_sign(&image, region, show_sub_mosaics);
+        actual_green_counts.push(
+            rectangles
+                .iter()
+                .filter(|rectangle| {
+                    rectangle.color == PreviewColor::Green
+                        && rectangle.mosaic_type == Some(PreviewMosaicType::Object)
+                })
+                .count(),
+        );
+        actual_blue_counts.push(
+            rectangles
+                .iter()
+                .filter(|rectangle| rectangle.color == PreviewColor::Blue)
+                .count(),
+        );
+    }
+
+    let expected_green_counts = SIGN_REGIONS.map(|region| region.expected_matches);
+    let expected_blue_counts = SIGN_REGIONS.map(|region| {
+        if show_sub_mosaics {
+            region.expected_matches * 5
+        } else {
+            0
+        }
+    });
+    assert_eq!(
+        actual_green_counts, expected_green_counts,
+        "green object detections with show_sub_mosaics={show_sub_mosaics}"
+    );
+    assert_eq!(
+        actual_blue_counts, expected_blue_counts,
+        "blue sub-mosaic rectangles with show_sub_mosaics={show_sub_mosaics}"
+    );
+    assert_eq!(
+        actual_green_counts.iter().sum::<usize>(),
+        13,
+        "aggregate green object detections"
+    );
+    assert_eq!(
+        actual_blue_counts.iter().sum::<usize>(),
+        if show_sub_mosaics { 65 } else { 0 },
+        "aggregate blue sub-mosaic rectangles"
+    );
+}
+
+#[test]
+fn scan_object_finds_all_traffic_signs_without_top_level_sub_mosaics() {
+    assert_sign_detection_results(false);
+}
+
+#[test]
+fn scan_object_finds_all_traffic_signs_with_top_level_sub_mosaics() {
+    assert_sign_detection_results(true);
+}

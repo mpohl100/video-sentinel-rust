@@ -76,11 +76,9 @@ impl BucketedMosaicsPerSection {
     }
 
     fn get_bucket_key(&self, traced_mosaic: &TracedRelativeMosaic) -> i64 {
-        let bounding_circle_area = traced_mosaic
-            .get_relative_mosaic()
-            .get_bounding_circle()
-            .get_area();
-        let mosaic_area = traced_mosaic.get_relative_mosaic().get_area();
+        let mosaic = traced_mosaic.get_relative_mosaic().get_mosaic();
+        let bounding_circle_area = mosaic.get_bounding_circle().get_area();
+        let mosaic_area = mosaic.get_area();
         if bounding_circle_area == 0.0 {
             0
         } else {
@@ -285,6 +283,38 @@ mod tests {
     }
 
     #[test]
+    fn bucket_key_does_not_depend_on_the_reference_viewport_aspect_ratio() {
+        let mosaic = mosaic_from_lines(&[
+            (20, &[(10.0, 30.0)]),
+            (21, &[(10.0, 30.0)]),
+            (22, &[(10.0, 30.0)]),
+        ]);
+        let reference = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(
+                mosaic.clone(),
+                MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(40.0, 40.0)),
+            ),
+            TraceParams::new(12),
+        );
+        let candidate = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(
+                mosaic,
+                MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(400.0, 40.0)),
+            ),
+            TraceParams::new(12),
+        );
+        let region = global_region(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0));
+        let mut section = BucketedMosaicsPerSection::new(region, 0.25);
+        section.add_mosaic(candidate);
+
+        assert_eq!(
+            section.get_potentially_similar_mosaics(&reference).len(),
+            1,
+            "identical mosaic geometry should remain a bucket candidate across viewport shapes"
+        );
+    }
+
+    #[test]
     fn bucketed_mosaics_new_creates_one_section_per_region() {
         let bucketed = BucketedMosaics::new(TileParams::new(0.5, 0.5), 0.5);
 
@@ -349,6 +379,33 @@ mod tests {
             &similar[0],
             Vec2D::new(0.0, 0.0),
             Vec2D::new(0.090_909_090_909_090_91, 0.181_818_181_818_181_82),
+        );
+    }
+
+    #[test]
+    fn similar_mosaics_with_the_same_center_keep_distinct_identities() {
+        let first = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(
+                mosaic_from_lines(&[(5, &[(2.0, 4.0), (6.0, 8.0)])]),
+                MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 10.0)),
+            ),
+            TraceParams::new(12),
+        );
+        let second = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(
+                mosaic_from_lines(&[(4, &[(4.0, 6.0)]), (6, &[(4.0, 6.0)])]),
+                MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 10.0)),
+            ),
+            TraceParams::new(12),
+        );
+        let mut bucketed = BucketedMosaics::new(TileParams::new(1.0, 1.0), 1.0);
+        bucketed.add_mosaic(&first);
+        bucketed.add_mosaic(&second);
+
+        assert_eq!(
+            bucketed.get_all_similar_mosaics(&first).len(),
+            2,
+            "different mosaics at the same center of mass must not overwrite each other"
         );
     }
 
