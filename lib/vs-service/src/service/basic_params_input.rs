@@ -457,6 +457,21 @@ mod tests {
                 .len(),
             2
         );
+        let reference_object = service
+            .get_reference_object("object", "ref-0")
+            .expect("reference object should be found in its object session");
+        assert_eq!(reference_object.get_id(), "ref-0");
+        assert!(
+            !reference_object.get_mosaics(usize::MAX).is_empty(),
+            "reference lookup should return all mosaics"
+        );
+        assert!(service.get_reference_object("object", "missing").is_none());
+        assert!(service.get_reference_object("ordinary", "ref-0").is_none());
+        assert!(
+            service
+                .get_reference_object("missing-session", "ref-0")
+                .is_none()
+        );
 
         assert!(matches!(
             service.add_object_to_be_detected_as_ascii_art(

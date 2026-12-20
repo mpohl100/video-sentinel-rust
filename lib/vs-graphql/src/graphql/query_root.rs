@@ -9,8 +9,8 @@
 use async_graphql::{Context, Object, Result};
 
 use super::{
-    BasicParamsGql, EyeSessionGql, ObjectSessionGql, OrdinarySessionGql, TileParamsGql,
-    TraceParamsGql, app_state,
+    BasicParamsGql, EyeSessionGql, ObjectSessionGql, OrdinarySessionGql, ReferenceObjectGql,
+    TileParamsGql, TraceParamsGql, app_state,
 };
 
 pub struct QueryRoot;
@@ -45,6 +45,19 @@ impl QueryRoot {
         let service = app_state(ctx)?.service;
         let service = service.lock().await;
         Ok(service.get_object_session(&session_id).map(Into::into))
+    }
+
+    async fn get_reference_object(
+        &self,
+        ctx: &Context<'_>,
+        session_id: String,
+        object_id: String,
+    ) -> Result<Option<ReferenceObjectGql>> {
+        let service = app_state(ctx)?.service;
+        let service = service.lock().await;
+        Ok(service
+            .get_reference_object(&session_id, &object_id)
+            .map(Into::into))
     }
 
     async fn get_basic_params(

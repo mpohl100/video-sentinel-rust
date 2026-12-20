@@ -634,6 +634,22 @@ impl Service {
     }
 
     #[must_use]
+    pub fn get_reference_object(
+        &self,
+        session_id: &str,
+        object_id: &str,
+    ) -> Option<ReferenceObject> {
+        let Some(Session::Object(object_session)) = self.sessions.get(session_id) else {
+            return None;
+        };
+        object_session
+            .objects_to_be_detected
+            .iter()
+            .find(|reference_object| reference_object.get_id() == object_id)
+            .cloned()
+    }
+
+    #[must_use]
     pub fn get_basic_params(&self, session_id: &str) -> Option<BasicParams> {
         match self.sessions.get(session_id) {
             Some(Session::Ordinary(ordinary_session)) => Some(ordinary_session.basic_params),
