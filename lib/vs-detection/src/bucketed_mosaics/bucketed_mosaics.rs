@@ -13,7 +13,7 @@ use crate::traced_mosaics::TracedRelativeMosaic;
 use std::collections::HashMap;
 use vs_math2d::math::Vec2D;
 
-use super::{BucketedMosaicsPerSection, f64_from_usize, i64_from_f64, usize_from_f64};
+use super::{BucketedMosaicsPerSection, f64_from_usize, usize_from_f64};
 
 #[derive(Clone)]
 pub struct BucketedMosaics {
@@ -66,8 +66,7 @@ impl BucketedMosaics {
         &self,
         mosaic: &TracedRelativeMosaic,
     ) -> Vec<TracedRelativeMosaic> {
-        let mut mosaics_by_center_of_mass: HashMap<(i64, i64), TracedRelativeMosaic> =
-            HashMap::new();
+        let mut mosaics_by_id = HashMap::new();
         for section in self.get_overlapping_sections(Rectangle::new_from_math_rectangle(
             &mosaic
                 .get_relative_mosaic()
@@ -75,15 +74,11 @@ impl BucketedMosaics {
                 .to_global_rectangle(),
         )) {
             for candidate in section.get_potentially_similar_mosaics(mosaic) {
-                let center_of_mass = candidate.get_relative_mosaic().get_center_of_mass();
-                let key_tuple = (
-                    i64_from_f64(center_of_mass.get_x() * 1_000_000.0),
-                    i64_from_f64(center_of_mass.get_y() * 1_000_000.0),
-                );
-                mosaics_by_center_of_mass.insert(key_tuple, candidate);
+                let id = candidate.get_relative_mosaic().get_mosaic().get_uuid();
+                mosaics_by_id.insert(id, candidate);
             }
         }
-        mosaics_by_center_of_mass.into_values().collect()
+        mosaics_by_id.into_values().collect()
     }
 
     #[must_use]
@@ -91,19 +86,14 @@ impl BucketedMosaics {
         &self,
         mosaic: &TracedRelativeMosaic,
     ) -> Vec<TracedRelativeMosaic> {
-        let mut mosaics_by_center_of_mass: HashMap<(i64, i64), TracedRelativeMosaic> =
-            HashMap::new();
+        let mut mosaics_by_id = HashMap::new();
         for section in &self.sections {
             for candidate in section.get_potentially_similar_mosaics(mosaic) {
-                let center_of_mass = candidate.get_relative_mosaic().get_center_of_mass();
-                let key_tuple = (
-                    i64_from_f64(center_of_mass.get_x() * 1_000_000.0),
-                    i64_from_f64(center_of_mass.get_y() * 1_000_000.0),
-                );
-                mosaics_by_center_of_mass.insert(key_tuple, candidate);
+                let id = candidate.get_relative_mosaic().get_mosaic().get_uuid();
+                mosaics_by_id.insert(id, candidate);
             }
         }
-        mosaics_by_center_of_mass.into_values().collect()
+        mosaics_by_id.into_values().collect()
     }
 
     #[must_use]
@@ -112,19 +102,14 @@ impl BucketedMosaics {
         mosaic: &TracedRelativeMosaic,
         region: &WrappedRelativeRectangle,
     ) -> Vec<TracedRelativeMosaic> {
-        let mut mosaics_by_center_of_mass: HashMap<(i64, i64), TracedRelativeMosaic> =
-            HashMap::new();
+        let mut mosaics_by_id = HashMap::new();
         for section in self.get_overlapping_sections(region.to_rectangle()) {
             for candidate in section.get_potentially_similar_mosaics(mosaic) {
-                let center_of_mass = candidate.get_relative_mosaic().get_center_of_mass();
-                let key_tuple = (
-                    i64_from_f64(center_of_mass.get_x() * 1_000_000.0),
-                    i64_from_f64(center_of_mass.get_y() * 1_000_000.0),
-                );
-                mosaics_by_center_of_mass.insert(key_tuple, candidate);
+                let id = candidate.get_relative_mosaic().get_mosaic().get_uuid();
+                mosaics_by_id.insert(id, candidate);
             }
         }
-        mosaics_by_center_of_mass.into_values().collect()
+        mosaics_by_id.into_values().collect()
     }
 
     #[must_use]

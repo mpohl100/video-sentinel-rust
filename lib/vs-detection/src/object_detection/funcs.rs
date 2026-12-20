@@ -44,14 +44,33 @@ pub fn detect_objects(
         return Vec::new();
     }
     let traced_biggest_mosaic = comparison_mosaics[0].clone();
+    let reference_area = traced_biggest_mosaic
+        .get_relative_mosaic()
+        .get_mosaic()
+        .get_bounding_box()
+        .to_global_rectangle()
+        .get_area();
     let biggest_trace = traced_biggest_mosaic.get_trace();
     let biggest_candidates = bucketed_mosaics.get_all_similar_mosaics(&traced_biggest_mosaic);
     let mut candidates = biggest_candidates
         .into_iter()
         .filter(|candidate| {
+            let candidate_area = candidate
+                .get_relative_mosaic()
+                .get_mosaic()
+                .get_bounding_box()
+                .to_global_rectangle()
+                .get_area();
+            if candidate_area < reference_area * 0.25 || candidate_area > reference_area * 4.0 {
+                return false;
+            }
             let candidate_trace = candidate.get_trace();
-            candidate_trace.compare_with(comparison_params, biggest_trace)
-                >= object_detection_params.target_similarity
+            let similarity = candidate_trace.compare_with(comparison_params, biggest_trace);
+            if comparison_mosaics.len() == 1 {
+                similarity >= object_detection_params.target_similarity
+            } else {
+                similarity > 0.0
+            }
         })
         .map(|candidate| ReferenceObject::new("dummy_id".to_string(), vec![candidate]))
         .collect::<Vec<_>>();
@@ -65,7 +84,6 @@ pub fn detect_objects(
         let inverted_relative_rectangle = relative_rectangle.invert();
         let mut new_candidate_reference_objects = Vec::new();
         let traced_current_mosaic = current_reference_object.get_mosaics(i + 1)[i].clone();
-        let current_trace = traced_current_mosaic.get_trace();
         let mut current_reference_object_trace = {
             let current_reference_mosaics: Vec<_> = current_reference_object
                 .get_mosaics(usize::MAX)
@@ -77,6 +95,20 @@ pub fn detect_objects(
                 object_detection_params.trace_params,
             )
         };
+        let mut current_reference_object_self_trace = {
+            let current_reference_mosaics: Vec<_> = current_reference_object
+                .get_mosaics(usize::MAX)
+                .into_iter()
+                .map(|mosaic| mosaic.get_relative_mosaic().get_mosaic())
+                .collect();
+            Trace::new_from_mosaics(
+                &current_reference_mosaics,
+                object_detection_params.trace_params,
+            )
+        };
+        let reference_object_self_similarity = current_reference_object_trace
+            .compare_with(comparison_params, &mut current_reference_object_self_trace);
+        let progress = (i + 1) as f64 / comparison_mosaics.len() as f64;
         for candidate in candidates {
             let absolute_rectangle = combine_boxes(
                 candidate
@@ -86,6 +118,7 @@ pub fn detect_objects(
                         Rectangle::new_from_math_rectangle(
                             &mosaic
                                 .get_relative_mosaic()
+                                .get_mosaic()
                                 .get_bounding_box()
                                 .to_global_rectangle(),
                         )
@@ -105,19 +138,11 @@ pub fn detect_objects(
                 surrounding_rectangle,
             );
             let next_mosaic_candidates = bucketed_mosaics.get_similar_mosaics_from_rectangle(
-                &traced_current_mosaic.clone(),
+                &traced_current_mosaic,
                 &relative_combined_region,
             );
-            let real_candidates: Vec<_> = next_mosaic_candidates
-                .into_iter()
-                .filter(|next_mosaic_candidate| {
-                    let next_candidate_trace = next_mosaic_candidate.get_trace();
-                    next_candidate_trace.compare_with(comparison_params, current_trace)
-                        >= object_detection_params.target_similarity
-                })
-                .collect();
 
-            for real_candidate in real_candidates {
+            for real_candidate in next_mosaic_candidates {
                 let mut candidate_mosaics = candidate.get_mosaics(i + 1);
                 candidate_mosaics.push(real_candidate);
                 let current_candidate_reference_object =
@@ -131,9 +156,13 @@ pub fn detect_objects(
                     &current_candidate_mosaics,
                     object_detection_params.trace_params,
                 );
-                if current_candidate_reference_object_trace
-                    .compare_with(comparison_params, &mut current_reference_object_trace)
-                    >= object_detection_params.target_similarity
+                let similarity = current_candidate_reference_object_trace
+                    .compare_with(comparison_params, &mut current_reference_object_trace);
+                if reference_object_self_similarity > 0.0
+                    && similarity
+                        >= object_detection_params.target_similarity
+                            * reference_object_self_similarity
+                            * progress
                 {
                     new_candidate_reference_objects.push(current_candidate_reference_object);
                 }
@@ -141,7 +170,7 @@ pub fn detect_objects(
         }
         candidates = new_candidate_reference_objects;
     }
-    candidates
+    let mut detected = candidates
         .into_iter()
         .map(|candidate| {
             let bounding_box = combine_boxes(
@@ -179,7 +208,43 @@ pub fn detect_objects(
                     .collect(),
             )
         })
-        .collect()
+        .collect::<Vec<_>>();
+    detected.sort_by(|first, second| {
+        second
+            .get_rectangle()
+            .get_area()
+            .total_cmp(&first.get_rectangle().get_area())
+    });
+    let mut deduplicated = Vec::<ColoredRectangle>::new();
+    for candidate in detected {
+        let candidate_box = candidate.get_rectangle();
+        if deduplicated.iter().any(|existing| {
+            let existing_box = existing.get_rectangle();
+            let left = candidate_box
+                .get_top_left()
+                .x
+                .max(existing_box.get_top_left().x);
+            let top = candidate_box
+                .get_top_left()
+                .y
+                .max(existing_box.get_top_left().y);
+            let right = candidate_box
+                .get_bottom_right()
+                .x
+                .min(existing_box.get_bottom_right().x);
+            let bottom = candidate_box
+                .get_bottom_right()
+                .y
+                .min(existing_box.get_bottom_right().y);
+            let intersection_area = (right - left).max(0.0) * (bottom - top).max(0.0);
+            let union_area = candidate_box.get_area() + existing_box.get_area() - intersection_area;
+            union_area > 0.0 && intersection_area / union_area >= 0.9
+        }) {
+            continue;
+        }
+        deduplicated.push(candidate);
+    }
+    deduplicated
 }
 
 pub(super) fn combine_boxes(boxes: Vec<Rectangle>) -> Rectangle {
