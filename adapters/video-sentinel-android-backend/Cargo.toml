@@ -17,6 +17,7 @@ uniffi = { version = "=0.33.0", features = ["tokio"] }
 
 [dev-dependencies]
 criterion.workspace = true
+num-traits.workspace = true
 
 [[bench]]
 name = "preview_setup"

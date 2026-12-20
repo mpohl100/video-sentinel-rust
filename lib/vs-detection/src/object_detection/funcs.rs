@@ -13,7 +13,6 @@ use crate::mosaics::Results;
 use crate::slices::Color;
 use crate::slices::{Rectangle, WrappedRelativeRectangle};
 use crate::traces::{ComparisonParams, Trace};
-#[cfg(test)]
 use num_traits::ToPrimitive;
 use vs_math2d::math::Vec2D;
 
@@ -108,7 +107,13 @@ pub fn detect_objects(
         };
         let reference_object_self_similarity = current_reference_object_trace
             .compare_with(comparison_params, &mut current_reference_object_self_trace);
-        let progress = (i + 1) as f64 / comparison_mosaics.len() as f64;
+        let progress = (i + 1)
+            .to_f64()
+            .expect("comparison mosaic index should fit within f64")
+            / comparison_mosaics
+                .len()
+                .to_f64()
+                .expect("comparison mosaic count should fit within f64");
         for candidate in candidates {
             let absolute_rectangle = combine_boxes(
                 candidate

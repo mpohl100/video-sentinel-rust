@@ -1,3 +1,4 @@
+use num_traits::ToPrimitive;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -90,7 +91,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 941.0,
         bottom: 664.0,
         expected_matches: 1,
-        expected_sub_mosaics: 5,    
+        expected_sub_mosaics: 5,
     },
 ];
 
@@ -234,20 +235,26 @@ fn save_annotated_scanner_regions(show_sub_mosaics: bool, blue_rectangles: &[Rec
     let image = traffic_sign_image();
     for region in &SIGN_REGIONS {
         image.draw_rectangle_outline(
-            (region.left.round() as i32, region.top.round() as i32),
-            (region.right.round() as i32, region.bottom.round() as i32),
+            (
+                rounded_coordinate(region.left),
+                rounded_coordinate(region.top),
+            ),
+            (
+                rounded_coordinate(region.right),
+                rounded_coordinate(region.bottom),
+            ),
             [255, 0, 0],
         );
     }
     for rectangle in blue_rectangles {
         image.draw_rectangle_outline(
             (
-                rectangle.get_top_left().x.round() as i32,
-                rectangle.get_top_left().y.round() as i32,
+                rounded_coordinate(rectangle.get_top_left().x),
+                rounded_coordinate(rectangle.get_top_left().y),
             ),
             (
-                rectangle.get_bottom_right().x.round() as i32,
-                rectangle.get_bottom_right().y.round() as i32,
+                rounded_coordinate(rectangle.get_bottom_right().x),
+                rounded_coordinate(rectangle.get_bottom_right().y),
             ),
             [0, 0, 255],
         );
@@ -261,6 +268,13 @@ fn save_annotated_scanner_regions(show_sub_mosaics: bool, blue_rectangles: &[Rec
     image
         .save_to_file(path.to_str().expect("annotation path should be UTF-8"))
         .expect("annotated traffic-sign regions should be saved");
+}
+
+fn rounded_coordinate(coordinate: f64) -> i32 {
+    coordinate
+        .round()
+        .to_i32()
+        .expect("traffic-sign coordinate should fit within i32")
 }
 
 fn scan_sign(
