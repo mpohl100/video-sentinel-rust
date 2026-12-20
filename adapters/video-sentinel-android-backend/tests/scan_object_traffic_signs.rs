@@ -108,7 +108,7 @@ fn basic_params() -> BasicPreviewParams {
         num_mosaic_expansions: 1,
         include_ascii_art: Some(true),
         include_complete_image_ascii: Some(true),
-        min_area: None,
+        min_area: Some(50.0),
     }
 }
 
@@ -118,8 +118,8 @@ fn eye_params() -> EyePreviewParams {
         tile_y: 0.1,
         bucket_delta: 0.05,
         num_skeleton: 18,
-        target_similarity: 0.5,
-        do_adjust_similarity: Some(true),
+        target_similarity: 0.8,
+        do_adjust_similarity: Some(false),
     }
 }
 
@@ -129,8 +129,8 @@ fn object_params(show_sub_mosaics: bool) -> ObjectPreviewParams {
         tile_y: 0.1,
         bucket_delta: 0.05,
         num_skeleton: 18,
-        target_similarity: 0.5,
-        do_adjust_similarity: Some(true),
+        target_similarity: 0.8,
+        do_adjust_similarity: Some(false),
         show_sub_mosaics: Some(show_sub_mosaics),
     }
 }
