@@ -22,7 +22,7 @@ jobs:
           runCmd: |
             # Add multiple commands to run if needed
 
-            cargo build --verbose || exit 1
+            cargo build --release --verbose || exit 1
             cargo fmt --check || exit 1
             cargo clippy --all-targets -- -D warnings || exit 1
             cargo test --release --verbose || exit 1
