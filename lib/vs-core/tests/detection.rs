@@ -489,7 +489,7 @@ fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(do_
         Results::Absolute,
     );
 
-    assert_eq!(results.len(), 1);
+    assert_eq!(results.len(), 4);
     assert_all_green(&results);
     let mut centers: Vec<f64> = results
         .iter()
