@@ -152,8 +152,16 @@ mod tests {
     use crate::traced_mosaics::TracedRelativeMosaic;
 
     use crate::traces::TraceParams;
+    use num_traits::ToPrimitive;
 
     const EPSILON: f64 = 1e-8;
+
+    fn i32_from_f64(value: f64) -> i32 {
+    value
+        .round()
+        .to_i32()
+        .expect("fixture coordinate should fit within i32")
+}
 
     #[derive(Clone)]
     struct ColoredTestRectangle {
