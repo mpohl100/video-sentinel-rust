@@ -16,6 +16,7 @@ use crate::traces::{ComparisonParams, Trace};
 use vs_math2d::math::Vec2D;
 
 use super::{ObjectDetectionParams, ReferenceObject};
+use num_traits::ToPrimitive;
 
 #[cfg(test)]
 pub(super) fn i32_from_f64(value: f64) -> i32 {
