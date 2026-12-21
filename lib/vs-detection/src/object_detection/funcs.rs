@@ -34,26 +34,11 @@ pub fn detect_objects(
         return Vec::new();
     }
     let traced_biggest_mosaic = comparison_mosaics[0].clone();
-    let reference_area = traced_biggest_mosaic
-        .get_relative_mosaic()
-        .get_mosaic()
-        .get_bounding_box()
-        .to_global_rectangle()
-        .get_area();
     let biggest_trace = traced_biggest_mosaic.get_trace();
     let biggest_candidates = bucketed_mosaics.get_all_similar_mosaics(&traced_biggest_mosaic);
     let mut candidates = biggest_candidates
         .into_iter()
         .filter(|candidate| {
-            let candidate_area = candidate
-                .get_relative_mosaic()
-                .get_mosaic()
-                .get_bounding_box()
-                .to_global_rectangle()
-                .get_area();
-            if candidate_area < reference_area * 0.25 || candidate_area > reference_area * 4.0 {
-                return false;
-            }
             let candidate_trace = candidate.get_trace();
             let similarity = candidate_trace.compare_with(comparison_params, biggest_trace);
             if comparison_mosaics.len() == 1 {
@@ -132,6 +117,9 @@ pub fn detect_objects(
             );
 
             for real_candidate in next_mosaic_candidates {
+                let sub_mosaic_similarity = real_candidate
+                    .get_trace()
+                    .compare_with(comparison_params, traced_current_mosaic.get_trace());
                 let mut candidate_mosaics = candidate.get_mosaics(i + 1);
                 candidate_mosaics.push(real_candidate);
                 let current_candidate_reference_object =
@@ -147,7 +135,8 @@ pub fn detect_objects(
                 );
                 let similarity = current_candidate_reference_object_trace
                     .compare_with(comparison_params, &mut current_reference_object_trace);
-                if reference_object_self_similarity > 0.0
+                if sub_mosaic_similarity >= object_detection_params.target_similarity
+                    && reference_object_self_similarity > 0.0
                     && similarity >= object_detection_params.target_similarity
                 {
                     new_candidate_reference_objects.push(current_candidate_reference_object);

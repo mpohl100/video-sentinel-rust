@@ -313,6 +313,167 @@ mod tests {
         }
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn object_matching_rejects_next_sub_mosaic_below_individual_similarity_threshold() {
+        use crate::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
+        use crate::traces::{ComparisonParams, Trace};
+
+        let surrounding = sample_surrounding_rectangle();
+        let reference_big = mosaic_from_ranges(
+            &[
+                (3, 3.0, 13.0),
+                (4, 3.0, 13.0),
+                (5, 3.0, 13.0),
+                (6, 3.0, 13.0),
+                (7, 3.0, 13.0),
+            ],
+            [70, 80, 90],
+        );
+        let reference_next = mosaic_from_ranges(&[(4, 15.0, 17.0), (5, 15.0, 17.0)], [70, 80, 90]);
+        let candidate_big = reference_big.clone();
+        let candidate_next = mosaic_from_ranges(&[(4, 15.0, 16.0), (5, 16.0, 17.0)], [70, 80, 90]);
+        let trace_params = TraceParams::new(12);
+        let absolute =
+            MathRectangle::new(surrounding.get_top_left(), surrounding.get_bottom_right());
+        let trace_mosaic = |mosaic: &AnonymizedMosaic| {
+            TracedRelativeMosaic::new(
+                WrappedRelativeMosaic::new(mosaic.get_mosaic(), absolute.clone()),
+                trace_params,
+            )
+        };
+        let traced_reference_big = trace_mosaic(&reference_big);
+        let traced_reference_next = trace_mosaic(&reference_next);
+        let traced_candidate_big = trace_mosaic(&candidate_big);
+        let traced_candidate_next = trace_mosaic(&candidate_next);
+
+        let mut reference_trace = Trace::new_from_mosaics(
+            &[
+                traced_reference_big.get_relative_mosaic().get_mosaic(),
+                traced_reference_next.get_relative_mosaic().get_mosaic(),
+            ],
+            trace_params,
+        );
+        let mut candidate_trace = Trace::new_from_mosaics(
+            &[
+                traced_candidate_big.get_relative_mosaic().get_mosaic(),
+                traced_candidate_next.get_relative_mosaic().get_mosaic(),
+            ],
+            trace_params,
+        );
+        let comparison_params = ComparisonParams::new(2.0, false);
+        let combined_similarity =
+            candidate_trace.compare_with(comparison_params, &mut reference_trace);
+        let next_similarity = traced_candidate_next
+            .get_trace()
+            .compare_with(comparison_params, traced_reference_next.get_trace());
+        assert!(
+            next_similarity < combined_similarity,
+            "fixture should make the combined trace more similar than the next mosaic: \
+             next={next_similarity}, combined={combined_similarity}"
+        );
+        let target_similarity = f64::midpoint(next_similarity, combined_similarity);
+
+        let reference = ReferenceObject::new(
+            "reference".to_owned(),
+            vec![traced_reference_big, traced_reference_next.clone()],
+        );
+        let bucketed = deduce_bucketed_mosaics(
+            vec![candidate_big, candidate_next],
+            surrounding,
+            TileParams::new(1.0, 1.0),
+            10.0,
+            trace_params,
+        )
+        .await
+        .expect("deduce_bucketed_mosaics should succeed");
+        let objects = detect_objects(
+            &reference,
+            &bucketed,
+            ObjectDetectionParams::new(
+                TileParams::new(1.0, 1.0),
+                10.0,
+                trace_params,
+                target_similarity,
+                false,
+                true,
+            ),
+            surrounding,
+            Results::Absolute,
+        );
+
+        assert!(
+            objects.is_empty(),
+            "candidate should be rejected because its next mosaic is below threshold"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn object_matching_accepts_mosaics_with_large_size_differences() {
+        use crate::object_detection::{ObjectDetectionParams, ReferenceObject, detect_objects};
+
+        let surrounding = sample_surrounding_rectangle();
+        let reference_mosaic = mosaic_from_ranges(
+            &[
+                (3, 3.0, 13.0),
+                (4, 3.0, 13.0),
+                (5, 3.0, 13.0),
+                (6, 3.0, 13.0),
+                (7, 3.0, 13.0),
+            ],
+            [70, 80, 90],
+        );
+        let candidate_mosaic = mosaic_from_ranges(&[(3, 3.0, 5.5), (4, 3.0, 5.5)], [70, 80, 90]);
+        let trace_params = TraceParams::new(12);
+        let absolute =
+            MathRectangle::new(surrounding.get_top_left(), surrounding.get_bottom_right());
+        let reference_traced = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(reference_mosaic.get_mosaic(), absolute.clone()),
+            trace_params,
+        );
+        let candidate_traced = TracedRelativeMosaic::new(
+            WrappedRelativeMosaic::new(candidate_mosaic.get_mosaic(), absolute),
+            trace_params,
+        );
+        let reference_area = reference_traced
+            .get_relative_mosaic()
+            .get_mosaic()
+            .get_bounding_box()
+            .to_global_rectangle()
+            .get_area();
+        let candidate_area = candidate_traced
+            .get_relative_mosaic()
+            .get_mosaic()
+            .get_bounding_box()
+            .to_global_rectangle()
+            .get_area();
+        assert!(
+            candidate_area < reference_area * 0.25,
+            "fixture must exceed the old area-difference cutoff"
+        );
+
+        let reference =
+            ReferenceObject::new("reference".to_owned(), vec![reference_traced.clone()]);
+        let tile = TileParams::new(1.0, 1.0);
+        let bucketed = deduce_bucketed_mosaics(
+            vec![candidate_mosaic],
+            surrounding,
+            tile,
+            10.0,
+            trace_params,
+        )
+        .await
+        .expect("deduce_bucketed_mosaics should succeed");
+        let objects = detect_objects(
+            &reference,
+            &bucketed,
+            ObjectDetectionParams::new(tile, 10.0, trace_params, 0.5, false, true),
+            surrounding,
+            Results::Absolute,
+        );
+
+        assert_eq!(objects.len(), 1);
+    }
+
     #[test]
     fn deduce_color_currently_returns_green_for_disjoint_and_blue_for_overlap_cases() {
         let overlapping = deduce_color(
