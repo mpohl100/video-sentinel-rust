@@ -233,8 +233,26 @@ pub fn object_service() -> Service {
     assert!(matches!(
         service.create_object_session(
             "object",
-            basic_params_input(),
-            object_detection_params_input(),
+            BasicParamsInput {
+                do_grayscale: false,
+                gradient_threshold: 15,
+                blur_kernel_size: 3,
+                num_mosaic_expansions: 1,
+                include_ascii_art: true,
+                include_complete_image_ascii: true,
+                min_area: 250.0,
+            },
+            ObjectDetectionParamsInput {
+                tile_params: TileParamsInput {
+                    tile_x: 0.1,
+                    tile_y: 0.1,
+                },
+                bucket_delta: 0.05,
+                trace_params: TraceParamsInput { num_skeleton: 18 },
+                target_similarity: 0.8,
+                do_adjust_similarity: false,
+                show_sub_mosaics: true,
+            },
             Results::Absolute
         ),
         vs_service::service::CreateObjectSessionResult::Success
@@ -319,21 +337,6 @@ pub fn eye_params_input() -> EyeParamsInput {
         trace_params: TraceParamsInput { num_skeleton: 12 },
         target_similarity: 0.9,
         do_adjust_similarity: true,
-    }
-}
-
-#[must_use]
-pub fn object_detection_params_input() -> ObjectDetectionParamsInput {
-    ObjectDetectionParamsInput {
-        tile_params: TileParamsInput {
-            tile_x: 0.5,
-            tile_y: 0.5,
-        },
-        bucket_delta: 0.25,
-        trace_params: TraceParamsInput { num_skeleton: 12 },
-        target_similarity: 0.9,
-        do_adjust_similarity: true,
-        show_sub_mosaics: true,
     }
 }
 
