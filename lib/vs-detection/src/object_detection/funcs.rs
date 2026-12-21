@@ -148,8 +148,7 @@ pub fn detect_objects(
                 let similarity = current_candidate_reference_object_trace
                     .compare_with(comparison_params, &mut current_reference_object_trace);
                 if reference_object_self_similarity > 0.0
-                    && similarity
-                        >= object_detection_params.target_similarity
+                    && similarity >= object_detection_params.target_similarity
                 {
                     new_candidate_reference_objects.push(current_candidate_reference_object);
                 }
