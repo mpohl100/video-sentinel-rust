@@ -20,6 +20,7 @@ pub use basic_params::BasicParams;
 pub use cached_data::CachedData;
 pub use color::Color;
 pub(crate) use funcs::calculate_slices_for_tile;
+pub(crate) use funcs::tile_scan_overlap;
 pub use funcs::{calculate_slices, calculate_slices_from_mask, find_connected_slices};
 use funcs::{
     f64_from_usize, i32_from_u32, point_in_polygon, rotate_onehundred_eighty_degrees, u32_from_i32,

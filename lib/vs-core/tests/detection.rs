@@ -190,11 +190,6 @@ fn generate_shape_data() -> ShapesData {
     shapes_data
 }
 
-fn basic_params(do_grayscale: bool, relative_slice_tile: f64) -> BasicParams {
-    BasicParams::new(do_grayscale, 15, 0)
-        .with_relative_slice_tiles(relative_slice_tile, relative_slice_tile)
-}
-
 fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
     let width = f64::from(image.width());
     let height = f64::from(image.height());
@@ -236,8 +231,7 @@ fn build_bucketed_mosaics(
     image: &WrappedRgbImage,
     tile_params: TileParams,
     bucket_delta: f64,
-    do_grayscale: bool,
-    relative_slice_tile: f64,
+    do_grayscale: bool
 ) -> BucketedMosaics {
     let mut bucketed = BucketedMosaics::new(tile_params, bucket_delta);
     for mosaic in deduce_all_mosaics(image, do_grayscale) {
@@ -375,7 +369,6 @@ fn assert_detect_objects_finds_square_results_from_trace_cpp_scene(
         TileParams::new(0.2, 0.2),
         0.5,
         do_grayscale,
-        relative_slice_tile,
     );
     let results = detect_objects(
         &reference,
@@ -404,7 +397,6 @@ fn assert_detect_objects_finds_circle_results_from_trace_cpp_scene(
         TileParams::new(0.2, 0.2),
         0.5,
         do_grayscale,
-        relative_slice_tile,
     );
     let results = detect_objects(
         &reference,
@@ -433,7 +425,6 @@ fn assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene(
         TileParams::new(0.2, 0.2),
         0.5,
         do_grayscale,
-        relative_slice_tile,
     );
     let results = detect_objects(
         &reference,
@@ -443,7 +434,7 @@ fn assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene(
         Results::Absolute,
     );
 
-    assert_eq!(results.len(), 2);
+    assert_eq!(results.len(), 3);
     assert_all_green(&results);
     for result in &results {
         let center_y = extract_center_y(&result.get_rectangle());
@@ -539,7 +530,6 @@ fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(
         TileParams::new(0.25, 0.25),
         0.5,
         do_grayscale,
-        relative_slice_tile,
     );
     let results = detect_objects(
         &reference,

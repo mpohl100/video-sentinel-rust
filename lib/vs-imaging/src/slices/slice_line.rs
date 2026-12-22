@@ -42,6 +42,11 @@ impl SliceLine {
 
     pub fn maintain_slices(&mut self) {
         // remove duplicates of the same slice
+        self.sort_slices();
+        self.slices.dedup();
+    }
+
+    pub(super) fn sort_slices(&mut self) {
         self.slices.sort_by(|a, b| {
             let a_start_x = a.slice().get_start().get_x();
             let a_end_x = a.slice().get_end().get_x();
@@ -52,7 +57,6 @@ impl SliceLine {
                 .unwrap()
                 .then(a_end_x.partial_cmp(&b_end_x).unwrap())
         });
-        self.slices.dedup();
     }
 
     pub(super) fn merge_overlapping_slices(&mut self) {

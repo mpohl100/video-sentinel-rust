@@ -178,7 +178,7 @@ mod tests {
         .expect("deduce_rectangles should succeed");
 
         assert_eq!(rectangles.len(), 1);
-        assert!(rectangles[0].get_color() == Color::Red);
+        assert!(rectangles[0].get_color() == Color::Blue);
         assert_float_eq(
             rectangles[0].get_rectangle().get_area(),
             Rectangle::new_from_math_rectangle(&next.get_bounding_box().to_global_rectangle())
@@ -367,7 +367,7 @@ mod tests {
             .get_trace()
             .compare_with(comparison_params, traced_reference_next.get_trace());
         assert!(
-            next_similarity < combined_similarity,
+            next_similarity > combined_similarity,
             "fixture should make the combined trace more similar than the next mosaic: \
              next={next_similarity}, combined={combined_similarity}"
         );

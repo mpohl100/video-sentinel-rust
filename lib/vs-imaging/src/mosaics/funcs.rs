@@ -8,7 +8,7 @@
 
 use crate::slices::{
     BasicParams, Rectangle, SliceMatrix, WrappedRgbImage, calculate_slices,
-    calculate_slices_for_tile, find_connected_slices,
+    calculate_slices_for_tile, find_connected_slices, tile_scan_overlap,
 };
 use num_traits::ToPrimitive;
 use rayon::prelude::*;
@@ -108,7 +108,10 @@ pub fn deduce_mosaics_par(
         ));
     }
 
-    let halo = 2 + usize::try_from(params.blur_kernel_size()).unwrap_or_default() / 2;
+    let blur_radius = usize::try_from(params.blur_kernel_size() / 2).unwrap_or(usize::MAX);
+    let halo = tile_scan_overlap(params.blur_kernel_size())
+        .saturating_add(2)
+        .saturating_add(blur_radius);
     let tile_results = tiles
         .par_iter()
         .map(|tile| {
@@ -153,7 +156,7 @@ pub fn deduce_mosaics_par(
         params.include_ascii_art(),
     );
     for component in tile_components.into_iter().flatten() {
-        merged_slices.merge_slice_matrix(component)?;
+        merged_slices.merge_slice_matrix_as_union(component)?;
     }
     let connected = find_connected_slices(&mut merged_slices);
     Ok(deduce_mosaics(
@@ -190,6 +193,7 @@ pub fn deduce_rectangles(mosaics: &[WrappedMosaic]) -> Vec<Rectangle> {
 mod tests {
     use super::{
         calculate_slices, calculate_slices_for_tile, deduce_mosaics_par, deduce_rectangles,
+        tile_scan_overlap,
     };
     use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
     use crate::mosaics::{WrappedMosaic, WrappedRelativeMosaic};
@@ -475,7 +479,9 @@ mod tests {
         let image_height = usize::try_from(image.height()).unwrap();
         let tile_width = (f64::from(image.width()) * tile_fraction).ceil() as usize;
         let tile_height = (f64::from(image.height()) * tile_fraction).ceil() as usize;
-        let halo = 2 + usize::try_from(params.blur_kernel_size()).unwrap_or_default() / 2;
+        let halo = tile_scan_overlap(params.blur_kernel_size())
+            .saturating_add(2)
+            .saturating_add(usize::try_from(params.blur_kernel_size() / 2).unwrap_or(usize::MAX));
         let mut matrices = Vec::new();
         for core_top in (0..image_height).step_by(tile_height) {
             let core_bottom = (core_top + tile_height).min(image_height);

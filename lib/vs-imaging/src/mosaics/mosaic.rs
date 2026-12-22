@@ -63,11 +63,15 @@ impl Mosaic {
     }
 
     pub(super) fn merge_all_slices(&mut self, other: &Mosaic) -> Result<(), String> {
-        if !self.expansion_pending || !other.expansion_pending {
+        let self_was_expanded =
+            !self.expansion_pending && self.slice_matrix.num_mosaic_expansions() > 0;
+        let other_was_expanded =
+            !other.expansion_pending && other.slice_matrix.num_mosaic_expansions() > 0;
+        if self_was_expanded || other_was_expanded {
             return Err("only unexpanded mosaics can be merged during tile assembly".to_owned());
         }
         self.slice_matrix
-            .merge_slice_matrix(other.slice_matrix.clone())?;
+            .merge_slice_matrix_as_union(other.slice_matrix.clone())?;
         self.cached_data = None;
         Ok(())
     }
