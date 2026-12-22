@@ -89,13 +89,106 @@ impl WrappedMosaic {
         let mut mosaic = self.mosaic.lock().unwrap();
         mosaic.get_average_color()
     }
+
+    /// Returns whether `other` touches this mosaic on the right.
+    ///
+    /// Returns an error when the mosaics do not share the same source image and options.
+    pub fn touching_right(&self, other: &WrappedMosaic) -> Result<bool, String> {
+        let other_snapshot = other.snapshot_mosaic();
+        let mosaic = self.mosaic.lock().unwrap();
+        mosaic.touching_right(&other_snapshot)
+    }
+
+    /// Returns whether `other` touches this mosaic below it.
+    ///
+    /// Returns an error when the mosaics do not share the same source image and options.
+    #[must_use = "the result indicates whether the mosaics touch below"]
+    pub fn touching_down(&self, other: &WrappedMosaic) -> Result<bool, String> {
+        let other_snapshot = other.snapshot_mosaic();
+        let mosaic = self.mosaic.lock().unwrap();
+        mosaic.touching_down(&other_snapshot)
+    }
+
+    /// Merges `other` into this mosaic when it touches on the right.
+    ///
+    /// Returns `Ok(false)` when the mosaics do not touch, or an error when their source image
+    /// or options differ. Clones of this wrapper observe the mutation.
+    #[must_use = "the result indicates whether a merge occurred"]
+    pub fn try_merge_right(&self, other: &WrappedMosaic) -> Result<bool, String> {
+        let other_snapshot = other.snapshot_mosaic();
+        let mut mosaic = self.mosaic.lock().unwrap();
+        mosaic.try_merge_right(&other_snapshot)
+    }
+
+    /// Merges `other` into this mosaic when it touches below it.
+    ///
+    /// Returns `Ok(false)` when the mosaics do not touch, or an error when their source image
+    /// or options differ. Clones of this wrapper observe the mutation.
+    #[must_use = "the result indicates whether a merge occurred"]
+    pub fn try_merge_down(&self, other: &WrappedMosaic) -> Result<bool, String> {
+        let other_snapshot = other.snapshot_mosaic();
+        let mut mosaic = self.mosaic.lock().unwrap();
+        mosaic.try_merge_down(&other_snapshot)
+    }
+
+    fn snapshot_mosaic(&self) -> Mosaic {
+        self.mosaic.lock().unwrap().clone()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::WrappedMosaic;
+    use super::{Mosaic, WrappedMosaic};
+    use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem2D};
     use crate::mosaics::{AnonymizedMosaic, Results};
-    use crate::slices::{SliceMatrix, WrappedRgbImage};
+    use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
+    use vs_math2d::math::Vec2D;
+
+    fn point(x: f64, y: f64) -> crate::math::CoordinatedPoint2D {
+        crate::math::CoordinatedPoint2D::new(
+            AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(1.0, 0.0),
+                Vec2D::new(0.0, 1.0),
+            )),
+            Vec2D::new(x, y),
+        )
+    }
+
+    fn matrix(image: WrappedRgbImage, slices: &[(i32, f64, f64)]) -> SliceMatrix {
+        let mut matrix = SliceMatrix::new(image);
+        for &(row, start_x, end_x) in slices {
+            let y = f64::from(row);
+            matrix.add(SliceLine::new(
+                row,
+                vec![AnnotatedSlice::new(
+                    Slice::new(&point(start_x, y), &point(end_x, y)),
+                    row,
+                )],
+            ));
+        }
+        matrix
+    }
+
+    fn matrix_with_options(
+        image: WrappedRgbImage,
+        slices: &[(i32, f64, f64)],
+        expansions: u32,
+        include_ascii_art: bool,
+    ) -> SliceMatrix {
+        let mut matrix = SliceMatrix::new_with_options(image, expansions, include_ascii_art);
+        for &(row, start_x, end_x) in slices {
+            let y = f64::from(row);
+            matrix.add(SliceLine::new(
+                row,
+                vec![AnnotatedSlice::new(
+                    Slice::new(&point(start_x, y), &point(end_x, y)),
+                    row,
+                )],
+            ));
+        }
+        matrix
+    }
 
     #[test]
     fn wrapped_and_anonymized_clones_preserve_mosaic_uuid() {
@@ -123,5 +216,92 @@ mod tests {
         )));
 
         assert_ne!(first.get_uuid(), second.get_uuid());
+    }
+
+    #[test]
+    fn mosaic_directional_merges_only_mutate_when_touching() {
+        let image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let mut left = Mosaic::new(matrix(image.clone(), &[(1, 1.0, 2.0)]));
+        let right = Mosaic::new(matrix(image.clone(), &[(1, 3.0, 4.0)]));
+
+        assert_eq!(left.touching_right(&right), Ok(true));
+        assert_eq!(left.try_merge_right(&right), Ok(true));
+        assert_eq!(left.get_area(), 4.0);
+
+        let mut upper = Mosaic::new(matrix(image.clone(), &[(2, 1.0, 3.0)]));
+        let lower = Mosaic::new(matrix(image, &[(3, 1.0, 3.0)]));
+
+        assert_eq!(upper.touching_down(&lower), Ok(true));
+        assert_eq!(upper.try_merge_down(&lower), Ok(true));
+        assert_eq!(upper.get_area(), 6.0);
+    }
+
+    #[test]
+    fn wrapped_directional_merges_preserve_clone_identity_and_refresh_cache() {
+        let image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let left = WrappedMosaic::new(matrix(image.clone(), &[(1, 1.0, 2.0)]));
+        let left_clone = left.clone();
+        let right = WrappedMosaic::new(matrix(image.clone(), &[(1, 3.0, 4.0)]));
+
+        assert_eq!(left.get_area(), 2.0);
+        let uuid = left.get_uuid();
+        assert_eq!(left_clone.touching_right(&right), Ok(true));
+        assert_eq!(left_clone.try_merge_right(&right), Ok(true));
+
+        assert_eq!(left.get_uuid(), uuid);
+        assert_eq!(left.get_area(), 4.0);
+        assert_eq!(left_clone.get_area(), 4.0);
+        assert_eq!(right.get_area(), 2.0);
+        assert_eq!(
+            left.get_bounding_box()
+                .to_global_rectangle()
+                .get_bottom_right()
+                .x,
+            4.0
+        );
+
+        let upper = WrappedMosaic::new(matrix(image.clone(), &[(2, 1.0, 3.0)]));
+        let lower = WrappedMosaic::new(matrix(image, &[(3, 1.0, 3.0)]));
+        assert_eq!(upper.touching_down(&lower), Ok(true));
+        assert_eq!(upper.try_merge_down(&lower), Ok(true));
+        assert_eq!(upper.get_area(), 6.0);
+    }
+
+    #[test]
+    fn directional_operations_reject_different_images_or_options() {
+        let first_image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let second_image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let first = WrappedMosaic::new(matrix(first_image.clone(), &[(1, 1.0, 2.0)]));
+        let different_image = WrappedMosaic::new(matrix(second_image, &[(1, 3.0, 4.0)]));
+        let different_options =
+            WrappedMosaic::new(matrix_with_options(first_image, &[(1, 3.0, 4.0)], 0, true));
+
+        assert!(first.touching_right(&different_image).is_err());
+        assert!(first.try_merge_right(&different_image).is_err());
+        assert!(first.touching_right(&different_options).is_err());
+        assert!(first.try_merge_right(&different_options).is_err());
+        assert_eq!(first.get_area(), 2.0);
+    }
+
+    #[test]
+    fn self_merge_returns_without_deadlocking_or_mutating() {
+        let image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let mosaic = WrappedMosaic::new(matrix(image, &[(1, 1.0, 2.0)]));
+
+        assert_eq!(mosaic.try_merge_right(&mosaic), Ok(false));
+        assert_eq!(mosaic.try_merge_down(&mosaic), Ok(false));
+        assert_eq!(mosaic.get_area(), 2.0);
+    }
+
+    #[test]
+    fn bounding_circle_and_farthest_point_use_slice_row_endpoints() {
+        let image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let mut mosaic = Mosaic::new(matrix(image, &[(2, 1.0, 3.0)]));
+
+        assert!((mosaic.get_bounding_circle().get_radius() - 1.0).abs() < 1e-8);
+        let farthest = mosaic
+            .deduce_longest_distance_point(&point(2.0, 2.0))
+            .unwrap();
+        assert_eq!(farthest.get_local_point(), Vec2D::new(1.0, 2.0));
     }
 }

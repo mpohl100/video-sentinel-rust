@@ -105,14 +105,14 @@ mod tests {
         WrappedRgbImage::new_with_color(width, height, [0, 0, 0])
     }
 
-    fn annotated_slice(x1: f64, y: usize, x2: f64) -> AnnotatedSlice {
+    fn annotated_slice(x1: f64, y: i32, x2: f64) -> AnnotatedSlice {
         AnnotatedSlice::new(
-            Slice::new(&point(x1, f64_from_usize(y)), &point(x2, f64_from_usize(y))),
+            Slice::new(&point(x1, f64::from(y)), &point(x2, f64::from(y))),
             y,
         )
     }
 
-    fn mosaic_from_lines(lines: &[(usize, &[(f64, f64)])]) -> WrappedMosaic {
+    fn mosaic_from_lines(lines: &[(i32, &[(f64, f64)])]) -> WrappedMosaic {
         let mut matrix = SliceMatrix::new(solid_image());
         for (line_number, ranges) in lines {
             let slices = ranges
@@ -126,13 +126,13 @@ mod tests {
 
     fn add_horizontal_slice(
         slice_matrix: &mut SliceMatrix,
-        line_number: usize,
+        line_number: i32,
         start_x: f64,
         end_x: f64,
     ) {
         let slice = Slice::new(
-            &point(start_x, f64_from_usize(line_number)),
-            &point(end_x, f64_from_usize(line_number)),
+            &point(start_x, f64::from(line_number)),
+            &point(end_x, f64::from(line_number)),
         );
         slice_matrix.add(SliceLine::new(
             line_number,
@@ -151,7 +151,8 @@ mod tests {
         let end_x = bottom_right.x - 1.0;
 
         for y in usize_from_f64(top_left.y)..usize_from_f64(bottom_right.y) {
-            add_horizontal_slice(&mut slice_matrix, y, start_x, end_x);
+            let line_number = i32::try_from(y).expect("image row should fit within i32");
+            add_horizontal_slice(&mut slice_matrix, line_number, start_x, end_x);
         }
 
         slice_matrix
@@ -165,11 +166,12 @@ mod tests {
 
         for y in start_y..end_y {
             let dy = f64_from_usize(y) - center.y;
+            let line_number = i32::try_from(y).expect("image row should fit within i32");
             let x_offset = (radius * radius - dy * dy).max(0.0).sqrt();
             let start_x = (center.x - x_offset).ceil().max(0.0);
             let end_x = (center.x + x_offset).floor().min(max_x);
             if start_x <= end_x {
-                add_horizontal_slice(&mut slice_matrix, y, start_x, end_x);
+                add_horizontal_slice(&mut slice_matrix, line_number, start_x, end_x);
             }
         }
 

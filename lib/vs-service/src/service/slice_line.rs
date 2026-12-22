@@ -11,5 +11,5 @@ use super::Slice;
 #[derive(Clone)]
 pub struct SliceLine {
     pub slices: Vec<Slice>,
-    pub line_number: usize,
+    pub line_number: i32,
 }

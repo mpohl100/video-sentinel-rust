@@ -52,7 +52,7 @@ fn skeleton(num_directions: usize, radius: f64, origin: Vec2D) -> Skeleton {
 fn mosaic_fixture() -> WrappedMosaic {
     let cs = global_cs();
     let mut matrix = SliceMatrix::new(WrappedRgbImage::new_with_color(16, 16, [40, 80, 120]));
-    for (line_number, y) in [(2_usize, 2.0), (3, 3.0)] {
+    for (line_number, y) in [(2_i32, 2.0), (3, 3.0)] {
         let start = CoordinatedPoint2D::new(cs.clone(), Vec2D::new(2.0, y));
         let end = CoordinatedPoint2D::new(cs.clone(), Vec2D::new(5.0, y));
         matrix.add(SliceLine::new(

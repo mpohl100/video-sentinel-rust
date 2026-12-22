@@ -49,11 +49,11 @@ mod tests {
         CoordinatedPoint2D::new(global_coordinate_system(), Vec2D::new(x, y))
     }
 
-    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {
+    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: i32) -> AnnotatedSlice {
         AnnotatedSlice::new(Slice::new(&point(x1, y), &point(x2, y)), line_number)
     }
 
-    fn mosaic_from_ranges(ranges: &[(usize, f64, f64)], color: [u8; 3]) -> AnonymizedMosaic {
+    fn mosaic_from_ranges(ranges: &[(i32, f64, f64)], color: [u8; 3]) -> AnonymizedMosaic {
         let image = WrappedRgbImage::new_with_color(32, 32, color);
         let mut matrix = SliceMatrix::new(image);
         for (line_number, start, end) in ranges {
@@ -61,7 +61,7 @@ mod tests {
                 *line_number,
                 vec![annotated_slice(
                     *start,
-                    f64_from_usize(*line_number),
+                    f64::from(*line_number),
                     *end,
                     *line_number,
                 )],

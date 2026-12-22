@@ -10,8 +10,9 @@ use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedPoint2D;
 use num_traits::ToPrimitive;
-use opencv::core::{self, Mat, Point, Size, Vector as CvVector};
+use opencv::core::{self, Mat, Point, Size, Vec3b, Vector as CvVector};
 use opencv::imgproc;
+use opencv::prelude::*;
 use vs_math2d::math::Vec2D;
 
 use super::{
@@ -98,22 +99,23 @@ pub(super) fn mirror(point: Vec2D, center: Vec2D, direction: Vec2D) -> Vec2D {
     point - projection * 2.0
 }
 
-pub(super) fn compute_smoothed_gradient_squared(
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn compute_smoothed_gradient(
     gray_image: &GrayPixelReader<'_>,
     x: usize,
     y: usize,
-) -> f64 {
+) -> i32 {
     let compute_gradient = |x_in: usize, y_in: usize| unsafe {
-        let tl = gray_image.value_unchecked(x_in - 1, y_in - 1);
-        let tc = gray_image.value_unchecked(x_in, y_in - 1);
-        let tr = gray_image.value_unchecked(x_in + 1, y_in - 1);
-        let cl = gray_image.value_unchecked(x_in - 1, y_in);
-        let cr = gray_image.value_unchecked(x_in + 1, y_in);
-        let bl = gray_image.value_unchecked(x_in - 1, y_in + 1);
-        let bc = gray_image.value_unchecked(x_in, y_in + 1);
-        let br = gray_image.value_unchecked(x_in + 1, y_in + 1);
+        let tl = gray_image.value_unchecked(x_in - 1, y_in - 1) as f32;
+        let tc = gray_image.value_unchecked(x_in, y_in - 1) as f32;
+        let tr = gray_image.value_unchecked(x_in + 1, y_in - 1) as f32;
+        let cl = gray_image.value_unchecked(x_in - 1, y_in) as f32;
+        let cr = gray_image.value_unchecked(x_in + 1, y_in) as f32;
+        let bl = gray_image.value_unchecked(x_in - 1, y_in + 1) as f32;
+        let bc = gray_image.value_unchecked(x_in, y_in + 1) as f32;
+        let br = gray_image.value_unchecked(x_in + 1, y_in + 1) as f32;
 
-        let sqrt2 = std::f64::consts::FRAC_1_SQRT_2;
+        let sqrt2 = std::f32::consts::FRAC_1_SQRT_2;
         let grad_tl_br = br - tl;
         let grad_cl_cr = cr - cl;
         let grad_bl_tr = tr - bl;
@@ -122,7 +124,7 @@ pub(super) fn compute_smoothed_gradient_squared(
         let grad_x = grad_cl_cr + grad_tl_br * sqrt2 + grad_bl_tr * sqrt2;
         let grad_y = -grad_bc_tc + grad_tl_br * sqrt2 - grad_bl_tr * sqrt2;
 
-        grad_x * grad_x + grad_y * grad_y
+        (grad_x * grad_x + grad_y * grad_y).sqrt() as i32
     };
 
     let gradients = [
@@ -137,27 +139,28 @@ pub(super) fn compute_smoothed_gradient_squared(
         compute_gradient(x + 1, y + 1),
     ];
 
-    let sum: f64 = gradients.iter().sum();
-    sum / 9.0
+    let sum: i32 = gradients.iter().sum();
+    sum / 9
 }
 
+#[allow(clippy::cast_possible_truncation)]
 pub(super) fn compute_smoothed_gradient_channel(
     image: &RgbPixelReader<'_>,
     x: usize,
     y: usize,
     channel: usize,
-) -> f64 {
+) -> i32 {
     let compute_gradient = |x_in: usize, y_in: usize| unsafe {
-        let tl = image.channel_unchecked(x_in - 1, y_in - 1, channel);
-        let tc = image.channel_unchecked(x_in, y_in - 1, channel);
-        let tr = image.channel_unchecked(x_in + 1, y_in - 1, channel);
-        let cl = image.channel_unchecked(x_in - 1, y_in, channel);
-        let cr = image.channel_unchecked(x_in + 1, y_in, channel);
-        let bl = image.channel_unchecked(x_in - 1, y_in + 1, channel);
-        let bc = image.channel_unchecked(x_in, y_in + 1, channel);
-        let br = image.channel_unchecked(x_in + 1, y_in + 1, channel);
+        let tl = image.channel_unchecked(x_in, y_in - 1, channel) as f32;
+        let tc = image.channel_unchecked(x_in, y_in - 1, channel) as f32;
+        let tr = image.channel_unchecked(x_in + 1, y_in - 1, channel) as f32;
+        let cl = image.channel_unchecked(x_in - 1, y_in, channel) as f32;
+        let cr = image.channel_unchecked(x_in + 1, y_in, channel) as f32;
+        let bl = image.channel_unchecked(x_in - 1, y_in + 1, channel) as f32;
+        let bc = image.channel_unchecked(x_in, y_in + 1, channel) as f32;
+        let br = image.channel_unchecked(x_in + 1, y_in + 1, channel) as f32;
 
-        let sqrt2 = std::f64::consts::FRAC_1_SQRT_2;
+        let sqrt2 = std::f32::consts::FRAC_1_SQRT_2;
         let grad_tl_br = br - tl;
         let grad_cl_cr = cr - cl;
         let grad_bl_tr = tr - bl;
@@ -166,7 +169,7 @@ pub(super) fn compute_smoothed_gradient_channel(
         let grad_x = grad_cl_cr + grad_tl_br * sqrt2 + grad_bl_tr * sqrt2;
         let grad_y = -grad_bc_tc + grad_tl_br * sqrt2 - grad_bl_tr * sqrt2;
 
-        grad_x * grad_x + grad_y * grad_y
+        (grad_x * grad_x + grad_y * grad_y).sqrt() as i32
     };
 
     let gradients = [
@@ -181,8 +184,8 @@ pub(super) fn compute_smoothed_gradient_channel(
         compute_gradient(x + 1, y + 1),
     ];
 
-    let sum: f64 = gradients.iter().sum();
-    sum / 9.0
+    let sum: i32 = gradients.iter().sum();
+    sum / 9
 }
 
 pub(super) fn emplace_current_slice(
@@ -251,17 +254,17 @@ pub fn calculate_slices(
             Vec2D::new(0.0, 1.0),
         ));
 
-        let gradient_threshold = f64::from(params.gradient_threshold());
-        let threshold_squared = gradient_threshold * gradient_threshold;
+        let gradient_threshold = i32::from(params.gradient_threshold());
         for y in usize_from_f64(rectangle.top_left().y) + 2
             ..usize_from_f64(rectangle.bottom_right().y) - 2
         {
-            let mut current_line = SliceLine::new(y, Vec::new());
+            let line_number = i32_from_usize(y);
+            let mut current_line = SliceLine::new(line_number, Vec::new());
             for x in usize_from_f64(rectangle.top_left().x) + 2
                 ..usize_from_f64(rectangle.bottom_right().x) - 2
             {
-                let gradient = compute_smoothed_gradient_squared(&gray_reader, x, y);
-                if gradient <= threshold_squared {
+                let gradient = compute_smoothed_gradient(&gray_reader, x, y);
+                if gradient <= gradient_threshold {
                     if current_slice.is_none() {
                         current_slice = Some(PreliminaryAnnotatedSlice::new(
                             PreliminarySlice::new(
@@ -274,7 +277,7 @@ pub fn calculate_slices(
                                     Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                             ),
-                            y,
+                            line_number,
                         ));
                     } else if let Some(slice) = &mut current_slice {
                         *slice = PreliminaryAnnotatedSlice::new(
@@ -299,12 +302,12 @@ pub fn calculate_slices(
     } else {
         let rgb_reader = RgbPixelReader::new(&processed_image).expect("failed to access RGB image");
         let mut current_slice = None;
-        let gradient_threshold = f64::from(params.gradient_threshold());
-        let threshold_squared = gradient_threshold * gradient_threshold;
+        let gradient_threshold = i32::from(params.gradient_threshold());
         for y in usize_from_f64(rectangle.top_left().y) + 2
             ..usize_from_f64(rectangle.bottom_right().y) - 2
         {
-            let mut current_line = SliceLine::new(y, Vec::new());
+            let line_number = i32_from_usize(y);
+            let mut current_line = SliceLine::new(line_number, Vec::new());
             for x in usize_from_f64(rectangle.top_left().x) + 2
                 ..usize_from_f64(rectangle.bottom_right().x) - 2
             {
@@ -312,9 +315,9 @@ pub fn calculate_slices(
                 let gradient_1 = compute_smoothed_gradient_channel(&rgb_reader, x, y, 1);
                 let gradient_2 = compute_smoothed_gradient_channel(&rgb_reader, x, y, 2);
 
-                if gradient_0 <= threshold_squared
-                    && gradient_1 <= threshold_squared
-                    && gradient_2 <= threshold_squared
+                if gradient_0 <= gradient_threshold
+                    && gradient_1 <= gradient_threshold
+                    && gradient_2 <= gradient_threshold
                 {
                     let global_coordinate_system =
                         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
@@ -334,7 +337,7 @@ pub fn calculate_slices(
                                     Vec2D::new(f64_from_usize(x), f64_from_usize(y)),
                                 ),
                             ),
-                            y,
+                            line_number,
                         ));
                     } else if let Some(slice) = &mut current_slice {
                         *slice = PreliminaryAnnotatedSlice::new(
@@ -357,7 +360,114 @@ pub fn calculate_slices(
         }
         slice_matrix
     }
-    // print all lines of the slice matrix.
+}
+
+fn append_mask_run(
+    line: &mut SliceLine,
+    coordinate_system: &AnonymizedCoordinateSystem,
+    start_x: usize,
+    end_x: usize,
+    y: usize,
+    line_number: i32,
+) {
+    line.add(AnnotatedSlice::new(
+        Slice::new(
+            &CoordinatedPoint2D::new(
+                coordinate_system.clone(),
+                Vec2D::new(f64_from_usize(start_x), f64_from_usize(y)),
+            ),
+            &CoordinatedPoint2D::new(
+                coordinate_system.clone(),
+                Vec2D::new(f64_from_usize(end_x), f64_from_usize(y)),
+            ),
+        ),
+        line_number,
+    ));
+}
+
+/// Extracts horizontal runs of pure-white mask pixels within a clipped rectangle.
+///
+/// The returned matrix retains `source_image`, so mosaic colors are sampled from the original
+/// image rather than from `mask`. Rectangle right and bottom edges are exclusive.
+/// Returns an error for mismatched dimensions, non-RGB images, non-finite coordinates, or failed
+/// mask pixel reads.
+#[must_use = "the calculated slice matrix should be used"]
+pub fn calculate_slices_from_mask(
+    source_image: &WrappedRgbImage,
+    mask: &WrappedRgbImage,
+    rectangle: Rectangle,
+) -> Result<SliceMatrix, String> {
+    let (source_rows, source_cols, source_type) = {
+        let source = source_image.get_mat();
+        (source.rows(), source.cols(), source.typ())
+    };
+    let mask_image = mask.get_mat();
+    if source_rows != mask_image.rows() || source_cols != mask_image.cols() {
+        return Err("source image and mask dimensions must match".to_owned());
+    }
+    if source_type != core::CV_8UC3 {
+        return Err("source image must be an 8-bit RGB image".to_owned());
+    }
+    if mask_image.typ() != core::CV_8UC3 {
+        return Err("mask must be an 8-bit RGB image".to_owned());
+    }
+
+    let width = usize::try_from(mask_image.cols())
+        .map_err(|_| "mask width must be non-negative".to_owned())?;
+    let height = usize::try_from(mask_image.rows())
+        .map_err(|_| "mask height must be non-negative".to_owned())?;
+    let top_left = rectangle.get_top_left();
+    let bottom_right = rectangle.get_bottom_right();
+    if ![top_left.x, top_left.y, bottom_right.x, bottom_right.y]
+        .into_iter()
+        .all(f64::is_finite)
+    {
+        return Err("rectangle coordinates must be finite".to_owned());
+    }
+    let clamp_coordinate = |coordinate: f64, bound: usize| {
+        coordinate
+            .clamp(0.0, f64_from_usize(bound))
+            .to_usize()
+            .ok_or_else(|| "clamped rectangle coordinate is out of range".to_owned())
+    };
+    let x_start = clamp_coordinate(top_left.x, width)?;
+    let y_start = clamp_coordinate(top_left.y, height)?;
+    let x_end = clamp_coordinate(bottom_right.x, width)?;
+    let y_end = clamp_coordinate(bottom_right.y, height)?;
+
+    let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(1.0, 0.0),
+        Vec2D::new(0.0, 1.0),
+    ));
+    let mut slice_matrix = SliceMatrix::new(source_image.clone());
+    for y in y_start..y_end {
+        let line_number = i32::try_from(y)
+            .map_err(|_| "mask row does not fit in slice coordinates".to_owned())?;
+        let mut line = SliceLine::new(line_number, Vec::new());
+        let mut current_run: Option<(usize, usize)> = None;
+        for x in x_start..x_end {
+            let pixel = mask_image
+                .at_2d::<Vec3b>(
+                    i32::try_from(y)
+                        .map_err(|_| "mask row does not fit OpenCV coordinates".to_owned())?,
+                    i32::try_from(x)
+                        .map_err(|_| "mask column does not fit OpenCV coordinates".to_owned())?,
+                )
+                .map_err(|error| format!("failed to read mask pixel ({x}, {y}): {error}"))?;
+            if pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255 {
+                current_run = Some(current_run.map_or((x, x), |(start, _)| (start, x)));
+            } else if let Some((start, end)) = current_run.take() {
+                append_mask_run(&mut line, &coordinate_system, start, end, y, line_number);
+            }
+        }
+        if let Some((start, end)) = current_run {
+            append_mask_run(&mut line, &coordinate_system, start, end, y, line_number);
+        }
+        slice_matrix.add(line);
+    }
+
+    Ok(slice_matrix)
 }
 
 pub(super) fn go_direction(
@@ -368,7 +478,7 @@ pub(super) fn go_direction(
     if direction == -1 {
         let mut top_line_number = connected_matrix.get_top_line_number();
         if top_line_number.is_none() {
-            let tl_slice = slice_matrix.get_top_left_slice();
+            let tl_slice = slice_matrix.get_first_slice();
             if let Some(tl_slice) = tl_slice {
                 connected_matrix.add_slices(tl_slice.clone());
                 slice_matrix.remove_slices(&tl_slice);
@@ -399,7 +509,7 @@ pub(super) fn go_direction(
     } else if direction == 1 {
         let mut bottom_line_number = connected_matrix.get_bottom_line_number();
         if bottom_line_number.is_none() {
-            let tl_slice = slice_matrix.get_top_left_slice();
+            let tl_slice = slice_matrix.get_first_slice();
             if let Some(tl_slice) = tl_slice {
                 connected_matrix.add_slices(tl_slice.clone());
                 slice_matrix.remove_slices(&tl_slice);
@@ -472,4 +582,89 @@ pub fn find_connected_slices(slice_matrix: &mut SliceMatrix) -> Vec<SliceMatrix>
     }
 
     connected_matrices
+}
+
+#[cfg(test)]
+mod mask_tests {
+    use super::calculate_slices_from_mask;
+    use crate::slices::{Rectangle, WrappedRgbImage};
+    use vs_math2d::math::Vec2D;
+    use vs_math3d::math::Vec3d;
+
+    #[test]
+    fn extracts_clipped_white_runs_and_preserves_empty_rows_and_source_image() {
+        let source = WrappedRgbImage::new_with_color(6, 4, [12, 34, 56]);
+        let mask = WrappedRgbImage::new_with_color(6, 4, [0, 0, 0]);
+        for (x, y) in [
+            (0, 0),
+            (1, 0),
+            (3, 0),
+            (1, 2),
+            (2, 2),
+            (3, 2),
+            (4, 3),
+            (5, 3),
+        ] {
+            mask.set_pixel(x, y, [255, 255, 255]);
+        }
+        mask.set_pixel(2, 0, [255, 255, 254]);
+
+        let matrix = calculate_slices_from_mask(
+            &source,
+            &mask,
+            Rectangle::new(Vec2D::new(-2.0, -1.0), Vec2D::new(5.0, 4.0)),
+        )
+        .unwrap();
+
+        let runs = |row| {
+            matrix
+                .get_line(row)
+                .unwrap()
+                .get_slices()
+                .iter()
+                .map(|slice| (slice.get_start().get_x(), slice.get_end().get_x()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(matrix.get_top_line_number(), Some(0));
+        assert_eq!(matrix.get_bottom_line_number(), Some(3));
+        assert_eq!(runs(0), vec![(0.0, 1.0), (3.0, 3.0)]);
+        assert_eq!(runs(1), Vec::<(f64, f64)>::new());
+        assert_eq!(runs(2), vec![(1.0, 3.0)]);
+        assert_eq!(runs(3), vec![(4.0, 4.0)]);
+
+        let oversized_roi = calculate_slices_from_mask(
+            &source,
+            &mask,
+            Rectangle::new(Vec2D::new(-3.0, -3.0), Vec2D::new(99.0, 99.0)),
+        )
+        .unwrap();
+        assert_eq!(oversized_roi.get_top_line_number(), Some(0));
+        assert_eq!(oversized_roi.get_bottom_line_number(), Some(3));
+        assert_eq!(
+            oversized_roi.get_line(3).unwrap().get_slices()[0]
+                .get_end()
+                .get_x(),
+            5.0
+        );
+        assert_eq!(
+            matrix.get_average_color_for_slice(&matrix.get_line(0).unwrap().get_slices()[0]),
+            Vec3d::new(12.0, 34.0, 56.0)
+        );
+    }
+
+    #[test]
+    fn rejects_source_and_mask_with_different_dimensions() {
+        let source = WrappedRgbImage::new_with_color(1, 1, [0, 0, 0]);
+        let mask = WrappedRgbImage::new_with_color(2, 1, [0, 0, 0]);
+
+        let error = calculate_slices_from_mask(
+            &source,
+            &mask,
+            Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(1.0, 1.0)),
+        )
+        .err()
+        .unwrap();
+
+        assert_eq!(error, "source image and mask dimensions must match");
+    }
 }
