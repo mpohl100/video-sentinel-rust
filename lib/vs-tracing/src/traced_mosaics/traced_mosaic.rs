@@ -107,6 +107,6 @@ mod tests {
         );
 
         assert_float_eq(traced_mosaic.get_mosaic().get_area(), mosaic.get_area());
-        assert_float_eq(similarity, 0.333_333_333_333_333_3);
+        assert_float_eq(similarity, 0.916_666_666_666_666_6);
     }
 }

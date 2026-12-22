@@ -312,7 +312,7 @@ fn trace_comparison_populates_lazy_single_and_multiple_mosaic_sources() {
         vs_tracing::traces::ComparisonParams::new(1.0, true),
         &mut multiple,
     );
-    assert!(similarity > 0.0 && similarity < 1.0);
+    assert_eq!(similarity, 1.0);
     assert_eq!(single.get_skeleton().num_skeleton(), 4);
     assert_eq!(multiple.get_skeleton().num_skeleton(), 4);
     assert!(single.to_pizza().get_area() > 0.0);
