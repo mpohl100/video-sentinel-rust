@@ -216,21 +216,18 @@ pub fn deduce_mosaics_par(
     for row in rows {
         merged_mosaics.append_down(&row)?;
     }
-
-    let mut merged_slices = SliceMatrix::new_with_options(
-        image.clone(),
-        params.num_mosaic_expansions(),
-        params.include_ascii_art(),
-    );
-    for mosaic in merged_mosaics.get_mosaics() {
-        merged_slices.merge_slice_matrix_as_union(mosaic.get_slice_matrix())?;
-    }
-    let connected = find_connected_slices(&mut merged_slices);
-    Ok(deduce_mosaics(
-        connected,
-        params.min_area(),
-        surrounding_rectangle,
-    ))
+    // convert merged mosaics into the desired output format with Vec<WrappedRelativeMosaic>
+    let wrapped_relative_mosaics = merged_mosaics
+        .get_mosaics()
+        .iter()
+        .map(|mosaic| {
+            WrappedRelativeMosaic::new(
+                mosaic.clone(),
+                surrounding_rectangle.clone(),
+            )
+        })
+        .collect::<Vec<_>>();
+    Ok(wrapped_relative_mosaics)
 }
 
 /// Returns one bounding rectangle per nonempty mosaic, padded by five pixels on every side.
