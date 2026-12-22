@@ -17,6 +17,8 @@ dictionary BasicPreviewParams {
     boolean? include_ascii_art;
     boolean? include_complete_image_ascii;
     f64? min_area;
+    f64? relative_slice_tile_x;
+    f64? relative_slice_tile_y;
 };
 dictionary PreviewRgbColor {
     u8 red;

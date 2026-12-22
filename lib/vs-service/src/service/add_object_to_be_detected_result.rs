@@ -11,4 +11,5 @@ pub enum AddObjectToBeDetectedResult {
     SessionNotFound,
     SessionTypeDoesNotSupportAddingObjectToBeDetected,
     NoReferenceMosaicsDetected,
+    CalculationFailed(String),
 }

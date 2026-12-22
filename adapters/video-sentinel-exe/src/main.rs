@@ -85,6 +85,12 @@ struct CliArgs {
     #[arg(long, conflicts_with = "config")]
     min_area: Option<f64>,
 
+    #[arg(long, conflicts_with = "config")]
+    relative_slice_tile_x: Option<f64>,
+
+    #[arg(long, conflicts_with = "config")]
+    relative_slice_tile_y: Option<f64>,
+
     #[arg(long, action = clap::ArgAction::Set, conflicts_with = "no_ascii")]
     include_ascii_art: Option<bool>,
 
@@ -438,6 +444,8 @@ fn validate_cli_args(args: &CliArgs) -> Result<(), Box<dyn Error>> {
             || args.gradient_threshold.is_some()
             || args.blur_kernel_size.is_some()
             || args.num_mosaic_expansions.is_some()
+            || args.relative_slice_tile_x.is_some()
+            || args.relative_slice_tile_y.is_some()
             || args.results.is_some())
     {
         return Err(
@@ -1160,6 +1168,9 @@ fn configure_session(service: &mut Service, args: &CliArgs) -> Result<String, Bo
                     AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => {
                         return Err("session type does not support object configuration".into())
                     }
+                    AddObjectToBeDetectedResult::CalculationFailed(error) => {
+                        return Err(format!("failed to calculate reference image mosaics: {error}").into())
+                    }
                 }
             }
 
@@ -1187,6 +1198,8 @@ fn basic_params_input(args: &CliArgs) -> BasicParamsInput {
         include_ascii_art: ascii_art_override(args).unwrap_or(true),
         include_complete_image_ascii: args.include_complete_image_ascii.unwrap_or(true),
         min_area: args.min_area.unwrap_or(0.0),
+        relative_slice_tile_x: args.relative_slice_tile_x.unwrap_or(1.0),
+        relative_slice_tile_y: args.relative_slice_tile_y.unwrap_or(1.0),
     }
 }
 
@@ -1436,6 +1449,8 @@ mod tests {
         assert!(default_params.include_ascii_art);
         assert!(default_params.include_complete_image_ascii);
         assert_eq!(default_params.min_area, 0.0);
+        assert_eq!(default_params.relative_slice_tile_x, 1.0);
+        assert_eq!(default_params.relative_slice_tile_y, 1.0);
 
         let explicit_args = CliArgs::try_parse_from([
             "video-sentinel-exe",
@@ -1447,11 +1462,23 @@ mod tests {
             "5",
             "--num-mosaic-expansions",
             "3",
+            "--relative-slice-tile-x",
+            "0.25",
+            "--relative-slice-tile-y",
+            "0.25",
             "ordinary",
         ])
         .expect("CLI args with explicit expansions should parse");
         assert_eq!(basic_params_input(&explicit_args).blur_kernel_size, 5);
         assert_eq!(basic_params_input(&explicit_args).num_mosaic_expansions, 3);
+        assert_eq!(
+            basic_params_input(&explicit_args).relative_slice_tile_x,
+            0.25
+        );
+        assert_eq!(
+            basic_params_input(&explicit_args).relative_slice_tile_y,
+            0.25
+        );
     }
 
     #[test]

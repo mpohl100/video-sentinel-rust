@@ -15,6 +15,8 @@ pub struct BasicParams {
     include_ascii_art: bool,
     include_complete_image_ascii: bool,
     min_area: f64,
+    relative_slice_tile_x: f64,
+    relative_slice_tile_y: f64,
 }
 
 impl BasicParams {
@@ -95,7 +97,16 @@ impl BasicParams {
             include_ascii_art,
             include_complete_image_ascii,
             min_area,
+            relative_slice_tile_x: 1.0,
+            relative_slice_tile_y: 1.0,
         }
+    }
+
+    #[must_use]
+    pub fn with_relative_slice_tiles(mut self, x: f64, y: f64) -> Self {
+        self.relative_slice_tile_x = x;
+        self.relative_slice_tile_y = y;
+        self
     }
 
     #[must_use]
@@ -131,5 +142,36 @@ impl BasicParams {
     #[must_use]
     pub fn min_area(&self) -> f64 {
         self.min_area
+    }
+
+    #[must_use]
+    pub fn relative_slice_tile_x(&self) -> f64 {
+        self.relative_slice_tile_x
+    }
+
+    #[must_use]
+    pub fn relative_slice_tile_y(&self) -> f64 {
+        self.relative_slice_tile_y
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BasicParams;
+
+    #[test]
+    fn existing_constructors_default_to_single_image_tiles() {
+        let params = BasicParams::new(false, 15, 0);
+
+        assert_eq!(params.relative_slice_tile_x(), 1.0);
+        assert_eq!(params.relative_slice_tile_y(), 1.0);
+    }
+
+    #[test]
+    fn relative_slice_tile_builder_sets_each_axis() {
+        let params = BasicParams::new(false, 15, 0).with_relative_slice_tiles(0.25, 0.5);
+
+        assert_eq!(params.relative_slice_tile_x(), 0.25);
+        assert_eq!(params.relative_slice_tile_y(), 0.5);
     }
 }

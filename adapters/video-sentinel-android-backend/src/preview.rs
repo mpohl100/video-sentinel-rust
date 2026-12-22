@@ -120,6 +120,10 @@ pub struct BasicPreviewParams {
     pub include_complete_image_ascii: Option<bool>,
     /// Minimum slice mass required for a mosaic; defaults to zero.
     pub min_area: Option<f64>,
+    /// Horizontal slice-tile fraction; defaults to one full-image tile.
+    pub relative_slice_tile_x: Option<f64>,
+    /// Vertical slice-tile fraction; defaults to one full-image tile.
+    pub relative_slice_tile_y: Option<f64>,
 }
 impl From<BasicPreviewParams> for BasicParamsInput {
     fn from(p: BasicPreviewParams) -> Self {
@@ -131,6 +135,8 @@ impl From<BasicPreviewParams> for BasicParamsInput {
             include_ascii_art: p.include_ascii_art.unwrap_or(false),
             include_complete_image_ascii: p.include_complete_image_ascii.unwrap_or(true),
             min_area: p.min_area.unwrap_or(0.0),
+            relative_slice_tile_x: p.relative_slice_tile_x.unwrap_or(1.0),
+            relative_slice_tile_y: p.relative_slice_tile_y.unwrap_or(1.0),
         }
     }
 }
@@ -1388,6 +1394,8 @@ mod tests {
             include_ascii_art: Some(true),
             include_complete_image_ascii: Some(true),
             min_area: None,
+            relative_slice_tile_x: None,
+            relative_slice_tile_y: None,
         }
     }
     fn eye() -> EyePreviewParams {
@@ -1563,14 +1571,20 @@ mod tests {
         let default_input: BasicParamsInput = basic().into();
         assert_eq!(default_input.blur_kernel_size, 0);
         assert_eq!(default_input.min_area, 0.0);
+        assert_eq!(default_input.relative_slice_tile_x, 1.0);
+        assert_eq!(default_input.relative_slice_tile_y, 1.0);
         let explicit: BasicParamsInput = BasicPreviewParams {
             min_area: Some(12.5),
+            relative_slice_tile_x: Some(0.25),
+            relative_slice_tile_y: Some(0.25),
             blur_kernel_size: 5,
             ..basic()
         }
         .into();
         assert_eq!(explicit.blur_kernel_size, 5);
         assert_eq!(explicit.min_area, 12.5);
+        assert_eq!(explicit.relative_slice_tile_x, 0.25);
+        assert_eq!(explicit.relative_slice_tile_y, 0.25);
     }
 
     fn reference() -> ReferenceObjectInput {

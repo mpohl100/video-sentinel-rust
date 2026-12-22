@@ -982,6 +982,7 @@ fn basic_params() -> BasicParamsInput {
         include_ascii_art: true,
         include_complete_image_ascii: true,
         min_area: 250.0,
+        ..Default::default()
     }
 }
 

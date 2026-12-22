@@ -190,8 +190,9 @@ fn generate_shape_data() -> ShapesData {
     shapes_data
 }
 
-fn basic_params(do_grayscale: bool) -> BasicParams {
+fn basic_params(do_grayscale: bool, relative_slice_tile: f64) -> BasicParams {
     BasicParams::new(do_grayscale, 15, 0)
+        .with_relative_slice_tiles(relative_slice_tile, relative_slice_tile)
 }
 
 fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
@@ -200,22 +201,26 @@ fn surrounding_rectangle(image: &WrappedRgbImage) -> Rectangle {
     Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(width, height))
 }
 
-fn deduce_all_mosaics(image: &WrappedRgbImage, do_grayscale: bool) -> Vec<TracedRelativeMosaic> {
+fn deduce_all_mosaics(
+    image: &WrappedRgbImage,
+    do_grayscale: bool,
+) -> Vec<TracedRelativeMosaic> {
     let trace_params = TraceParams::new(12);
     let rectangle = surrounding_rectangle(image);
     let math_rectangle = MathRectangle::new(rectangle.get_top_left(), rectangle.get_bottom_right());
-    let slices = calculate_slices(image, rectangle, basic_params(do_grayscale));
+    let slices = calculate_slices(image, rectangle, BasicParams::new(do_grayscale, 15, 0));
     let connected_slices = find_connected_slices(&mut slices.clone());
     deduce_mosaics(connected_slices, 0.0, &math_rectangle)
-        .into_iter()
-        .map(|mosaic| TracedRelativeMosaic::new(mosaic, trace_params))
-        .collect()
+    .into_iter()
+    .map(|mosaic| TracedRelativeMosaic::new(mosaic, trace_params))
+    .collect()
 }
 
 fn deduce_mosaic_at_position(
     image: &WrappedRgbImage,
     position: Vec2D,
     do_grayscale: bool,
+    _relative_slice_tile: f64,
 ) -> Option<TracedRelativeMosaic> {
     deduce_all_mosaics(image, do_grayscale)
         .into_iter()
@@ -232,6 +237,7 @@ fn build_bucketed_mosaics(
     tile_params: TileParams,
     bucket_delta: f64,
     do_grayscale: bool,
+    relative_slice_tile: f64,
 ) -> BucketedMosaics {
     let mut bucketed = BucketedMosaics::new(tile_params, bucket_delta);
     for mosaic in deduce_all_mosaics(image, do_grayscale) {
@@ -268,14 +274,20 @@ fn single_reference_object_from_image(
     position: Vec2D,
     id: &str,
     do_grayscale: bool,
+    relative_slice_tile: f64,
 ) -> ReferenceObject {
     ReferenceObject::new(
         id.to_string(),
-        vec![deduce_mosaic_at_position(image, position, do_grayscale).unwrap()],
+        vec![
+            deduce_mosaic_at_position(image, position, do_grayscale, relative_slice_tile).unwrap(),
+        ],
     )
 }
 
-fn trace_cpp_square_reference_object(do_grayscale: bool) -> ReferenceObject {
+fn trace_cpp_square_reference_object(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) -> ReferenceObject {
     let reference_image = create_test_image_with_shapes(
         &ShapesData {
             rectangles: vec![ColoredTestRectangle {
@@ -295,10 +307,14 @@ fn trace_cpp_square_reference_object(do_grayscale: bool) -> ReferenceObject {
         Vec2D::new(20.0, 20.0),
         "square",
         do_grayscale,
+        relative_slice_tile,
     )
 }
 
-fn trace_cpp_circle_reference_object(do_grayscale: bool) -> ReferenceObject {
+fn trace_cpp_circle_reference_object(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) -> ReferenceObject {
     let reference_image = create_test_image_with_shapes(
         &ShapesData {
             rectangles: Vec::new(),
@@ -317,10 +333,14 @@ fn trace_cpp_circle_reference_object(do_grayscale: bool) -> ReferenceObject {
         Vec2D::new(25.0, 25.0),
         "circle",
         do_grayscale,
+        relative_slice_tile,
     )
 }
 
-fn trace_cpp_rectangle_reference_object(do_grayscale: bool) -> ReferenceObject {
+fn trace_cpp_rectangle_reference_object(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) -> ReferenceObject {
     let reference_image = create_test_image_with_shapes(
         &ShapesData {
             rectangles: vec![ColoredTestRectangle {
@@ -340,13 +360,23 @@ fn trace_cpp_rectangle_reference_object(do_grayscale: bool) -> ReferenceObject {
         Vec2D::new(20.0, 20.0),
         "rectangle",
         do_grayscale,
+        relative_slice_tile,
     )
 }
 
-fn assert_detect_objects_finds_square_results_from_trace_cpp_scene(do_grayscale: bool) {
+fn assert_detect_objects_finds_square_results_from_trace_cpp_scene(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) {
     let scene = create_test_image_with_shapes(&generate_shape_data(), 300, 300);
-    let reference = trace_cpp_square_reference_object(do_grayscale);
-    let bucketed = build_bucketed_mosaics(&scene, TileParams::new(0.2, 0.2), 0.5, do_grayscale);
+    let reference = trace_cpp_square_reference_object(do_grayscale, relative_slice_tile);
+    let bucketed = build_bucketed_mosaics(
+        &scene,
+        TileParams::new(0.2, 0.2),
+        0.5,
+        do_grayscale,
+        relative_slice_tile,
+    );
     let results = detect_objects(
         &reference,
         &bucketed,
@@ -363,10 +393,19 @@ fn assert_detect_objects_finds_square_results_from_trace_cpp_scene(do_grayscale:
     }
 }
 
-fn assert_detect_objects_finds_circle_results_from_trace_cpp_scene(do_grayscale: bool) {
+fn assert_detect_objects_finds_circle_results_from_trace_cpp_scene(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) {
     let scene = create_test_image_with_shapes(&generate_shape_data(), 300, 300);
-    let reference = trace_cpp_circle_reference_object(do_grayscale);
-    let bucketed = build_bucketed_mosaics(&scene, TileParams::new(0.2, 0.2), 0.5, do_grayscale);
+    let reference = trace_cpp_circle_reference_object(do_grayscale, relative_slice_tile);
+    let bucketed = build_bucketed_mosaics(
+        &scene,
+        TileParams::new(0.2, 0.2),
+        0.5,
+        do_grayscale,
+        relative_slice_tile,
+    );
     let results = detect_objects(
         &reference,
         &bucketed,
@@ -383,10 +422,19 @@ fn assert_detect_objects_finds_circle_results_from_trace_cpp_scene(do_grayscale:
     }
 }
 
-fn assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene(do_grayscale: bool) {
+fn assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) {
     let scene = create_test_image_with_shapes(&generate_shape_data(), 300, 300);
-    let reference = trace_cpp_rectangle_reference_object(do_grayscale);
-    let bucketed = build_bucketed_mosaics(&scene, TileParams::new(0.2, 0.2), 0.5, do_grayscale);
+    let reference = trace_cpp_rectangle_reference_object(do_grayscale, relative_slice_tile);
+    let bucketed = build_bucketed_mosaics(
+        &scene,
+        TileParams::new(0.2, 0.2),
+        0.5,
+        do_grayscale,
+        relative_slice_tile,
+    );
     let results = detect_objects(
         &reference,
         &bucketed,
@@ -403,7 +451,10 @@ fn assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene(do_graysca
     }
 }
 
-fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(do_grayscale: bool) {
+fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(
+    do_grayscale: bool,
+    relative_slice_tile: f64,
+) {
     let reference_image = create_test_image_with_shapes(
         &ShapesData {
             rectangles: vec![
@@ -428,10 +479,20 @@ fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(do_
     let reference = ReferenceObject::new(
         "pair".to_string(),
         vec![
-            deduce_mosaic_at_position(&reference_image, Vec2D::new(20.0, 20.0), do_grayscale)
-                .unwrap(),
-            deduce_mosaic_at_position(&reference_image, Vec2D::new(60.0, 20.0), do_grayscale)
-                .unwrap(),
+            deduce_mosaic_at_position(
+                &reference_image,
+                Vec2D::new(20.0, 20.0),
+                do_grayscale,
+                relative_slice_tile,
+            )
+            .unwrap(),
+            deduce_mosaic_at_position(
+                &reference_image,
+                Vec2D::new(60.0, 20.0),
+                do_grayscale,
+                relative_slice_tile,
+            )
+            .unwrap(),
         ],
     );
     let scene = create_test_image_with_shapes(
@@ -473,7 +534,13 @@ fn assert_detect_objects_with_two_reference_mosaics_respects_relative_layout(do_
         180,
         100,
     );
-    let bucketed = build_bucketed_mosaics(&scene, TileParams::new(0.25, 0.25), 0.5, do_grayscale);
+    let bucketed = build_bucketed_mosaics(
+        &scene,
+        TileParams::new(0.25, 0.25),
+        0.5,
+        do_grayscale,
+        relative_slice_tile,
+    );
     let results = detect_objects(
         &reference,
         &bucketed,
@@ -504,7 +571,16 @@ macro_rules! grayscale_theory {
     ($test_name:ident, $assertion:ident, $do_grayscale:expr) => {
         #[test]
         fn $test_name() {
-            $assertion($do_grayscale);
+            $assertion($do_grayscale, 1.0);
+        }
+    };
+}
+
+macro_rules! quarter_slice_tiles_theory {
+    ($test_name:ident, $assertion:ident, $do_grayscale:expr) => {
+        #[test]
+        fn $test_name() {
+            $assertion($do_grayscale, 0.25);
         }
     };
 }
@@ -546,6 +622,47 @@ grayscale_theory!(
 );
 grayscale_theory!(
     detect_objects_with_two_reference_mosaics_respects_relative_layout_with_grayscale,
+    assert_detect_objects_with_two_reference_mosaics_respects_relative_layout,
+    true
+);
+
+quarter_slice_tiles_theory!(
+    detect_objects_finds_square_results_from_trace_cpp_scene_without_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_finds_square_results_from_trace_cpp_scene,
+    false
+);
+quarter_slice_tiles_theory!(
+    detect_objects_finds_square_results_from_trace_cpp_scene_with_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_finds_square_results_from_trace_cpp_scene,
+    true
+);
+quarter_slice_tiles_theory!(
+    detect_objects_finds_circle_results_from_trace_cpp_scene_without_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_finds_circle_results_from_trace_cpp_scene,
+    false
+);
+quarter_slice_tiles_theory!(
+    detect_objects_finds_circle_results_from_trace_cpp_scene_with_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_finds_circle_results_from_trace_cpp_scene,
+    true
+);
+quarter_slice_tiles_theory!(
+    detect_objects_finds_rectangle_results_from_trace_cpp_scene_without_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene,
+    false
+);
+quarter_slice_tiles_theory!(
+    detect_objects_finds_rectangle_results_from_trace_cpp_scene_with_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_finds_rectangle_results_from_trace_cpp_scene,
+    true
+);
+quarter_slice_tiles_theory!(
+    detect_objects_with_two_reference_mosaics_respects_relative_layout_without_grayscale_with_quarter_slice_tiles,
+    assert_detect_objects_with_two_reference_mosaics_respects_relative_layout,
+    false
+);
+quarter_slice_tiles_theory!(
+    detect_objects_with_two_reference_mosaics_respects_relative_layout_with_grayscale_with_quarter_slice_tiles,
     assert_detect_objects_with_two_reference_mosaics_respects_relative_layout,
     true
 );

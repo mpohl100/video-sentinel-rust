@@ -365,6 +365,7 @@ impl MutationRoot {
             AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => Err(
                 message_error("Session type does not support adding object to be detected"),
             ),
+            AddObjectToBeDetectedResult::CalculationFailed(error) => Err(message_error(&error)),
         }
     }
 
@@ -394,6 +395,7 @@ impl MutationRoot {
             AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => Err(
                 message_error("Session type does not support adding object to be detected"),
             ),
+            AddObjectToBeDetectedResult::CalculationFailed(error) => Err(message_error(&error)),
         }
     }
 

@@ -50,6 +50,10 @@ fn default_min_area() -> f64 {
     0.0
 }
 
+fn default_relative_slice_tile() -> f64 {
+    1.0
+}
+
 fn default_tile_fraction() -> f64 {
     0.1
 }
@@ -98,6 +102,10 @@ pub struct BasicParamsYaml {
     pub include_complete_image_ascii: bool,
     #[serde(default = "default_min_area")]
     pub min_area: f64,
+    #[serde(default = "default_relative_slice_tile")]
+    pub relative_slice_tile_x: f64,
+    #[serde(default = "default_relative_slice_tile")]
+    pub relative_slice_tile_y: f64,
 }
 
 impl Default for BasicParamsYaml {
@@ -110,6 +118,8 @@ impl Default for BasicParamsYaml {
             include_ascii_art: default_include_ascii_art(),
             include_complete_image_ascii: default_include_complete_image_ascii(),
             min_area: default_min_area(),
+            relative_slice_tile_x: default_relative_slice_tile(),
+            relative_slice_tile_y: default_relative_slice_tile(),
         }
     }
 }
@@ -124,6 +134,8 @@ impl BasicParamsYaml {
             include_ascii_art: self.include_ascii_art,
             include_complete_image_ascii: self.include_complete_image_ascii,
             min_area: self.min_area,
+            relative_slice_tile_x: self.relative_slice_tile_x,
+            relative_slice_tile_y: self.relative_slice_tile_y,
         }
     }
 }
@@ -649,6 +661,10 @@ fn add_reference_object(
         AddObjectToBeDetectedResult::SessionTypeDoesNotSupportAddingObjectToBeDetected => {
             Err(format!("session {session_id} does not support reference objects").into())
         }
+        AddObjectToBeDetectedResult::CalculationFailed(error) => Err(format!(
+            "failed to calculate reference image mosaics for session {session_id}: {error}"
+        )
+        .into()),
     }
 }
 
@@ -744,6 +760,8 @@ reference_objects:
         assert!(basic_params.include_ascii_art);
         assert!(basic_params.include_complete_image_ascii);
         assert_eq!(basic_params.min_area, 0.0);
+        assert_eq!(basic_params.relative_slice_tile_x, 1.0);
+        assert_eq!(basic_params.relative_slice_tile_y, 1.0);
         assert!((eye_params.tile_params.tile_x - 0.1).abs() < f64::EPSILON);
         assert!((eye_params.bucket_delta - 0.05).abs() < f64::EPSILON);
         assert_eq!(eye_params.trace_params.num_skeleton, 18);
@@ -758,6 +776,21 @@ reference_objects:
 
         let explicit: BasicParamsYaml = serde_yaml::from_str("min_area: 12.5").unwrap();
         assert_eq!(explicit.into_input().min_area, 12.5);
+    }
+
+    #[test]
+    fn relative_slice_tile_yaml_defaults_to_one_and_accepts_quarter_tiles() {
+        let defaults: BasicParamsYaml = serde_yaml::from_str("{}").unwrap();
+        let default_input = defaults.into_input();
+        assert_eq!(default_input.relative_slice_tile_x, 1.0);
+        assert_eq!(default_input.relative_slice_tile_y, 1.0);
+
+        let explicit: BasicParamsYaml =
+            serde_yaml::from_str("relative_slice_tile_x: 0.25\nrelative_slice_tile_y: 0.25\n")
+                .unwrap();
+        let explicit_input = explicit.into_input();
+        assert_eq!(explicit_input.relative_slice_tile_x, 0.25);
+        assert_eq!(explicit_input.relative_slice_tile_y, 0.25);
     }
 
     #[test]

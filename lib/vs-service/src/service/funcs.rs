@@ -14,15 +14,13 @@ use crate::math::CoordinateSystem2D;
 use crate::mosaics::AnonymizedMosaic;
 use crate::mosaics::Results;
 use crate::mosaics::WrappedObject;
-use crate::mosaics::deduce_mosaics;
+use crate::mosaics::deduce_mosaics_par;
 use crate::object_detection::detect_objects;
 use crate::slices;
 use crate::slices::BasicParams;
 use crate::slices::Color;
 use crate::slices::Rectangle;
 use crate::slices::WrappedRgbImage;
-use crate::slices::calculate_slices;
-use crate::slices::find_connected_slices;
 use num_traits::ToPrimitive;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -40,12 +38,6 @@ pub(super) fn usize_from_u32(value: u32) -> usize {
     value
         .to_usize()
         .expect("image dimension should fit within usize")
-}
-
-pub(super) fn f64_from_usize(value: usize) -> f64 {
-    value
-        .to_f64()
-        .expect("image dimension should fit within f64")
 }
 
 pub(super) fn u8_from_f64(value: f64) -> u8 {
@@ -319,29 +311,22 @@ pub(super) fn calculate_ordinary_mosaics(
     basic_params: BasicParams,
     results: Results,
     image: &WrappedRgbImage,
-) -> Vec<AnonymizedMosaic> {
-    let width = usize_from_u32(image.width());
-    let height = usize_from_u32(image.height());
-    let rectangle = Rectangle::new(
-        Vec2D::new(0.0, 0.0),
-        Vec2D::new(f64_from_usize(width), f64_from_usize(height)),
-    );
-    let slices = calculate_slices(image, rectangle, basic_params);
-    let connected_slices = find_connected_slices(&mut slices.clone());
-    deduce_mosaics(
-        connected_slices.clone(),
-        basic_params.min_area(),
-        &crate::math::Rectangle2D::new(rectangle.get_top_left(), rectangle.get_bottom_right()),
-    )
-    .into_iter()
-    .map(|wrapped_relative_mosaic| {
-        AnonymizedMosaic::new(
-            results,
-            wrapped_relative_mosaic.get_mosaic(),
-            Some(wrapped_relative_mosaic),
-        )
-    })
-    .collect()
+) -> Result<Vec<AnonymizedMosaic>, String> {
+    let width = f64::from(image.width());
+    let height = f64::from(image.height());
+    let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(width, height));
+    let math_rectangle =
+        crate::math::Rectangle2D::new(rectangle.get_top_left(), rectangle.get_bottom_right());
+    Ok(deduce_mosaics_par(image, basic_params, &math_rectangle)?
+        .into_iter()
+        .map(|wrapped_relative_mosaic| {
+            AnonymizedMosaic::new(
+                results,
+                wrapped_relative_mosaic.get_mosaic(),
+                Some(wrapped_relative_mosaic),
+            )
+        })
+        .collect())
 }
 
 pub(super) trait EnrichmentSource {
@@ -571,16 +556,15 @@ pub(super) fn deduce_enriched_object(
 pub(super) fn calculate_ordinary(
     ordinary_session: &OrdinarySession,
     image: &WrappedRgbImage,
-) -> Vec<ColoredAnonymizedMosaic> {
-    let mosaics = calculate_ordinary_mosaics(
+) -> Result<Vec<ColoredAnonymizedMosaic>, String> {
+    Ok(calculate_ordinary_mosaics(
         ordinary_session.basic_params,
         ordinary_session.results,
         image,
-    );
-    mosaics
-        .into_iter()
-        .map(|mosaic| ColoredAnonymizedMosaic::new(Color::Green, None, mosaic.clone()))
-        .collect()
+    )?
+    .into_iter()
+    .map(|mosaic| ColoredAnonymizedMosaic::new(Color::Green, None, mosaic.clone()))
+    .collect())
 }
 
 pub(super) async fn calculate_eye(
@@ -597,7 +581,7 @@ pub(super) async fn calculate_eye(
         calculate_ordinary_mosaics(basic_params, results, &image)
     })
     .await
-    .map_err(|error| format!("failed to calculate eye frame mosaics: {error}"))?;
+    .map_err(|error| format!("failed to calculate eye frame mosaics: {error}"))??;
     let current_bucketed_mosaics = deduce_bucketed_mosaics(
         current_mosaics.clone(),
         surrounding_rectangle,
@@ -649,14 +633,14 @@ pub(super) async fn calculate_object(
     let results = object_session.results;
     let color_filters = object_session.color_filters.clone();
     let current_mosaics = tokio::task::spawn_blocking(move || {
-        let mut mosaics = calculate_ordinary_mosaics(basic_params, results, &image);
+        let mut mosaics = calculate_ordinary_mosaics(basic_params, results, &image)?;
         if !color_filters.is_empty() {
             mosaics.retain(|mosaic| mosaic_matches_color_filters(mosaic, &color_filters));
         }
-        mosaics
+        Ok::<_, String>(mosaics)
     })
     .await
-    .map_err(|error| format!("failed to calculate object frame mosaics: {error}"))?;
+    .map_err(|error| format!("failed to calculate object frame mosaics: {error}"))??;
     let bucketed_mosaics = Arc::new(
         deduce_bucketed_mosaics(
             current_mosaics,

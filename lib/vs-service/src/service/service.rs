@@ -37,6 +37,19 @@ struct ThreeDTriangleSession {
     calculation: std::sync::Arc<super::get_triangles_request::TriangleCalculation>,
 }
 
+fn basic_params_from_input(input: BasicParamsInput) -> BasicParams {
+    BasicParams::new_with_complete_image_ascii(
+        input.do_grayscale,
+        input.gradient_threshold,
+        input.num_mosaic_expansions,
+        input.include_ascii_art,
+        input.min_area,
+        input.include_complete_image_ascii,
+        input.blur_kernel_size,
+    )
+    .with_relative_slice_tiles(input.relative_slice_tile_x, input.relative_slice_tile_y)
+}
+
 pub struct Service {
     sessions: BTreeMap<String, Session>,
     three_d_triangle_sessions: BTreeMap<String, ThreeDTriangleSession>,
@@ -106,15 +119,7 @@ impl Service {
         basic_params_input: BasicParamsInput,
         results: Results,
     ) -> CreateOrdinarySessionResult {
-        let basic_params = BasicParams::new_with_complete_image_ascii(
-            basic_params_input.do_grayscale,
-            basic_params_input.gradient_threshold,
-            basic_params_input.num_mosaic_expansions,
-            basic_params_input.include_ascii_art,
-            basic_params_input.min_area,
-            basic_params_input.include_complete_image_ascii,
-            basic_params_input.blur_kernel_size,
-        );
+        let basic_params = basic_params_from_input(basic_params_input);
         if self.session_id_exists(session_id) {
             return CreateOrdinarySessionResult::SessionAlreadyExists;
         }
@@ -169,15 +174,7 @@ impl Service {
         eye_params_input: EyeParamsInput,
         results: Results,
     ) -> CreateEyeSessionResult {
-        let basic_params = BasicParams::new_with_complete_image_ascii(
-            basic_params_input.do_grayscale,
-            basic_params_input.gradient_threshold,
-            basic_params_input.num_mosaic_expansions,
-            basic_params_input.include_ascii_art,
-            basic_params_input.min_area,
-            basic_params_input.include_complete_image_ascii,
-            basic_params_input.blur_kernel_size,
-        );
+        let basic_params = basic_params_from_input(basic_params_input);
         let tile_params = TileParams::new(
             eye_params_input.tile_params.tile_x,
             eye_params_input.tile_params.tile_y,
@@ -220,15 +217,7 @@ impl Service {
         if self.session_id_exists(session_id) {
             return CreateObjectSessionResult::SessionAlreadyExists;
         }
-        let basic_params = BasicParams::new_with_complete_image_ascii(
-            basic_params_input.do_grayscale,
-            basic_params_input.gradient_threshold,
-            basic_params_input.num_mosaic_expansions,
-            basic_params_input.include_ascii_art,
-            basic_params_input.min_area,
-            basic_params_input.include_complete_image_ascii,
-            basic_params_input.blur_kernel_size,
-        );
+        let basic_params = basic_params_from_input(basic_params_input);
         let tile_params = TileParams::new(
             object_detection_params_input.tile_params.tile_x,
             object_detection_params_input.tile_params.tile_y,
@@ -267,38 +256,14 @@ impl Service {
         if let Some(session) = self.sessions.get_mut(session_id) {
             match session {
                 Session::Ordinary(ordinary_session) => {
-                    ordinary_session.basic_params = BasicParams::new_with_complete_image_ascii(
-                        basic_params_input.do_grayscale,
-                        basic_params_input.gradient_threshold,
-                        basic_params_input.num_mosaic_expansions,
-                        basic_params_input.include_ascii_art,
-                        basic_params_input.min_area,
-                        basic_params_input.include_complete_image_ascii,
-                        basic_params_input.blur_kernel_size,
-                    );
+                    ordinary_session.basic_params = basic_params_from_input(basic_params_input);
                 }
                 Session::Eye(eye_session) => {
-                    eye_session.basic_params = BasicParams::new_with_complete_image_ascii(
-                        basic_params_input.do_grayscale,
-                        basic_params_input.gradient_threshold,
-                        basic_params_input.num_mosaic_expansions,
-                        basic_params_input.include_ascii_art,
-                        basic_params_input.min_area,
-                        basic_params_input.include_complete_image_ascii,
-                        basic_params_input.blur_kernel_size,
-                    );
+                    eye_session.basic_params = basic_params_from_input(basic_params_input);
                     reset_eye_cache(eye_session);
                 }
                 Session::Object(object_session) => {
-                    object_session.basic_params = BasicParams::new_with_complete_image_ascii(
-                        basic_params_input.do_grayscale,
-                        basic_params_input.gradient_threshold,
-                        basic_params_input.num_mosaic_expansions,
-                        basic_params_input.include_ascii_art,
-                        basic_params_input.min_area,
-                        basic_params_input.include_complete_image_ascii,
-                        basic_params_input.blur_kernel_size,
-                    );
+                    object_session.basic_params = basic_params_from_input(basic_params_input);
                 }
             }
             UpdateBasicParamsResult::Success
@@ -483,11 +448,16 @@ impl Service {
                         surrounding_rectangle.get_top_left(),
                         surrounding_rectangle.get_bottom_right(),
                     );
-                    let mosaics = calculate_ordinary_mosaics(
+                    let mosaics = match calculate_ordinary_mosaics(
                         object_session.basic_params,
                         Results::Absolute,
                         image,
-                    );
+                    ) {
+                        Ok(mosaics) => mosaics,
+                        Err(error) => {
+                            return AddObjectToBeDetectedResult::CalculationFailed(error);
+                        }
+                    };
                     let reference_mosaics = mosaics
                         .into_iter()
                         .filter(|mosaic| {
