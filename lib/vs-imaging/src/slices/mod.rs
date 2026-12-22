@@ -19,10 +19,10 @@ pub use annotated_slice::AnnotatedSlice;
 pub use basic_params::BasicParams;
 pub use cached_data::CachedData;
 pub use color::Color;
-pub use funcs::{calculate_slices, find_connected_slices};
+pub use funcs::{calculate_slices, calculate_slices_from_mask, find_connected_slices};
 use funcs::{
-    f64_from_usize, i32_from_u32, i32_from_usize, point_in_polygon,
-    rotate_onehundred_eighty_degrees, u32_from_i32, u32_from_usize, usize_from_f64, usize_from_u32,
+    f64_from_usize, i32_from_u32, point_in_polygon, rotate_onehundred_eighty_degrees, u32_from_i32,
+    u32_from_usize, usize_from_f64, usize_from_u32,
 };
 use gray_pixel_reader::GrayPixelReader;
 use preliminary_annotated_slice::PreliminaryAnnotatedSlice;

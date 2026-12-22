@@ -10,7 +10,7 @@ use super::PreliminarySlice;
 
 pub(super) struct PreliminaryAnnotatedSlice {
     slice: PreliminarySlice,
-    line_number: usize,
+    line_number: i32,
 }
 
 impl PreliminaryAnnotatedSlice {
@@ -18,13 +18,13 @@ impl PreliminaryAnnotatedSlice {
         &self.slice
     }
 
-    pub(super) fn line_number(&self) -> usize {
+    pub(super) fn line_number(&self) -> i32 {
         self.line_number
     }
 }
 
 impl PreliminaryAnnotatedSlice {
-    pub fn new(slice: PreliminarySlice, line_number: usize) -> Self {
+    pub fn new(slice: PreliminarySlice, line_number: i32) -> Self {
         Self { slice, line_number }
     }
 

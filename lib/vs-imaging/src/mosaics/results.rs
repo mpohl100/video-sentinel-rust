@@ -66,7 +66,7 @@ mod tests {
         Slice::new(&point(x1, y), &point(x2, y))
     }
 
-    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {
+    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: i32) -> AnnotatedSlice {
         AnnotatedSlice::new(slice(x1, y, x2), line_number)
     }
 
@@ -147,7 +147,10 @@ mod tests {
                 .get_bottom_right(),
             Vec2D::new(3.0, 3.0),
         );
-        assert_float_eq(mosaic.get_bounding_circle().get_radius(), 1.0);
+        assert_float_eq(
+            mosaic.get_bounding_circle().get_radius(),
+            std::f64::consts::SQRT_2,
+        );
         assert_vec_eq(
             mosaic
                 .get_center_of_mass()
@@ -163,7 +166,7 @@ mod tests {
                 .deduce_longest_distance_point(&point(2.0, 2.0))
                 .unwrap()
                 .get_local_point(),
-            Vec2D::new(1.0, 4.0),
+            Vec2D::new(1.0, 1.0),
         );
         assert_color_eq(mosaic.get_average_color(), Vec3d::new(12.0, 34.0, 56.0));
     }
@@ -201,7 +204,10 @@ mod tests {
                 .get_local_point(),
             Vec2D::new(0.2, 0.1),
         );
-        assert_float_eq(relative_mosaic.get_bounding_circle().get_radius(), 0.1);
+        assert_float_eq(
+            relative_mosaic.get_bounding_circle().get_radius(),
+            std::f64::consts::SQRT_2 / 10.0,
+        );
         assert_float_eq(relative_mosaic.get_area(), 0.045);
         assert_color_eq(
             relative_mosaic.get_average_color(),

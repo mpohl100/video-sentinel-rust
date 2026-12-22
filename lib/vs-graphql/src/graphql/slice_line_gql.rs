@@ -14,7 +14,7 @@ use super::SliceGql;
 #[serde(rename_all = "camelCase")]
 pub struct SliceLineGql {
     slices: Vec<SliceGql>,
-    line_number: usize,
+    line_number: i32,
 }
 
 impl From<SliceLine> for SliceLineGql {

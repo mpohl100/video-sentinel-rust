@@ -20,7 +20,7 @@ fn global_cs() -> AnonymizedCoordinateSystem {
 
 fn traced_mosaic_at(x: f64, y: f64) -> TracedRelativeMosaic {
     let mut matrix = SliceMatrix::new(WrappedRgbImage::new_with_color(16, 16, [40, 80, 120]));
-    for (line_number, offset) in [(1_usize, 0.0), (2, 1.0)] {
+    for (line_number, offset) in [(1_i32, 0.0), (2, 1.0)] {
         let start = CoordinatedPoint2D::new(global_cs(), Vec2D::new(x + offset, y + offset));
         let end = CoordinatedPoint2D::new(global_cs(), Vec2D::new(x + offset + 2.0, y + offset));
         let slice = AnnotatedSlice::new(Slice::new(&start, &end), line_number);

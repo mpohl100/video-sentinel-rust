@@ -17,5 +17,9 @@ criterion.workspace = true
 name = "color_conversion"
 harness = false
 
+[[bench]]
+name = "mosaic_operations"
+harness = false
+
 [lints]
 workspace = true

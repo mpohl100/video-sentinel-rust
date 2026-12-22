@@ -22,8 +22,8 @@ mod tests {
     use crate::math::CoordinatedPoint2D;
     use crate::math::CoordinatedRectangle2D;
     use crate::math::Point2D;
+    use crate::slices::funcs::compute_smoothed_gradient;
     use crate::slices::funcs::compute_smoothed_gradient_channel;
-    use crate::slices::funcs::compute_smoothed_gradient_squared;
     use crate::slices::funcs::emplace_current_slice;
     use crate::slices::funcs::find_next_connected_slice_matrix;
     use crate::slices::funcs::go_direction;
@@ -96,7 +96,7 @@ mod tests {
         x1: f64,
         y: f64,
         x2: f64,
-        line_number: usize,
+        line_number: i32,
     ) -> PreliminaryAnnotatedSlice {
         PreliminaryAnnotatedSlice::new(
             PreliminarySlice::new(point(x1, y), point(x2, y)),
@@ -104,16 +104,14 @@ mod tests {
         )
     }
 
-    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {
+    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: i32) -> AnnotatedSlice {
         AnnotatedSlice::new(slice(x1, y, x2), line_number)
     }
 
-    fn slice_line(line_number: usize, ranges: &[(f64, f64)]) -> SliceLine {
+    fn slice_line(line_number: i32, ranges: &[(f64, f64)]) -> SliceLine {
         let slices = ranges
             .iter()
-            .map(|(start, end)| {
-                annotated_slice(*start, f64_from_usize(line_number), *end, line_number)
-            })
+            .map(|(start, end)| annotated_slice(*start, f64::from(line_number), *end, line_number))
             .collect();
         SliceLine::new(line_number, slices)
     }
@@ -282,7 +280,7 @@ mod tests {
         let bounding = matrix.get_bounding_box();
         let cached = matrix.calculate_cached_data();
 
-        assert_vec_eq(longest.get_local_point(), Vec2D::new(12.0, 5.0));
+        assert_vec_eq(longest.get_local_point(), Vec2D::new(12.0, 4.0));
         assert_vec_eq(bounding.get_top_left(), Vec2D::new(1.0, 1.0));
         assert_vec_eq(bounding.get_bottom_right(), Vec2D::new(12.0, 4.0));
         assert_vec_eq(
@@ -305,10 +303,21 @@ mod tests {
         );
         assert_float_eq(
             cached.get_bounding_circle().get_radius(),
-            5.906_681_715_556_45,
+            425.0_f64.sqrt() / 3.0,
         );
         assert_float_eq(cached.get_area(), 9.0);
         assert_color_eq(cached.get_average_color_vec(), Vec3d::new(10.0, 20.0, 30.0));
+    }
+
+    #[test]
+    #[should_panic(expected = "slice coordinates must be within the source image")]
+    fn cached_geometry_rejects_out_of_bounds_pixels_before_unchecked_reads() {
+        let image = WrappedRgbImage::new_with_color(1, 1, [0, 0, 0]);
+        let mut matrix = SliceMatrix::new(image);
+        let slice = AnnotatedSlice::new(Slice::new(&point(0.0, 0.0), &point(1.0, 0.0)), 0);
+        matrix.add(SliceLine::new(0, vec![slice]));
+
+        let _ = matrix.calculate_cached_data();
     }
 
     #[test]
@@ -467,10 +476,41 @@ mod tests {
         }
         let color = RgbPixelReader::new(&color).expect("failed to access RGB image");
 
-        assert!(compute_smoothed_gradient_squared(&gray, 3, 3).abs() < f64::EPSILON);
-        assert!(compute_smoothed_gradient_channel(&color, 3, 3, 0) > 0.0);
-        assert!(compute_smoothed_gradient_channel(&color, 3, 3, 1).abs() < f64::EPSILON);
-        assert!(compute_smoothed_gradient_channel(&color, 3, 3, 2).abs() < f64::EPSILON);
+        assert_eq!(compute_smoothed_gradient(&gray, 3, 3), 0);
+        assert!(compute_smoothed_gradient_channel(&color, 3, 3, 0) > 0);
+        assert_eq!(compute_smoothed_gradient_channel(&color, 3, 3, 1), 0);
+        assert_eq!(compute_smoothed_gradient_channel(&color, 3, 3, 2), 0);
+    }
+
+    #[test]
+    fn channel_gradient_preserves_cpp_top_left_sample() {
+        let image = WrappedRgbImage::new_with_color(7, 7, [0, 0, 0]);
+        image.set_pixel(2, 2, [255, 0, 0]);
+        let reader = RgbPixelReader::new(&image).expect("failed to access RGB image");
+
+        assert_eq!(compute_smoothed_gradient_channel(&reader, 3, 3, 0), 80);
+    }
+
+    #[test]
+    fn calculate_slices_uses_integer_average_for_gradient_threshold() {
+        let image = WrappedRgbImage::new_with_color(11, 7, [0, 0, 0]);
+        for y in 0..7 {
+            for x in 5..11 {
+                image.set_pixel(x, y, [10, 10, 10]);
+            }
+        }
+        let rectangle = Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(11.0, 7.0));
+
+        for do_grayscale in [true, false] {
+            let slices = calculate_slices(&image, rectangle, BasicParams::new(do_grayscale, 18, 0));
+
+            assert_eq!(slices.get_slice_lines().len(), 3);
+            for line in slices.get_slice_lines() {
+                assert_eq!(line.get_slices().len(), 1);
+                assert_float_eq(line.get_slices()[0].get_start().get_x(), 2.0);
+                assert_float_eq(line.get_slices()[0].get_end().get_x(), 8.0);
+            }
+        }
     }
 
     #[test]
@@ -594,8 +634,8 @@ mod tests {
     #[test]
     fn connected_components_detect_one_simple_shape_across_two_rows() {
         let mut slices = slice_matrix(vec![
+            slice_line(0, &[(0.0, 10.0)]),
             slice_line(1, &[(0.0, 10.0)]),
-            slice_line(2, &[(0.0, 10.0)]),
         ]);
         let shapes = find_connected_slices(&mut slices);
         assert_eq!(shapes.len(), 1);
@@ -603,7 +643,7 @@ mod tests {
 
     #[test]
     fn connected_components_detect_two_separate_shapes_on_one_row() {
-        let mut slices = slice_matrix(vec![slice_line(1, &[(0.0, 10.0), (21.0, 30.0)])]);
+        let mut slices = slice_matrix(vec![slice_line(0, &[(0.0, 10.0), (21.0, 30.0)])]);
         let shapes = find_connected_slices(&mut slices);
         assert_eq!(shapes.len(), 2);
     }
@@ -611,8 +651,8 @@ mod tests {
     #[test]
     fn connected_components_detect_two_vertical_shapes_across_two_rows() {
         let mut slices = slice_matrix(vec![
+            slice_line(0, &[(0.0, 10.0), (21.0, 30.0)]),
             slice_line(1, &[(0.0, 10.0), (21.0, 30.0)]),
-            slice_line(2, &[(0.0, 10.0), (21.0, 30.0)]),
         ]);
         let shapes = find_connected_slices(&mut slices);
         assert_eq!(shapes.len(), 2);
@@ -621,8 +661,8 @@ mod tests {
     #[test]
     fn connected_components_keep_diagonal_gap_when_shape_moves_down_right() {
         let mut slices = slice_matrix(vec![
-            slice_line(1, &[(0.0, 10.0)]),
-            slice_line(2, &[(11.0, 20.0)]),
+            slice_line(0, &[(0.0, 10.0)]),
+            slice_line(1, &[(11.0, 20.0)]),
         ]);
         let shapes = find_connected_slices(&mut slices);
         assert_eq!(shapes.len(), 2);
@@ -631,8 +671,8 @@ mod tests {
     #[test]
     fn connected_components_keep_diagonal_gap_when_shape_moves_down_left() {
         let mut slices = slice_matrix(vec![
-            slice_line(1, &[(11.0, 20.0)]),
-            slice_line(2, &[(0.0, 10.0)]),
+            slice_line(0, &[(11.0, 20.0)]),
+            slice_line(1, &[(0.0, 10.0)]),
         ]);
         let shapes = find_connected_slices(&mut slices);
         assert_eq!(shapes.len(), 2);
@@ -641,42 +681,193 @@ mod tests {
     #[test]
     fn connected_components_merge_snake_layout_into_one_shape() {
         let mut slices = slice_matrix(vec![
-            slice_line(1, &[(0.0, 10.0), (21.0, 50.0)]),
+            slice_line(0, &[(0.0, 10.0), (21.0, 50.0)]),
+            slice_line(1, &[(0.0, 10.0), (21.0, 30.0), (41.0, 50.0)]),
             slice_line(2, &[(0.0, 10.0), (21.0, 30.0), (41.0, 50.0)]),
-            slice_line(3, &[(0.0, 10.0), (21.0, 30.0), (41.0, 50.0)]),
-            slice_line(4, &[(0.0, 30.0), (41.0, 50.0)]),
+            slice_line(3, &[(0.0, 30.0), (41.0, 50.0)]),
         ]);
         let shapes = find_connected_slices(&mut slices);
         assert_eq!(shapes.len(), 1);
     }
 
     #[test]
+    fn connected_components_skip_empty_leading_lines_and_seed_from_last_slice() {
+        let mut slices = slice_matrix(vec![
+            SliceLine::new(0, Vec::new()),
+            slice_line(1, &[(0.0, 10.0), (21.0, 30.0)]),
+        ]);
+
+        let components = find_connected_slices(&mut slices);
+
+        assert_eq!(components.len(), 2);
+        assert_eq!(components[0].get_slice_lines()[0].get_line_number(), 1);
+        assert_float_eq(
+            components[0].get_slice_lines()[0].get_slices()[0]
+                .get_start()
+                .get_x(),
+            21.0,
+        );
+        assert_eq!(slices.get_slice_lines().len(), 1);
+        assert!(slices.get_slice_lines()[0].get_slices().is_empty());
+    }
+
+    #[test]
+    fn slice_matrix_right_touch_and_merge_use_common_rows_and_cpp_seam() {
+        let mut left = slice_matrix(vec![
+            slice_line(-1, &[(0.0, 2.0)]),
+            slice_line(1, &[(2.0, 6.0)]),
+        ]);
+        let right = slice_matrix(vec![
+            slice_line(-1, &[(3.0, 5.0)]),
+            slice_line(0, &[(3.0, 5.0)]),
+            slice_line(1, &[(5.0, 8.0), (12.0, 14.0)]),
+        ]);
+
+        assert!(left.touching_right(&right));
+        left.merge_right(&right);
+
+        let lines = left.get_slice_lines();
+        assert_eq!(
+            lines
+                .iter()
+                .map(SliceLine::get_line_number)
+                .collect::<Vec<_>>(),
+            [-1, 0, 1]
+        );
+        assert_eq!(lines[2].get_slices().len(), 2);
+        assert_float_eq(lines[2].get_slices()[0].get_start().get_x(), 2.0);
+        assert_float_eq(lines[2].get_slices()[0].get_end().get_x(), 8.0);
+        assert_float_eq(lines[2].get_slices()[1].get_start().get_x(), 12.0);
+    }
+
+    #[test]
+    fn slice_matrix_down_touch_rejects_only_forbidden_deeper_overlap() {
+        let self_matrix = slice_matrix(vec![
+            slice_line(0, &[(0.0, 5.0)]),
+            slice_line(1, &[(0.0, 5.0)]),
+        ]);
+        let boundary_only = slice_matrix(vec![
+            slice_line(1, &[(5.0, 10.0)]),
+            slice_line(2, &[(5.0, 10.0)]),
+        ]);
+        let forbidden = slice_matrix(vec![
+            slice_line(1, &[(5.0, 10.0)]),
+            slice_line(2, &[(3.0, 8.0)]),
+        ]);
+
+        assert!(self_matrix.touching_down(&boundary_only));
+        assert!(!self_matrix.touching_down(&forbidden));
+    }
+
+    #[test]
+    fn slice_matrix_down_merge_unions_rows_and_merges_adjacent_spans() {
+        let mut upper = slice_matrix(vec![
+            slice_line(0, &[(5.0, 5.0)]),
+            slice_line(1, &[(0.0, 4.0)]),
+        ]);
+        let lower = slice_matrix(vec![
+            slice_line(1, &[(5.0, 8.0)]),
+            slice_line(2, &[(5.0, 8.0)]),
+        ]);
+
+        upper.merge_down(&lower);
+
+        let lines = upper.get_slice_lines();
+        assert_eq!(
+            lines
+                .iter()
+                .map(SliceLine::get_line_number)
+                .collect::<Vec<_>>(),
+            [0, 1, 2]
+        );
+        assert_eq!(lines[1].get_slices().len(), 1);
+        assert_float_eq(lines[1].get_slices()[0].get_start().get_x(), 0.0);
+        assert_float_eq(lines[1].get_slices()[0].get_end().get_x(), 8.0);
+    }
+
+    #[test]
+    fn slice_matrix_directional_operations_handle_empty_inputs() {
+        let mut empty = slice_matrix(Vec::new());
+        let populated = slice_matrix(vec![slice_line(2, &[(3.0, 6.0)])]);
+
+        assert!(!empty.touching_right(&populated));
+        assert!(!empty.touching_down(&populated));
+        empty.merge_right(&populated);
+        assert_eq!(empty.get_slice_lines().len(), 1);
+        assert_eq!(empty.get_slice_lines()[0].get_line_number(), 2);
+
+        let mut other_empty = slice_matrix(Vec::new());
+        other_empty.merge_down(&populated);
+        assert!(other_empty.get_slice_lines().is_empty());
+    }
+
+    #[test]
     fn slice_matrix_expand_grows_single_blob_by_one_pixel_on_each_side() {
-        let mut slices = slice_matrix(vec![slice_line(1, &[(0.0, 10.0)])]);
+        let mut slices = slice_matrix(vec![slice_line(0, &[(0.0, 10.0)])]);
         slices.expand();
 
         assert_eq!(slices.get_slice_lines().len(), 3);
-        assert_eq!(slices.get_slice_lines()[0].get_line_number(), 0);
-        assert_eq!(slices.get_slice_lines()[1].get_line_number(), 1);
-        assert_eq!(slices.get_slice_lines()[2].get_line_number(), 2);
+        assert_eq!(slices.get_slice_lines()[0].get_line_number(), -1);
+        assert_eq!(slices.get_slice_lines()[1].get_line_number(), 0);
+        assert_eq!(slices.get_slice_lines()[2].get_line_number(), 1);
+        assert_float_eq(
+            slices.get_slice_lines()[2].get_slices()[0]
+                .get_start()
+                .get_y(),
+            0.0,
+        );
+        assert_float_eq(
+            slices.get_slice_lines()[2].get_slices()[0]
+                .get_start()
+                .get_y(),
+            0.0,
+        );
         for line in slices.get_slice_lines() {
             assert_eq!(line.get_slices().len(), 1);
             assert_float_eq(line.get_slices()[0].get_start().get_x(), -1.0);
             assert_float_eq(line.get_slices()[0].get_end().get_x(), 11.0);
         }
+        assert_float_eq(
+            slices.get_slice_lines()[0].get_slices()[0]
+                .get_start()
+                .get_y(),
+            0.0,
+        );
     }
 
     #[test]
     fn slice_matrix_expand_grows_two_blobs_and_merges_the_middle_rows() {
         let mut slices = slice_matrix(vec![
-            slice_line(1, &[(0.0, 10.0), (21.0, 30.0)]),
-            slice_line(2, &[(0.0, 30.0)]),
-            slice_line(3, &[(0.0, 10.0), (21.0, 30.0)]),
+            slice_line(0, &[(0.0, 10.0), (21.0, 30.0)]),
+            slice_line(1, &[(0.0, 30.0)]),
+            slice_line(2, &[(0.0, 10.0), (21.0, 30.0)]),
         ]);
         slices.expand();
 
         assert_eq!(slices.get_slice_lines().len(), 5);
-        assert_eq!(slices.get_slice_lines()[0].get_line_number(), 0);
+        assert_eq!(slices.get_slice_lines()[0].get_line_number(), -1);
+        assert_eq!(slices.get_slice_lines()[1].get_line_number(), 0);
+        assert_eq!(slices.get_slice_lines()[2].get_line_number(), 1);
+        assert_eq!(slices.get_slice_lines()[3].get_line_number(), 2);
+        assert_eq!(slices.get_slice_lines()[4].get_line_number(), 3);
+        assert_float_eq(
+            slices.get_slice_lines()[0].get_slices()[0]
+                .get_start()
+                .get_y(),
+            0.0,
+        );
+        assert_float_eq(
+            slices.get_slice_lines()[4].get_slices()[0]
+                .get_start()
+                .get_y(),
+            2.0,
+        );
+        assert_float_eq(
+            slices.get_slice_lines()[4].get_slices()[0]
+                .get_start()
+                .get_y(),
+            2.0,
+        );
         assert_eq!(slices.get_slice_lines()[0].get_slices().len(), 2);
         assert_float_eq(
             slices.get_slice_lines()[0].get_slices()[0]

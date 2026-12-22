@@ -106,7 +106,8 @@ fn create_ascii_art(slice_lines: &[SliceLine]) -> AsciiArt {
         .max()
         .expect("a mosaic should contain at least one slice");
     let width = max_x - min_x + 1;
-    let height = max_y - min_y + 1;
+    let height = usize::try_from(i64::from(max_y) - i64::from(min_y) + 1)
+        .expect("ASCII art row span should fit within usize");
     let mut rows = vec![vec![' '; width]; height];
 
     let mut glyphs = ascii_glyphs();
@@ -127,7 +128,9 @@ fn create_ascii_art(slice_lines: &[SliceLine]) -> AsciiArt {
     }
 
     for line in slice_lines.iter().filter(|line| !line.slices.is_empty()) {
-        let row = &mut rows[line.line_number - min_y];
+        let row_offset = usize::try_from(i64::from(line.line_number) - i64::from(min_y))
+            .expect("ASCII art row offset should fit within usize");
+        let row = &mut rows[row_offset];
         for slice in &line.slices {
             let average_color = slice
                 .average_color

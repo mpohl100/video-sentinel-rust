@@ -14,7 +14,8 @@ use uuid::Uuid;
 use vs_math3d::math::Vec3d;
 
 #[derive(Clone)]
-pub(super) struct Mosaic {
+/// A shape backed by its source image's exact slice geometry.
+pub struct Mosaic {
     uuid: Uuid,
     slice_matrix: SliceMatrix,
     cached_data: Option<CachedData>,
@@ -31,6 +32,8 @@ impl Mosaic {
 }
 
 impl Mosaic {
+    /// Creates a mosaic from a slice matrix and applies its configured expansions.
+    #[must_use]
     pub fn new(mut slice_matrix: SliceMatrix) -> Self {
         for _ in 0..slice_matrix.num_mosaic_expansions() {
             slice_matrix.expand();
@@ -43,31 +46,79 @@ impl Mosaic {
         }
     }
 
+    /// Returns the smallest rectangle containing this mosaic's slices.
     pub fn get_bounding_box(&mut self) -> CoordinatedRectangle2D {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_bounding_box()
     }
 
+    /// Returns the circle centered at the center of mass and reaching the farthest slice pixel.
     pub fn get_bounding_circle(&mut self) -> CoordinatedCircle2D {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_bounding_circle()
     }
 
+    /// Returns the area-weighted center of mass of this mosaic.
     pub fn get_center_of_mass(&mut self) -> CoordinatedPoint2D {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_center_of_mass()
     }
 
+    /// Returns the total pixel mass of this mosaic.
     pub fn get_area(&mut self) -> f64 {
         self.calculate_cached_data();
         self.cached_data.as_ref().unwrap().get_area()
     }
 
+    /// Returns the slice endpoint farthest from `point`, if this mosaic contains any slices.
+    #[must_use]
     pub fn deduce_longest_distance_point(
         &self,
         point: &CoordinatedPoint2D,
     ) -> Option<CoordinatedPoint2D> {
         self.slice_matrix.deduce_longest_distance_point(point)
+    }
+
+    /// Returns whether `other` touches this mosaic on the right.
+    ///
+    /// Returns an error when the mosaics do not share the same source image and options.
+    pub fn touching_right(&self, other: &Mosaic) -> Result<bool, String> {
+        self.slice_matrix
+            .validate_compatibility(&other.slice_matrix)?;
+        Ok(self.slice_matrix.touching_right(&other.slice_matrix))
+    }
+
+    /// Returns whether `other` touches this mosaic below it.
+    ///
+    /// Returns an error when the mosaics do not share the same source image and options.
+    pub fn touching_down(&self, other: &Mosaic) -> Result<bool, String> {
+        self.slice_matrix
+            .validate_compatibility(&other.slice_matrix)?;
+        Ok(self.slice_matrix.touching_down(&other.slice_matrix))
+    }
+
+    /// Merges `other` into this mosaic when it touches on the right.
+    ///
+    /// Returns an error when the mosaics do not share the same source image and options.
+    pub fn try_merge_right(&mut self, other: &Mosaic) -> Result<bool, String> {
+        if !self.touching_right(other)? {
+            return Ok(false);
+        }
+        self.slice_matrix.merge_right(&other.slice_matrix);
+        self.cached_data = None;
+        Ok(true)
+    }
+
+    /// Merges `other` into this mosaic when it touches below it.
+    ///
+    /// Returns an error when the mosaics do not share the same source image and options.
+    pub fn try_merge_down(&mut self, other: &Mosaic) -> Result<bool, String> {
+        if !self.touching_down(other)? {
+            return Ok(false);
+        }
+        self.slice_matrix.merge_down(&other.slice_matrix);
+        self.cached_data = None;
+        Ok(true)
     }
 
     fn calculate_cached_data(&mut self) {

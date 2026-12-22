@@ -300,9 +300,10 @@ fn add_horizontal_slice(
     start_x: f64,
     end_x: f64,
 ) {
+    let line_number = i32::try_from(line_number).expect("image row should fit within i32");
     let slice = Slice::new(
-        &coordinated_point(start_x, f64_from_usize(line_number)),
-        &coordinated_point(end_x, f64_from_usize(line_number)),
+        &coordinated_point(start_x, f64::from(line_number)),
+        &coordinated_point(end_x, f64::from(line_number)),
     );
     slice_matrix.add(SliceLine::new(
         line_number,

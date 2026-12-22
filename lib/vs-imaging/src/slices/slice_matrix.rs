@@ -14,12 +14,13 @@ use crate::math::CoordinatedRectangle2D;
 use crate::math::Point2D;
 use crate::math::Rectangle2D as MathRectangle;
 use num_traits::ToPrimitive;
+use std::collections::BTreeMap;
 use vs_math2d::math::Vec2D;
 use vs_math3d::math::Vec3d;
 
 use super::{
     AnnotatedSlice, CachedData, Rectangle, RgbPixelReader, Slice, SliceLine, WrappedRgbImage,
-    f64_from_usize, u32_from_i32, usize_from_f64, usize_from_u32,
+    f64_from_usize, usize_from_f64, usize_from_u32,
 };
 
 #[derive(Clone)]
@@ -90,15 +91,114 @@ impl SliceMatrix {
         self.lines.push(line);
     }
 
+    #[must_use]
+    #[allow(clippy::float_cmp)]
+    pub fn touching_right(&self, other: &SliceMatrix) -> bool {
+        self.lines.iter().any(|line| {
+            let Some(rightmost) = line
+                .slices()
+                .iter()
+                .max_by(|a, b| a.get_end().get_x().total_cmp(&b.get_end().get_x()))
+            else {
+                return false;
+            };
+            other.lines.iter().any(|other_line| {
+                if other_line.line_number() != line.line_number() {
+                    return false;
+                }
+                other_line
+                    .slices()
+                    .iter()
+                    .min_by(|a, b| a.get_start().get_x().total_cmp(&b.get_start().get_x()))
+                    .is_some_and(|leftmost| {
+                        rightmost.get_end().get_x() + 1.0 == leftmost.get_start().get_x()
+                    })
+            })
+        })
+    }
+
+    pub fn merge_right(&mut self, other: &SliceMatrix) {
+        let mut rows: BTreeMap<i32, SliceLine> = BTreeMap::new();
+        for mut line in self.lines.drain(..) {
+            line.maintain_slices();
+            if let Some(existing) = rows.get_mut(&line.line_number()) {
+                existing.add_slices(&line);
+            } else {
+                rows.insert(line.line_number(), line);
+            }
+        }
+        for line in &other.lines {
+            if let Some(existing) = rows.get_mut(&line.line_number()) {
+                existing.merge_right(line);
+            } else {
+                let mut line = line.clone();
+                line.maintain_slices();
+                rows.insert(line.line_number(), line);
+            }
+        }
+        self.lines = rows.into_values().collect();
+    }
+
+    #[must_use]
+    pub fn touching_down(&self, other: &SliceMatrix) -> bool {
+        let Some(first_other_line) = other.lines.first() else {
+            return false;
+        };
+        let Some(previous_line_number) = first_other_line.line_number().checked_sub(1) else {
+            return false;
+        };
+        let Some(previous_line) = self.get_line(previous_line_number) else {
+            return false;
+        };
+        if !previous_line.does_overlap(first_other_line) {
+            return false;
+        }
+
+        let mut current_line_number = first_other_line.line_number();
+        for other_line in other.lines.iter().skip(1) {
+            let Some(this_line) = self.get_line(current_line_number) else {
+                break;
+            };
+            if this_line.overlaps_in_any_way(other_line) {
+                return false;
+            }
+            let Some(next_line_number) = current_line_number.checked_add(1) else {
+                break;
+            };
+            current_line_number = next_line_number;
+        }
+        true
+    }
+
+    pub fn merge_down(&mut self, other: &SliceMatrix) {
+        if self.touching_down(other) {
+            self.merge_anywhere(other);
+        }
+    }
+
+    fn merge_anywhere(&mut self, other: &SliceMatrix) {
+        self.lines.sort_by_key(SliceLine::line_number);
+        for other_line in &other.lines {
+            if other_line.slices().is_empty() {
+                continue;
+            }
+            if let Some(existing_line) = self
+                .lines
+                .iter_mut()
+                .find(|line| line.line_number() == other_line.line_number())
+            {
+                existing_line.add_slices(other_line);
+                existing_line.merge_adjacent_slices();
+            } else {
+                let mut line = other_line.clone();
+                line.maintain_slices();
+                self.insert_where_needed(line);
+            }
+        }
+    }
+
     pub fn merge_slice_matrix(&mut self, other: SliceMatrix) -> Result<(), String> {
-        if !self.image.shares_identity_with(&other.image) {
-            return Err("slice matrices must reference the same source image".to_owned());
-        }
-        if self.num_mosaic_expansions != other.num_mosaic_expansions
-            || self.include_ascii_art != other.include_ascii_art
-        {
-            return Err("slice matrices must use identical options".to_owned());
-        }
+        self.validate_compatibility(&other)?;
 
         self.lines.extend(other.lines);
         self.lines.sort_by_key(SliceLine::line_number);
@@ -114,6 +214,18 @@ impl SliceMatrix {
             }
         }
         self.lines = merged_lines;
+        Ok(())
+    }
+
+    pub(crate) fn validate_compatibility(&self, other: &SliceMatrix) -> Result<(), String> {
+        if !self.image.shares_identity_with(&other.image) {
+            return Err("slice matrices must reference the same source image".to_owned());
+        }
+        if self.num_mosaic_expansions != other.num_mosaic_expansions
+            || self.include_ascii_art != other.include_ascii_art
+        {
+            return Err("slice matrices must use identical options".to_owned());
+        }
         Ok(())
     }
 
@@ -153,33 +265,12 @@ impl SliceMatrix {
         for line in &self.lines {
             for slice in line.slices() {
                 let inner_slice = slice.get_slice();
-                let top_left_corner = inner_slice.get_start();
-                let mut bottom_left_corner = inner_slice.get_start().clone();
-                bottom_left_corner.set_y(bottom_left_corner.get_y() + 1.0);
-                let top_right_corner = inner_slice.get_end();
-                let mut bottom_right_corner = inner_slice.get_end().clone();
-                bottom_right_corner.set_y(bottom_right_corner.get_y() + 1.0);
-
-                let top_left_distance = point.distance_to(top_left_corner);
-                let bottom_left_distance = point.distance_to(&bottom_left_corner);
-                let top_right_distance = point.distance_to(top_right_corner);
-                let bottom_right_distance = point.distance_to(&bottom_right_corner);
-
-                if top_left_distance > longest_distance {
-                    longest_distance = top_left_distance;
-                    longest_distance_point = Some(top_left_corner.clone());
-                }
-                if bottom_left_distance > longest_distance {
-                    longest_distance = bottom_left_distance;
-                    longest_distance_point = Some(bottom_left_corner.clone());
-                }
-                if top_right_distance > longest_distance {
-                    longest_distance = top_right_distance;
-                    longest_distance_point = Some(top_right_corner.clone());
-                }
-                if bottom_right_distance > longest_distance {
-                    longest_distance = bottom_right_distance;
-                    longest_distance_point = Some(bottom_right_corner.clone());
+                for endpoint in [inner_slice.get_start(), inner_slice.get_end()] {
+                    let distance = point.distance_to(endpoint);
+                    if distance > longest_distance {
+                        longest_distance = distance;
+                        longest_distance_point = Some(endpoint.clone());
+                    }
                 }
             }
         }
@@ -187,14 +278,14 @@ impl SliceMatrix {
     }
 
     #[must_use]
-    pub fn get_top_line_number(&self) -> Option<usize> {
+    pub fn get_top_line_number(&self) -> Option<i32> {
         self.lines
             .first()
             .map(super::slice_line::SliceLine::line_number)
     }
 
     #[must_use]
-    pub fn get_bottom_line_number(&self) -> Option<usize> {
+    pub fn get_bottom_line_number(&self) -> Option<i32> {
         self.lines
             .last()
             .map(super::slice_line::SliceLine::line_number)
@@ -209,21 +300,29 @@ impl SliceMatrix {
         annotated_slice.map(|slice| SliceLine::new(slice.line_number(), vec![slice]))
     }
 
-    #[must_use]
-    pub fn get_line_below(&self, line_number: usize) -> Option<&SliceLine> {
-        self.lines
-            .iter()
-            .find(|line| line.line_number() == line_number + 1)
+    pub(super) fn get_first_slice(&self) -> Option<SliceLine> {
+        self.lines.iter().find_map(|line| {
+            line.slices()
+                .last()
+                .cloned()
+                .map(|slice| SliceLine::new(slice.line_number(), vec![slice]))
+        })
     }
 
     #[must_use]
-    pub fn get_line_above(&self, line_number: usize) -> Option<&SliceLine> {
+    pub fn get_line_below(&self, line_number: i32) -> Option<&SliceLine> {
+        let target = line_number.checked_add(1)?;
+        self.lines.iter().find(|line| line.line_number() == target)
+    }
+
+    #[must_use]
+    pub fn get_line_above(&self, line_number: i32) -> Option<&SliceLine> {
         let target = line_number.checked_sub(1)?;
         self.lines.iter().find(|line| line.line_number() == target)
     }
 
     #[must_use]
-    pub fn get_line(&self, line_number: usize) -> Option<&SliceLine> {
+    pub fn get_line(&self, line_number: i32) -> Option<&SliceLine> {
         self.lines
             .iter()
             .find(|line| line.line_number() == line_number)
@@ -311,11 +410,14 @@ impl SliceMatrix {
         Rectangle::new(Vec2D::new(min_x, min_y), Vec2D::new(max_x, max_y))
     }
 
+    #[must_use]
     pub fn calculate_cached_data(&self) -> CachedData {
         let mut masses = Vec::new();
         let mut tl = Vec2D::new(f64::INFINITY, f64::INFINITY);
         let mut br = Vec2D::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
         let mut colors = Vec::new();
+        let image_width = usize_from_u32(self.image.width());
+        let image_height = usize_from_u32(self.image.height());
         let rgb_reader =
             RgbPixelReader::from_guard(self.image.get_mat()).expect("failed to access RGB image");
         for line in &self.lines {
@@ -328,23 +430,15 @@ impl SliceMatrix {
                 tl.y = tl.y.min(left_point.get_y());
                 br.x = br.x.max(right_point.get_x());
                 br.y = br.y.max(right_point.get_y());
-                for x in u32_from_i32(
-                    left_point
-                        .get_x()
-                        .to_i32()
-                        .expect("x coordinate should fit i32"),
-                )
-                    ..=u32_from_i32(
-                        right_point
-                            .get_x()
-                            .to_i32()
-                            .expect("x coordinate should fit i32"),
-                    )
-                {
-                    colors.push(unsafe {
-                        rgb_reader
-                            .pixel_unchecked(usize_from_u32(x), usize_from_f64(left_point.get_y()))
-                    });
+                let start_x = usize_from_f64(left_point.get_x());
+                let end_x = usize_from_f64(right_point.get_x());
+                let y = usize_from_f64(left_point.get_y());
+                assert!(
+                    start_x <= end_x && end_x < image_width && y < image_height,
+                    "slice coordinates must be within the source image"
+                );
+                for x in start_x..=end_x {
+                    colors.push(unsafe { rgb_reader.pixel_unchecked(x, y) });
                 }
             }
         }
@@ -366,10 +460,9 @@ impl SliceMatrix {
             / masses.iter().map(|(mass, _)| *mass).sum::<f64>();
         let coordinated_center_of_mass =
             CoordinatedPoint2D::new(global_coordinate_system.clone(), center_of_mass);
-        let max_radius_from_center = masses
-            .iter()
-            .map(|(_, midpoint)| (*midpoint - center_of_mass).norm())
-            .fold(0.0, f64::max);
+        let max_radius_from_center = self
+            .deduce_longest_distance_point(&coordinated_center_of_mass)
+            .map_or(0.0, |point| point.distance_to(&coordinated_center_of_mass));
         let bounding_circle =
             CoordinatedCircle2D::new(coordinated_center_of_mass.clone(), max_radius_from_center);
         let area = masses.iter().map(|(mass, _)| *mass).sum::<f64>();
@@ -399,15 +492,16 @@ impl SliceMatrix {
         ));
         let global_point = point.convert_to(global_coordinate_system.clone());
         let y_coordinate = global_point.get_y().floor();
-        let first_line_number = f64_from_usize(self.lines.first().unwrap().line_number());
-        if y_coordinate < first_line_number {
+        let Some(line_number) = y_coordinate.to_i32() else {
             return false;
-        }
-        let last_line_number = f64_from_usize(self.lines.last().unwrap().line_number());
-        if y_coordinate > last_line_number {
+        };
+        let Some(line) = self
+            .lines
+            .iter()
+            .find(|line| line.line_number() == line_number)
+        else {
             return false;
-        }
-        let line = &self.lines[usize_from_f64(y_coordinate - first_line_number)];
+        };
         let point_rectangle_tl = Point2D::new(Vec2D::new(
             global_point.get_x().floor(),
             global_point.get_y().floor(),
@@ -432,15 +526,16 @@ impl SliceMatrix {
         let global_x_start = point.get_x().floor();
         let global_x_end = (point.get_x() + 1.0).floor();
         let global_y = point.get_y().floor();
-        let first_line_number = f64_from_usize(self.lines.first().unwrap().line_number());
-        if global_y < first_line_number {
+        let Some(line_number) = global_y.to_i32() else {
             return false;
-        }
-        let last_line_number = f64_from_usize(self.lines.last().unwrap().line_number());
-        if global_y > last_line_number {
+        };
+        let Some(line) = self
+            .lines
+            .iter()
+            .find(|line| line.line_number() == line_number)
+        else {
             return false;
-        }
-        let line = &self.lines[usize_from_f64(global_y - first_line_number)];
+        };
         for slice in line.get_slices() {
             let rect = slice.slice().get_global_rectangle().get_local_rectangle();
             if global_x_end >= rect.get_top_left().x && global_x_start <= rect.get_bottom_right().x
@@ -475,7 +570,7 @@ impl SliceMatrix {
             if index > 0 {
                 let mut upper = original_lines[index - 1].slices().clone();
                 for slice in &mut upper {
-                    let delta = f64_from_usize(line_number) - f64_from_usize(slice.line_number());
+                    let delta = f64::from(line_number) - f64::from(slice.line_number());
                     slice.set_line_number(line_number);
                     let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, delta));
                     let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, delta));
@@ -486,7 +581,7 @@ impl SliceMatrix {
             if index + 1 < original_len {
                 let mut lower = original_lines[index + 1].slices().clone();
                 for slice in &mut lower {
-                    let delta = f64_from_usize(line_number) - f64_from_usize(slice.line_number());
+                    let delta = f64::from(line_number) - f64::from(slice.line_number());
                     slice.set_line_number(line_number);
                     let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, delta));
                     let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, delta));
@@ -497,17 +592,21 @@ impl SliceMatrix {
         }
 
         let mut inserted_top = false;
-        if let Some(first_line) = original_lines.first()
-            && first_line.line_number() > 0
-        {
+        if let Some(first_line) = original_lines.first() {
             let mut new_top_slices = first_line.slices().clone();
             for slice in &mut new_top_slices {
-                slice.set_line_number(slice.line_number() - 1);
-                let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, -1.0));
-                let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, -1.0));
-                slice.set_slice(Slice::new(&new_start, &new_end));
+                slice.set_line_number(
+                    slice
+                        .line_number()
+                        .checked_sub(1)
+                        .expect("top line number should fit within i32"),
+                );
             }
-            let mut new_top_line = SliceLine::new(first_line.line_number() - 1, new_top_slices);
+            let top_line_number = first_line
+                .line_number()
+                .checked_sub(1)
+                .expect("top line number should fit within i32");
+            let mut new_top_line = SliceLine::new(top_line_number, new_top_slices);
             new_top_line.merge_overlapping_slices();
             self.insert_where_needed(new_top_line);
             inserted_top = true;
@@ -516,13 +615,20 @@ impl SliceMatrix {
         if let Some(last_line) = original_lines.last() {
             let mut new_bottom_slices = last_line.slices().clone();
             for slice in &mut new_bottom_slices {
-                slice.set_line_number(slice.line_number() + 1);
-                let new_start = slice.slice().get_start().plus(Vec2D::new(0.0, 1.0));
-                let new_end = slice.slice().get_end().plus(Vec2D::new(0.0, 1.0));
-                slice.set_slice(Slice::new(&new_start, &new_end));
+                slice.set_line_number(
+                    slice
+                        .line_number()
+                        .checked_add(1)
+                        .expect("bottom line number should fit within i32"),
+                );
             }
-            let mut new_bottom_line =
-                SliceLine::new(last_line.line_number() + 1, new_bottom_slices);
+            let mut new_bottom_line = SliceLine::new(
+                last_line
+                    .line_number()
+                    .checked_add(1)
+                    .expect("bottom line number should fit within i32"),
+                new_bottom_slices,
+            );
             new_bottom_line.merge_overlapping_slices();
             self.insert_where_needed(new_bottom_line);
         }
@@ -548,7 +654,10 @@ impl SliceMatrix {
         let max_x = f64::from(width - 1);
         let image_height = usize_from_u32(height);
         self.lines.retain_mut(|line| {
-            if line.line_number() >= image_height {
+            let Ok(row) = usize::try_from(line.line_number()) else {
+                return false;
+            };
+            if row >= image_height {
                 return false;
             }
             line.slices_mut().retain_mut(|annotated_slice| {

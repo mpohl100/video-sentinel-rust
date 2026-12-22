@@ -9,16 +9,16 @@
 use crate::math::CoordinatedPoint2D;
 use vs_math2d::math::Vec2D;
 
-use super::{Slice, i32_from_usize};
+use super::Slice;
 
 #[derive(Clone, PartialEq)]
 pub struct AnnotatedSlice {
     slice: Slice,
-    line_number: usize,
+    line_number: i32,
 }
 
 impl AnnotatedSlice {
-    pub(super) fn set_line_number(&mut self, line_number: usize) {
+    pub(super) fn set_line_number(&mut self, line_number: i32) {
         self.line_number = line_number;
     }
 
@@ -30,21 +30,21 @@ impl AnnotatedSlice {
         &self.slice
     }
 
-    pub(super) fn line_number(&self) -> usize {
+    pub(super) fn line_number(&self) -> i32 {
         self.line_number
     }
 }
 
 impl AnnotatedSlice {
     #[must_use]
-    pub fn new(slice: Slice, line_number: usize) -> Self {
+    pub fn new(slice: Slice, line_number: i32) -> Self {
         Self { slice, line_number }
     }
 
     #[must_use]
     pub fn touches(&self, other: &AnnotatedSlice) -> bool {
         // Check if the slices are on adjacent lines
-        if (i32_from_usize(self.line_number) - i32_from_usize(other.line_number)).abs() != 1 {
+        if self.line_number.abs_diff(other.line_number) != 1 {
             return false;
         }
         // Check if the slices overlap in the x-axis

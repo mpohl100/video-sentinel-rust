@@ -143,7 +143,7 @@ mod tests {
         WrappedRgbImage::new_with_color(64, 64, [20, 40, 60])
     }
 
-    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: usize) -> AnnotatedSlice {
+    fn annotated_slice(x1: f64, y: f64, x2: f64, line_number: i32) -> AnnotatedSlice {
         let global_coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec2D::new(0.0, 0.0),
             Vec2D::new(1.0, 0.0),
@@ -161,13 +161,13 @@ mod tests {
         )
     }
 
-    fn mosaic_from_lines(lines: &[(usize, &[(f64, f64)])]) -> WrappedMosaic {
+    fn mosaic_from_lines(lines: &[(i32, &[(f64, f64)])]) -> WrappedMosaic {
         let mut matrix = SliceMatrix::new(solid_image());
         for (line_number, ranges) in lines {
             let slices = ranges
                 .iter()
                 .map(|(start, end)| {
-                    annotated_slice(*start, f64_from_usize(*line_number), *end, *line_number)
+                    annotated_slice(*start, f64::from(*line_number), *end, *line_number)
                 })
                 .collect();
             matrix.add(SliceLine::new(*line_number, slices));
@@ -175,7 +175,7 @@ mod tests {
         WrappedMosaic::new(matrix)
     }
 
-    fn relative_mosaic(lines: &[(usize, &[(f64, f64)])]) -> TracedRelativeMosaic {
+    fn relative_mosaic(lines: &[(i32, &[(f64, f64)])]) -> TracedRelativeMosaic {
         let relative_mosaic = WrappedRelativeMosaic::new(
             mosaic_from_lines(lines),
             MathRectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(10.0, 10.0)),

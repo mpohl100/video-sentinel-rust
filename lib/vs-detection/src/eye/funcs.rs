@@ -15,17 +15,10 @@ use crate::slices::Color;
 use crate::slices::Rectangle;
 use crate::traced_mosaics::TracedRelativeMosaic;
 use crate::traces::{ComparisonParams, TraceParams};
-#[cfg(test)]
-use num_traits::ToPrimitive;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 
 use super::{EyeParams, TileParams};
-
-#[cfg(test)]
-pub(super) fn f64_from_usize(value: usize) -> f64 {
-    value.to_f64().expect("fixture index should fit within f64")
-}
 
 pub async fn deduce_bucketed_mosaics(
     mosaics: Vec<AnonymizedMosaic>,

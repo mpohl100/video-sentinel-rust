@@ -65,7 +65,12 @@ impl MosaicRasterizer {
 
         let mut bounds: Option<(usize, usize, usize, usize)> = None;
         for line in slice_matrix.iter().filter(|line| !line.slices.is_empty()) {
-            if line.line_number >= source_height {
+            if line.line_number < 0 {
+                return Err(format!("mosaic slice row {} is negative", line.line_number));
+            }
+            let row_index = usize::try_from(line.line_number)
+                .map_err(|error| format!("invalid mosaic slice row: {error}"))?;
+            if row_index >= source_height {
                 return Err(format!(
                     "mosaic slice row {} is outside source image height {source_height}",
                     line.line_number
@@ -83,10 +88,10 @@ impl MosaicRasterizer {
                     Some((min_x, max_x, min_y, max_y)) => (
                         min_x.min(start_x),
                         max_x.max(end_x),
-                        min_y.min(line.line_number),
-                        max_y.max(line.line_number),
+                        min_y.min(row_index),
+                        max_y.max(row_index),
                     ),
-                    None => (start_x, end_x, line.line_number, line.line_number),
+                    None => (start_x, end_x, row_index, row_index),
                 });
             }
         }
@@ -107,12 +112,13 @@ impl MosaicRasterizer {
         let mut crop_rgb = vec![0; crop_len];
 
         for line in slice_matrix.iter().filter(|line| !line.slices.is_empty()) {
+            let row_index = usize::try_from(line.line_number)
+                .map_err(|error| format!("invalid mosaic slice row: {error}"))?;
             for slice in &line.slices {
                 let start_x = pixel_index(slice.start.x)?;
                 let end_x = pixel_index(slice.end.x)?;
-                let source_start = (line.line_number * source_width + start_x) * 3;
-                let destination_start =
-                    ((line.line_number - min_y) * crop_width + (start_x - min_x)) * 3;
+                let source_start = (row_index * source_width + start_x) * 3;
+                let destination_start = ((row_index - min_y) * crop_width + (start_x - min_x)) * 3;
                 let byte_len = (end_x - start_x + 1) * 3;
                 crop_rgb[destination_start..destination_start + byte_len]
                     .copy_from_slice(&self.rgb[source_start..source_start + byte_len]);
@@ -176,6 +182,17 @@ mod tests {
         let image = WrappedRgbImage::new_with_color(2, 2, [0, 0, 0]);
         let rasterizer = MosaicRasterizer::new(&image).unwrap();
         assert!(rasterizer.render(&[], 2).is_err());
+        assert!(
+            rasterizer
+                .render(
+                    &[SliceLine {
+                        line_number: -1,
+                        slices: vec![slice(0.0, 0.0, -1.0)],
+                    }],
+                    2,
+                )
+                .is_err()
+        );
         assert!(
             rasterizer
                 .render(
