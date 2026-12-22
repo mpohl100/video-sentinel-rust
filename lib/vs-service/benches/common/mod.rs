@@ -265,7 +265,7 @@ pub fn object_service() -> Service {
             "billard-reference",
             &frames[0].image,
             reference_rectangle,
-            None,
+            Some(5),
         ),
         AddObjectToBeDetectedResult::Success
     ));
