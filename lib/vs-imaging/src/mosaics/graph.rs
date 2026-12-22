@@ -119,6 +119,10 @@ where
     /// Components are started at their smallest input index. Connection and predicate errors
     /// are returned immediately. For each visited vertex, callbacks run for every adjacent edge
     /// before recursion, so each undirected edge is processed from both endpoints.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error produced by the connection predicate or merge callback.
     pub fn connect_all_mosaics(&mut self) -> Result<Vec<WrappedMosaic>, String> {
         self.build_graph()?;
         self.graph
