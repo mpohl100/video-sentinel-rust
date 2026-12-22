@@ -97,6 +97,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
 
 static REFERENCE_MOSAIC_RECTANGLES: OnceLock<Vec<Rectangle>> = OnceLock::new();
 static QUARTER_TILE_REFERENCE_MOSAIC_RECTANGLES: OnceLock<Vec<Rectangle>> = OnceLock::new();
+static TENTH_TILE_REFERENCE_MOSAIC_RECTANGLES: OnceLock<Vec<Rectangle>> = OnceLock::new();
 
 fn traffic_sign_image() -> WrappedRgbImage {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video/traffic_signs.jpg");
@@ -235,6 +236,8 @@ fn all_reference_mosaic_rectangles(
 ) -> &'static [Rectangle] {
     let cache = if relative_slice_tile.to_bits() == 0.25_f64.to_bits() {
         &QUARTER_TILE_REFERENCE_MOSAIC_RECTANGLES
+    } else if relative_slice_tile.to_bits() == 0.1_f64.to_bits() {
+        &TENTH_TILE_REFERENCE_MOSAIC_RECTANGLES
     } else {
         &REFERENCE_MOSAIC_RECTANGLES
     };
@@ -427,4 +430,14 @@ fn scan_object_finds_all_traffic_signs_without_top_level_sub_mosaics_with_quarte
 #[test]
 fn scan_object_finds_all_traffic_signs_with_top_level_sub_mosaics_with_quarter_slice_tiles() {
     assert_sign_detection_results(true, 0.25);
+}
+
+#[test]
+fn scan_object_finds_all_traffic_signs_without_top_level_sub_mosaics_with_tenth_slice_tiles() {
+    assert_sign_detection_results(false, 0.1);
+}
+
+#[test]
+fn scan_object_finds_all_traffic_signs_with_top_level_sub_mosaics_with_tenth_slice_tiles() {
+    assert_sign_detection_results(true, 0.1);
 }
