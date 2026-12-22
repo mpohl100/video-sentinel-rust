@@ -200,6 +200,7 @@ mod tests {
     use crate::slices::{
         AnnotatedSlice, BasicParams, Rectangle, Slice, SliceLine, SliceMatrix, WrappedRgbImage,
     };
+    use num_traits::ToPrimitive;
     use opencv::{prelude::*, videoio};
     use std::collections::BTreeMap;
     use std::path::Path;
@@ -224,21 +225,31 @@ mod tests {
         slices: Vec<(i32, f64, f64, f64, f64, f64)>,
     }
 
-    fn rectangle_values(rectangle: crate::math::CoordinatedRectangle2D) -> [f64; 4] {
+    fn rectangle_values(rectangle: &crate::math::CoordinatedRectangle2D) -> [f64; 4] {
         let rectangle = rectangle.to_global_rectangle();
         let top_left = rectangle.get_top_left();
         let bottom_right = rectangle.get_bottom_right();
         [top_left.x, top_left.y, bottom_right.x, bottom_right.y]
     }
 
-    fn circle_values(circle: crate::math::CoordinatedCircle2D) -> [f64; 3] {
+    fn circle_values(circle: &crate::math::CoordinatedCircle2D) -> [f64; 3] {
         let center = circle.get_center().to_global_point().get_local_point();
         [center.x, center.y, circle.get_radius()]
     }
 
-    fn point_values(point: crate::math::CoordinatedPoint2D) -> [f64; 2] {
+    fn point_values(point: &crate::math::CoordinatedPoint2D) -> [f64; 2] {
         let point = point.to_global_point().get_local_point();
         [point.x, point.y]
+    }
+
+    fn same_float(left: f64, right: f64) -> bool {
+        left.to_bits() == right.to_bits()
+    }
+
+    fn same_float_array<const LENGTH: usize>(left: &[f64; LENGTH], right: &[f64; LENGTH]) -> bool {
+        left.iter()
+            .zip(right)
+            .all(|(left, right)| same_float(*left, *right))
     }
 
     fn snapshot_mosaics(
@@ -282,14 +293,14 @@ mod tests {
                 });
 
                 MosaicSnapshot {
-                    absolute_bounds: rectangle_values(mosaic.get_bounding_box()),
-                    absolute_circle: circle_values(mosaic.get_bounding_circle()),
-                    absolute_center: point_values(mosaic.get_center_of_mass()),
+                    absolute_bounds: rectangle_values(&mosaic.get_bounding_box()),
+                    absolute_circle: circle_values(&mosaic.get_bounding_circle()),
+                    absolute_center: point_values(&mosaic.get_center_of_mass()),
                     absolute_area: mosaic.get_area(),
                     absolute_average_color: [absolute_color.x, absolute_color.y, absolute_color.z],
-                    relative_bounds: rectangle_values(relative_mosaic.get_bounding_box()),
-                    relative_circle: circle_values(relative_mosaic.get_bounding_circle()),
-                    relative_center: point_values(relative_mosaic.get_center_of_mass()),
+                    relative_bounds: rectangle_values(&relative_mosaic.get_bounding_box()),
+                    relative_circle: circle_values(&relative_mosaic.get_bounding_circle()),
+                    relative_center: point_values(&relative_mosaic.get_center_of_mass()),
                     relative_area: relative_mosaic.get_area(),
                     relative_average_color: [relative_color.x, relative_color.y, relative_color.z],
                     absolute_rectangle: [top_left.x, top_left.y, bottom_right.x, bottom_right.y],
@@ -352,37 +363,43 @@ mod tests {
         for (index, (expected, actual)) in expected.iter().zip(actual).enumerate() {
             if expected != actual {
                 let mut differing_fields = Vec::new();
-                if expected.absolute_bounds != actual.absolute_bounds {
+                if !same_float_array(&expected.absolute_bounds, &actual.absolute_bounds) {
                     differing_fields.push("absolute_bounds");
                 }
-                if expected.absolute_circle != actual.absolute_circle {
+                if !same_float_array(&expected.absolute_circle, &actual.absolute_circle) {
                     differing_fields.push("absolute_circle");
                 }
-                if expected.absolute_center != actual.absolute_center {
+                if !same_float_array(&expected.absolute_center, &actual.absolute_center) {
                     differing_fields.push("absolute_center");
                 }
-                if expected.absolute_area != actual.absolute_area {
+                if !same_float(expected.absolute_area, actual.absolute_area) {
                     differing_fields.push("absolute_area");
                 }
-                if expected.absolute_average_color != actual.absolute_average_color {
+                if !same_float_array(
+                    &expected.absolute_average_color,
+                    &actual.absolute_average_color,
+                ) {
                     differing_fields.push("absolute_average_color");
                 }
-                if expected.relative_bounds != actual.relative_bounds {
+                if !same_float_array(&expected.relative_bounds, &actual.relative_bounds) {
                     differing_fields.push("relative_bounds");
                 }
-                if expected.relative_circle != actual.relative_circle {
+                if !same_float_array(&expected.relative_circle, &actual.relative_circle) {
                     differing_fields.push("relative_circle");
                 }
-                if expected.relative_center != actual.relative_center {
+                if !same_float_array(&expected.relative_center, &actual.relative_center) {
                     differing_fields.push("relative_center");
                 }
-                if expected.relative_area != actual.relative_area {
+                if !same_float(expected.relative_area, actual.relative_area) {
                     differing_fields.push("relative_area");
                 }
-                if expected.relative_average_color != actual.relative_average_color {
+                if !same_float_array(
+                    &expected.relative_average_color,
+                    &actual.relative_average_color,
+                ) {
                     differing_fields.push("relative_average_color");
                 }
-                if expected.absolute_rectangle != actual.absolute_rectangle {
+                if !same_float_array(&expected.absolute_rectangle, &actual.absolute_rectangle) {
                     differing_fields.push("absolute_rectangle");
                 }
                 if expected.image_dimensions != actual.image_dimensions {
@@ -477,8 +494,14 @@ mod tests {
     ) -> Vec<SliceMatrix> {
         let image_width = usize::try_from(image.width()).unwrap();
         let image_height = usize::try_from(image.height()).unwrap();
-        let tile_width = (f64::from(image.width()) * tile_fraction).ceil() as usize;
-        let tile_height = (f64::from(image.height()) * tile_fraction).ceil() as usize;
+        let tile_width = (f64::from(image.width()) * tile_fraction)
+            .ceil()
+            .to_usize()
+            .expect("positive tile fraction should produce a valid tile width");
+        let tile_height = (f64::from(image.height()) * tile_fraction)
+            .ceil()
+            .to_usize()
+            .expect("positive tile fraction should produce a valid tile height");
         let halo = tile_scan_overlap(params.blur_kernel_size())
             .saturating_add(2)
             .saturating_add(usize::try_from(params.blur_kernel_size() / 2).unwrap_or(usize::MAX));
@@ -505,8 +528,14 @@ mod tests {
                     crop_left,
                     crop_top,
                     Rectangle::new(
-                        Vec2D::new(core_left as f64, core_top as f64),
-                        Vec2D::new(core_right as f64, core_bottom as f64),
+                        Vec2D::new(
+                            f64::from(u32::try_from(core_left).unwrap()),
+                            f64::from(u32::try_from(core_top).unwrap()),
+                        ),
+                        Vec2D::new(
+                            f64::from(u32::try_from(core_right).unwrap()),
+                            f64::from(u32::try_from(core_bottom).unwrap()),
+                        ),
                     ),
                     params,
                 ));
@@ -655,7 +684,7 @@ mod tests {
         for tile_fraction in [0.5, 0.25] {
             let tiled_scans = scan_raw_tiles(&image, params, tile_fraction);
             assert_eq!(
-                matrix_pixel_union(&[full_scan.clone()]),
+                matrix_pixel_union(std::slice::from_ref(&full_scan)),
                 matrix_pixel_union(&tiled_scans),
                 "raw tiled scan differs at fraction {tile_fraction}"
             );

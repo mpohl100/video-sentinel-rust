@@ -233,7 +233,7 @@ fn all_reference_mosaic_rectangles(
     image: &WrappedRgbImage,
     relative_slice_tile: f64,
 ) -> &'static [Rectangle] {
-    let cache = if relative_slice_tile == 0.25 {
+    let cache = if relative_slice_tile.to_bits() == 0.25_f64.to_bits() {
         &QUARTER_TILE_REFERENCE_MOSAIC_RECTANGLES
     } else {
         &REFERENCE_MOSAIC_RECTANGLES
