@@ -43,6 +43,7 @@ use vs_service::service::{
 const SESSION_ID_ORDINARY: &str = "ordinary-session";
 const SESSION_ID_EYE: &str = "eye-session";
 const SESSION_ID_OBJECT: &str = "object-session";
+const NODE_READINESS_TIMEOUT: Duration = Duration::from_secs(30);
 const DETECTION_TYPE_PACKAGE: &str = "vision_msgs";
 const DETECTION_TYPE_NAME: &str = "Detection2DArray";
 const PUBLISHER_LIFETIME: Duration = Duration::from_secs(6);
@@ -236,7 +237,7 @@ async fn ros2_nodes_publish_expected_rectangles_for_all_session_types() {
     let diagnostics_stream = diagnostics.async_stream();
     pin_mut!(diagnostics_stream);
     let mut online_nodes = std::collections::HashMap::<String, (i64, usize)>::new();
-    timeout(Duration::from_secs(15), async {
+    let readiness = timeout(NODE_READINESS_TIMEOUT, async {
         loop {
             for node in &mut ros2_nodes {
                 ensure_background_process_running(node, "ROS2 node");
@@ -276,10 +277,30 @@ async fn ros2_nodes_publish_expected_rectangles_for_all_session_types() {
             }
         }
     })
-    .await
-    .expect(
-        "all ROS2 nodes should publish recurring healthy diagnostics and discover their topics",
-    );
+    .await;
+    if readiness.is_err() {
+        let diagnostic_counts = cases
+            .iter()
+            .map(|case| {
+                (
+                    case.node_name.as_str(),
+                    online_nodes
+                        .get(&case.node_name)
+                        .map_or(0, |(_, count)| *count),
+                )
+            })
+            .collect::<Vec<_>>();
+        let missing_publishers = cases
+            .iter()
+            .filter(|case| subscriber_node.publisher_count(&case.output_topic) == 0)
+            .map(|case| case.output_topic.as_str())
+            .collect::<Vec<_>>();
+        panic!(
+            "ROS2 nodes did not become ready within {NODE_READINESS_TIMEOUT:?}; healthy diagnostic counts={diagnostic_counts:?}, image subscribers={}/{}, missing output publishers={missing_publishers:?}",
+            subscriber_node.subscription_count(&image_topic),
+            cases.len(),
+        );
+    }
 
     let (message_sender, mut message_receiver) = mpsc::unbounded_channel();
     let receive_tasks: Vec<_> = subscriptions

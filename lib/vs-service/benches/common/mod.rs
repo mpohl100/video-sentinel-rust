@@ -240,6 +240,8 @@ pub fn object_service() -> Service {
                 num_mosaic_expansions: 1,
                 include_ascii_art: true,
                 include_complete_image_ascii: true,
+                relative_slice_tile_x: 1.0,
+                relative_slice_tile_y: 1.0,
                 min_area: 250.0,
             },
             ObjectDetectionParamsInput {
@@ -322,6 +324,8 @@ pub fn basic_params_input() -> BasicParamsInput {
         num_mosaic_expansions: 1,
         include_ascii_art: true,
         include_complete_image_ascii: false,
+        relative_slice_tile_x: 1.0,
+        relative_slice_tile_y: 1.0,
         min_area: 0.0,
     }
 }

@@ -44,6 +44,7 @@ impl SliceMatrix {
         self.num_mosaic_expansions
     }
 
+    #[cfg(test)]
     pub(crate) fn shares_source_image_with(&self, image: &WrappedRgbImage) -> bool {
         self.image.shares_identity_with(image)
     }
@@ -202,6 +203,18 @@ impl SliceMatrix {
     }
 
     pub fn merge_slice_matrix(&mut self, other: SliceMatrix) -> Result<(), String> {
+        self.merge_slice_matrix_with_mode(other, false)
+    }
+
+    pub(crate) fn merge_slice_matrix_as_union(&mut self, other: SliceMatrix) -> Result<(), String> {
+        self.merge_slice_matrix_with_mode(other, true)
+    }
+
+    fn merge_slice_matrix_with_mode(
+        &mut self,
+        other: SliceMatrix,
+        as_union: bool,
+    ) -> Result<(), String> {
         self.validate_compatibility(&other)?;
 
         self.lines.extend(other.lines);
@@ -219,9 +232,11 @@ impl SliceMatrix {
         }
         self.lines = merged_lines;
         for line in &mut self.lines {
-            line.maintain_slices();
-            line.merge_overlapping_slices();
-            line.merge_adjacent_slices();
+            line.sort_slices();
+            if as_union {
+                line.merge_overlapping_slices();
+                line.merge_adjacent_slices();
+            }
         }
         Ok(())
     }

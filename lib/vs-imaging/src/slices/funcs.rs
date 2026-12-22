@@ -394,10 +394,15 @@ pub(crate) fn calculate_slices_for_tile(
     let core_bottom = usize_from_f64(core_bottom_right.y);
     let image_width = usize_from_u32(source_image.width());
     let image_height = usize_from_u32(source_image.height());
-    let scan_left = core_left.max(2);
-    let scan_top = core_top.max(2);
-    let scan_right = core_right.min(image_width.saturating_sub(2));
-    let scan_bottom = core_bottom.min(image_height.saturating_sub(2));
+    let (scan_left, scan_top, scan_right, scan_bottom) = tile_scan_bounds(
+        core_left,
+        core_top,
+        core_right,
+        core_bottom,
+        image_width,
+        image_height,
+        tile_scan_overlap(params.blur_kernel_size()),
+    );
 
     for local_line in local_matrix.get_slice_lines() {
         let local_y = usize::try_from(local_line.get_line_number())
@@ -437,6 +442,33 @@ pub(crate) fn calculate_slices_for_tile(
     }
 
     tile_matrix
+}
+
+pub(crate) fn tile_scan_overlap(blur_kernel_size: u32) -> usize {
+    usize::try_from(blur_kernel_size / 2)
+        .unwrap_or(usize::MAX)
+        .max(2)
+}
+
+fn tile_scan_bounds(
+    core_left: usize,
+    core_top: usize,
+    core_right: usize,
+    core_bottom: usize,
+    image_width: usize,
+    image_height: usize,
+    overlap: usize,
+) -> (usize, usize, usize, usize) {
+    (
+        core_left.saturating_sub(overlap).max(2),
+        core_top.saturating_sub(overlap).max(2),
+        core_right
+            .saturating_add(overlap)
+            .min(image_width.saturating_sub(2)),
+        core_bottom
+            .saturating_add(overlap)
+            .min(image_height.saturating_sub(2)),
+    )
 }
 
 fn append_mask_run(
@@ -663,10 +695,30 @@ pub fn find_connected_slices(slice_matrix: &mut SliceMatrix) -> Vec<SliceMatrix>
 
 #[cfg(test)]
 mod tile_tests {
-    use super::{calculate_slices, calculate_slices_for_tile};
+    use super::{calculate_slices, calculate_slices_for_tile, tile_scan_bounds, tile_scan_overlap};
     use crate::slices::{BasicParams, Rectangle, SliceMatrix, WrappedRgbImage};
     use std::collections::BTreeMap;
     use vs_math2d::math::Vec2D;
+
+    #[test]
+    fn tile_scan_windows_overlap_by_kernel_dependent_margin() {
+        for (kernel_size, expected_per_side) in [(0, 2), (7, 3), (9, 4)] {
+            let overlap = tile_scan_overlap(kernel_size);
+            assert_eq!(overlap, expected_per_side);
+
+            let left = tile_scan_bounds(0, 0, 50, 100, 100, 100, overlap);
+            let right = tile_scan_bounds(50, 0, 100, 100, 100, 100, overlap);
+            assert_eq!(left.2 - right.0, expected_per_side * 2);
+            assert_eq!(left.2, 50 + expected_per_side);
+            assert_eq!(right.0, 50 - expected_per_side);
+
+            let top = tile_scan_bounds(0, 0, 100, 50, 100, 100, overlap);
+            let bottom = tile_scan_bounds(0, 50, 100, 100, 100, 100, overlap);
+            assert_eq!(top.3 - bottom.1, expected_per_side * 2);
+            assert_eq!(top.3, 50 + expected_per_side);
+            assert_eq!(bottom.1, 50 - expected_per_side);
+        }
+    }
 
     fn normalized_runs(matrices: &[SliceMatrix]) -> Vec<(i32, f64, f64)> {
         let mut rows = BTreeMap::<i32, Vec<(f64, f64)>>::new();
@@ -711,9 +763,11 @@ mod tile_tests {
 
         let x_edges = [0_usize, 8, 17];
         let y_edges = [0_usize, 7, 15];
-        let halo = 3_usize;
         for grayscale in [false, true] {
             let params = BasicParams::new(grayscale, 18, 3);
+            let halo = tile_scan_overlap(params.blur_kernel_size())
+                + 2
+                + usize::try_from(params.blur_kernel_size() / 2).unwrap();
             let full = calculate_slices(
                 &image,
                 Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(17.0, 15.0)),
