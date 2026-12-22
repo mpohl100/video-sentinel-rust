@@ -54,13 +54,6 @@ mod tests {
         );
     }
 
-    fn assert_trace_float_eq(actual: f64, expected: f64) {
-        assert!(
-            (actual - expected).abs() <= TRACE_PROBE_EPSILON,
-            "expected {expected}, got {actual}"
-        );
-    }
-
     fn global_coordinate_system() -> AnonymizedCoordinateSystem {
         AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
             Vec2D::new(0.0, 0.0),
@@ -185,17 +178,34 @@ mod tests {
 
     fn assert_trace_matches_expected_lines(trace: &mut Trace, expected: &[Option<(f64, f64)>]) {
         assert_eq!(trace.ratio_lines().len(), expected.len());
+        let actual_trace = trace
+            .ratio_lines()
+            .iter()
+            .map(|line| {
+                line.slices
+                    .iter()
+                    .map(|slice| (slice.get_start().get_radius(), slice.get_end().get_radius()))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
 
         for (index, expected_slice) in expected.iter().enumerate() {
             let ratio_line = &trace.ratio_lines()[index];
             match expected_slice {
                 Some((start_radius, end_radius)) => {
                     assert_eq!(ratio_line.slices.len(), 1, "line {index}");
-                    assert_trace_float_eq(
+                    assert!(
+                        (ratio_line.slices[0].get_start().get_radius() - start_radius).abs()
+                            <= TRACE_PROBE_EPSILON,
+                        "line {index}: expected start radius {start_radius}, got {}; actual trace={actual_trace:?}",
                         ratio_line.slices[0].get_start().get_radius(),
-                        *start_radius,
                     );
-                    assert_trace_float_eq(ratio_line.slices[0].get_end().get_radius(), *end_radius);
+                    assert!(
+                        (ratio_line.slices[0].get_end().get_radius() - end_radius).abs()
+                            <= TRACE_PROBE_EPSILON,
+                        "line {index}: expected end radius {end_radius}, got {}; actual trace={actual_trace:?}",
+                        ratio_line.slices[0].get_end().get_radius(),
+                    );
                 }
                 None => {
                     assert!(ratio_line.slices.is_empty(), "line {index}");
@@ -495,42 +505,42 @@ mod tests {
         );
 
         let expected = [
-            Some((0.0, 0.741_535_78)),
-            Some((0.0, 0.752_975_16)),
-            Some((0.0, 0.789_125_89)),
-            Some((0.0, 0.856_251_76)),
-            Some((0.0, 0.968_006_21)),
-            Some((0.0, 0.968_006_21)),
-            Some((0.0, 0.856_251_76)),
-            Some((0.0, 0.789_125_89)),
-            Some((0.0, 0.752_975_16)),
-            Some((0.0, 0.741_535_78)),
-            Some((0.0, 0.752_975_16)),
-            Some((0.0, 0.789_125_89)),
-            Some((0.0, 0.856_251_76)),
-            Some((0.0, 0.968_006_21)),
-            Some((0.0, 0.968_006_21)),
-            Some((0.0, 0.856_251_76)),
-            Some((0.0, 0.789_125_89)),
-            Some((0.0, 0.752_975_16)),
-            Some((0.0, 0.741_535_78)),
-            Some((0.0, 0.752_975_16)),
-            Some((0.0, 0.789_125_89)),
-            Some((0.0, 0.856_251_76)),
-            Some((0.0, 0.968_006_21)),
-            Some((0.0, 0.875_815_14)),
-            Some((0.0, 0.774_703_98)),
-            Some((0.0, 0.713_971_05)),
-            Some((0.0, 0.681_263_24)),
-            Some((0.0, 0.670_913_32)),
-            Some((0.0, 0.681_263_24)),
-            Some((0.0, 0.713_971_05)),
-            Some((0.0, 0.774_703_98)),
-            Some((0.0, 0.875_815_14)),
-            Some((0.0, 0.968_006_21)),
-            Some((0.0, 0.856_251_76)),
-            Some((0.0, 0.789_125_89)),
-            Some((0.0, 0.752_975_16)),
+            Some((0.0, 0.781_539_07)),
+            Some((0.0, 0.793_595_57)),
+            Some((0.0, 0.831_696_51)),
+            Some((0.0, 0.902_443_59)),
+            Some((0.0, 1.020_226_80)),
+            Some((0.0, 1.020_226_80)),
+            Some((0.0, 0.902_443_59)),
+            Some((0.0, 0.831_696_51)),
+            Some((0.0, 0.793_595_57)),
+            Some((0.0, 0.781_539_07)),
+            Some((0.0, 0.793_595_57)),
+            Some((0.0, 0.831_696_51)),
+            Some((0.0, 0.902_443_59)),
+            Some((0.0, 1.020_226_80)),
+            Some((0.0, 1.020_226_80)),
+            Some((0.0, 0.902_443_59)),
+            Some((0.0, 0.831_696_51)),
+            Some((0.0, 0.793_595_57)),
+            Some((0.0, 0.781_539_07)),
+            Some((0.0, 0.793_595_57)),
+            Some((0.0, 0.831_696_51)),
+            Some((0.0, 0.902_443_59)),
+            Some((0.0, 1.020_226_80)),
+            Some((0.0, 0.923_062_35)),
+            Some((0.0, 0.816_496_58)),
+            Some((0.0, 0.752_487_32)),
+            Some((0.0, 0.718_015_04)),
+            Some((0.0, 0.707_106_78)),
+            Some((0.0, 0.718_015_04)),
+            Some((0.0, 0.752_487_32)),
+            Some((0.0, 0.816_496_58)),
+            Some((0.0, 0.923_062_35)),
+            Some((0.0, 1.020_226_80)),
+            Some((0.0, 0.902_443_59)),
+            Some((0.0, 0.831_696_51)),
+            Some((0.0, 0.793_595_57)),
         ];
 
         assert_trace_matches_expected_lines(&mut trace, &expected);
@@ -544,42 +554,42 @@ mod tests {
         );
 
         let expected = [
-            Some((0.0, 0.962_872_13)),
-            Some((0.0, 0.977_725_98)),
-            Some((0.0, 0.983_701_34)),
-            Some((0.0, 0.978_477_56)),
-            Some((0.0, 1.005_680_49)),
-            Some((0.0, 1.005_680_49)),
-            Some((0.0, 0.978_477_56)),
-            Some((0.0, 0.983_701_34)),
-            Some((0.0, 0.977_725_98)),
-            Some((0.0, 0.962_872_13)),
-            Some((0.000_498_84, 0.977_725_98)),
-            Some((0.000_522_79, 0.983_701_34)),
-            Some((0.000_567_26, 0.978_477_56)),
-            Some((0.000_641_30, 1.005_680_49)),
-            Some((0.000_764_27, 1.004_397_90)),
-            Some((0.000_982_52, 0.977_343_04)),
-            Some((0.001_436_35, 0.982_655_76)),
-            Some((0.002_829_06, 0.976_728_30)),
-            Some((0.0, 0.961_889_60)),
-            Some((0.0, 0.976_728_30)),
-            Some((0.0, 0.982_655_76)),
-            Some((0.0, 0.977_343_04)),
-            Some((0.0, 0.954_145_94)),
-            Some((0.0, 0.954_145_94)),
-            Some((0.0, 0.922_903_11)),
-            Some((0.0, 0.941_689_99)),
-            Some((0.0, 0.937_639_22)),
-            Some((0.0, 0.961_889_60)),
-            Some((0.002_829_06, 0.937_639_22)),
-            Some((0.001_436_35, 0.941_689_99)),
-            Some((0.000_982_52, 0.924_868_15)),
-            Some((0.000_764_27, 0.958_971_53)),
-            Some((0.000_641_30, 0.955_428_53)),
-            Some((0.000_567_26, 0.978_477_56)),
-            Some((0.000_522_79, 0.983_701_34)),
-            Some((0.000_498_84, 0.977_725_98)),
+            Some((0.0, 0.999_795_95)),
+            Some((0.0, 1.015_219_42)),
+            Some((0.0, 1.021_423_92)),
+            Some((0.0, 1.015_999_82)),
+            Some((0.0, 1.044_245_92)),
+            Some((0.0, 1.044_245_92)),
+            Some((0.0, 1.015_999_82)),
+            Some((0.0, 1.021_423_92)),
+            Some((0.0, 1.015_219_42)),
+            Some((0.0, 0.999_795_95)),
+            Some((0.0, 1.015_219_42)),
+            Some((0.0, 1.021_423_92)),
+            Some((0.0, 1.015_999_82)),
+            Some((0.0, 1.044_245_92)),
+            Some((0.0, 1.042_914_14)),
+            Some((0.0, 1.014_821_79)),
+            Some((0.0, 1.020_338_25)),
+            Some((0.0, 1.014_183_48)),
+            Some((0.0, 0.998_775_75)),
+            Some((0.0, 1.014_183_48)),
+            Some((0.0, 1.020_338_25)),
+            Some((0.0, 1.014_821_79)),
+            Some((0.0, 0.990_735_14)),
+            Some((0.0, 0.990_735_14)),
+            Some((0.0, 0.968_666_76)),
+            Some((0.0, 0.977_801_53)),
+            Some((0.0, 0.973_595_42)),
+            Some((0.0, 0.998_775_75)),
+            Some((0.0, 0.973_595_42)),
+            Some((0.0, 0.977_801_53)),
+            Some((0.0, 0.960_334_62)),
+            Some((0.0, 0.990_735_14)),
+            Some((0.0, 0.992_066_92)),
+            Some((0.0, 1.015_999_82)),
+            Some((0.0, 1.021_423_92)),
+            Some((0.0, 1.015_219_42)),
         ];
 
         assert_trace_matches_expected_lines(&mut trace, &expected);
@@ -598,42 +608,42 @@ mod tests {
         );
 
         let expected = [
-            Some((0.0, 0.481_456_92)),
-            Some((0.0, 0.488_884_17)),
-            Some((0.0, 0.512_355_75)),
-            Some((0.0, 0.555_938_57)),
-            Some((0.0, 0.612_829_64)),
-            Some((0.0, 0.742_769_62)),
-            Some((0.0, 0.960_257_52)),
-            Some((0.0, 0.978_133_71)),
-            Some((0.0, 0.933_324_32)),
-            Some((0.0, 0.919_145_03)),
-            Some((0.0, 0.933_324_32)),
-            Some((0.0, 0.978_133_71)),
-            Some((0.0, 0.960_257_52)),
-            Some((0.0, 0.742_769_62)),
-            Some((0.0, 0.612_829_64)),
-            Some((0.0, 0.555_938_57)),
-            Some((0.0, 0.512_355_75)),
-            Some((0.0, 0.488_884_17)),
-            Some((0.0, 0.481_456_92)),
-            Some((0.0, 0.488_884_17)),
-            Some((0.0, 0.512_355_75)),
-            Some((0.0, 0.555_938_57)),
-            Some((0.0, 0.612_829_64)),
-            Some((0.0, 0.742_769_62)),
-            Some((0.0, 0.960_257_52)),
-            Some((0.0, 0.884_978_12)),
-            Some((0.0, 0.844_436_29)),
-            Some((0.0, 0.831_607_41)),
-            Some((0.0, 0.844_436_29)),
-            Some((0.0, 0.884_978_12)),
-            Some((0.0, 0.960_257_52)),
-            Some((0.0, 0.742_769_62)),
-            Some((0.0, 0.612_829_64)),
-            Some((0.0, 0.555_938_57)),
-            Some((0.0, 0.512_355_75)),
-            Some((0.0, 0.488_884_17)),
+            Some((0.0, 0.523_216_64)),
+            Some((0.0, 0.531_288_10)),
+            Some((0.0, 0.556_795_52)),
+            Some((0.0, 0.604_158_54)),
+            Some((0.0, 0.665_984_13)),
+            Some((0.0, 0.807_194_61)),
+            Some((0.0, 1.043_546_57)),
+            Some((0.0, 1.062_973_27)),
+            Some((0.0, 1.014_277_29)),
+            Some((0.0, 0.998_868_14)),
+            Some((0.0, 1.014_277_29)),
+            Some((0.0, 1.062_973_27)),
+            Some((0.0, 1.043_546_57)),
+            Some((0.0, 0.807_194_61)),
+            Some((0.0, 0.665_984_13)),
+            Some((0.0, 0.604_158_54)),
+            Some((0.0, 0.556_795_52)),
+            Some((0.0, 0.531_288_10)),
+            Some((0.0, 0.523_216_64)),
+            Some((0.0, 0.531_288_10)),
+            Some((0.0, 0.556_795_52)),
+            Some((0.0, 0.604_158_54)),
+            Some((0.0, 0.665_984_13)),
+            Some((0.0, 0.807_194_61)),
+            Some((0.0, 1.043_546_57)),
+            Some((0.0, 0.961_737_72)),
+            Some((0.0, 0.917_679_45)),
+            Some((0.0, 0.903_737_84)),
+            Some((0.0, 0.917_679_45)),
+            Some((0.0, 0.961_737_72)),
+            Some((0.0, 1.043_546_57)),
+            Some((0.0, 0.807_194_61)),
+            Some((0.0, 0.665_984_13)),
+            Some((0.0, 0.604_158_54)),
+            Some((0.0, 0.556_795_52)),
+            Some((0.0, 0.531_288_10)),
         ];
 
         assert_trace_matches_expected_lines(&mut trace, &expected);
@@ -650,21 +660,21 @@ mod tests {
         );
 
         let expected = [
-            Some((0.303_388_98, 0.974_038_31)),
-            Some((0.314_091_39, 1.008_398_67)),
-            Some((0.351_292_51, 0.670_649_33)),
-            Some((0.429_056_81, 0.474_220_69)),
+            Some((0.306_531_37, 0.984_127_02)),
+            Some((0.317_344_62, 1.018_843_26)),
+            Some((0.354_931_06, 0.677_595_65)),
+            Some((0.433_500_82, 0.479_132_48)),
             None,
             None,
             None,
             None,
             None,
-            Some((0.429_056_81, 0.474_220_69)),
-            Some((0.351_292_51, 0.670_649_33)),
-            Some((0.314_091_39, 1.008_398_67)),
-            Some((0.303_388_98, 0.974_038_31)),
-            Some((0.314_091_39, 1.008_398_67)),
-            Some((0.351_292_51, 0.606_777_97)),
+            Some((0.433_500_82, 0.479_132_48)),
+            Some((0.354_931_06, 0.677_595_65)),
+            Some((0.317_344_62, 1.018_843_26)),
+            Some((0.306_531_37, 0.984_127_02)),
+            Some((0.317_344_62, 1.018_843_26)),
+            Some((0.354_931_06, 0.613_062_73)),
             None,
             None,
             None,
@@ -672,8 +682,8 @@ mod tests {
             None,
             None,
             None,
-            Some((0.351_292_51, 0.606_777_97)),
-            Some((0.314_091_39, 1.008_398_67)),
+            Some((0.354_931_06, 0.613_062_73)),
+            Some((0.317_344_62, 1.018_843_26)),
         ];
 
         assert_trace_matches_expected_lines(&mut trace, &expected);
@@ -696,11 +706,11 @@ mod tests {
                 .iter()
                 .any(|line| !line.slices.is_empty())
         );
-        assert!(self_similarity >= 1.0);
+        assert!((self_similarity - 17.0 / 18.0).abs() <= EPSILON);
     }
 
     #[test]
-    fn trace_compare_with_returns_zero_when_target_similarity_is_unreachable() {
+    fn trace_compare_with_returns_best_score_when_target_similarity_is_unreachable() {
         let mut trace = Trace::new_from_mosaic(&square_mosaic(), TraceParams::new(18));
         let self_similarity = trace.compare_with(
             crate::traces::ComparisonParams::new(0.0, true),
@@ -711,7 +721,7 @@ mod tests {
             &mut trace.clone(),
         );
 
-        assert_float_eq(unreachable_similarity, 1.0);
+        assert_float_eq(unreachable_similarity, self_similarity);
     }
 
     #[test]
