@@ -44,6 +44,10 @@ impl SliceMatrix {
         self.num_mosaic_expansions
     }
 
+    pub(crate) fn shares_source_image_with(&self, image: &WrappedRgbImage) -> bool {
+        self.image.shares_identity_with(image)
+    }
+
     #[must_use]
     pub fn include_ascii_art(&self) -> bool {
         self.include_ascii_art
@@ -214,6 +218,11 @@ impl SliceMatrix {
             }
         }
         self.lines = merged_lines;
+        for line in &mut self.lines {
+            line.maintain_slices();
+            line.merge_overlapping_slices();
+            line.merge_adjacent_slices();
+        }
         Ok(())
     }
 

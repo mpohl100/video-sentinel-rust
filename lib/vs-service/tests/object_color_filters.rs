@@ -28,6 +28,7 @@ fn new_service_with_ascii_art(include_ascii_art: bool) -> Service {
             include_ascii_art,
             include_complete_image_ascii: false,
             min_area: 0.0,
+            ..Default::default()
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -316,6 +317,7 @@ async fn every_mosaic_in_a_multi_mosaic_candidate_must_match() {
                 include_ascii_art: true,
                 include_complete_image_ascii: true,
                 min_area: 0.0,
+                ..Default::default()
             },
         ),
         UpdateBasicParamsResult::Success
@@ -431,6 +433,7 @@ async fn object_color_filters_use_rgb_with_grayscale_segmentation_and_relative_r
             include_ascii_art: false,
             include_complete_image_ascii: false,
             min_area: 0.0,
+            ..Default::default()
         },
         ObjectDetectionParamsInput {
             tile_params: TileParamsInput {
@@ -478,6 +481,7 @@ async fn slice_colors_are_calculated_only_for_ascii_art_or_object_detection() {
             include_ascii_art: false,
             include_complete_image_ascii: false,
             min_area: 0.0,
+            ..Default::default()
         },
         Results::Absolute,
     );

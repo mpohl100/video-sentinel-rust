@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use opencv::core::{self, Mat, Scalar, Size, Vec3b, Vector as CvVector};
+use opencv::core::{self, Mat, Rect, Scalar, Size, Vec3b, Vector as CvVector};
 use opencv::imgcodecs;
 use opencv::imgproc;
 use opencv::prelude::*;
@@ -309,6 +309,36 @@ impl WrappedRgbImage {
         self.image.lock().unwrap()
     }
 
+    pub(crate) fn copy_region(
+        &self,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, opencv::Error> {
+        let source = self.image.lock().unwrap();
+        let right = u64::from(x) + u64::from(width);
+        let bottom = u64::from(y) + u64::from(height);
+        if width == 0
+            || height == 0
+            || right > u64::try_from(source.cols()).unwrap_or_default()
+            || bottom > u64::try_from(source.rows()).unwrap_or_default()
+        {
+            return Err(opencv::Error::new(
+                core::StsOutOfRange,
+                "image region must be non-empty and within the source bounds",
+            ));
+        }
+
+        let region = source.roi(Rect::new(
+            i32_from_u32(x),
+            i32_from_u32(y),
+            i32_from_u32(width),
+            i32_from_u32(height),
+        ))?;
+        Ok(Self::new(region.try_clone()?))
+    }
+
     #[must_use]
     pub fn shares_identity_with(&self, other: &WrappedRgbImage) -> bool {
         Arc::ptr_eq(&self.image, &other.image)
@@ -462,6 +492,20 @@ mod tests {
                 "conversion code {code} differed by {max_difference}"
             );
         }
+    }
+
+    #[test]
+    fn copy_region_is_detached_and_rejects_out_of_bounds_regions() {
+        let image = WrappedRgbImage::new_with_color(3, 2, [0, 0, 0]);
+        image.set_pixel(1, 1, [10, 20, 30]);
+
+        let region = image.copy_region(1, 1, 2, 1).unwrap();
+
+        assert_eq!(region.get_pixel(0, 0), [10, 20, 30]);
+        assert!(!region.shares_identity_with(&image));
+        region.set_pixel(0, 0, [40, 50, 60]);
+        assert_eq!(image.get_pixel(1, 1), [10, 20, 30]);
+        assert!(image.copy_region(2, 1, 2, 1).is_err());
     }
 
     #[test]

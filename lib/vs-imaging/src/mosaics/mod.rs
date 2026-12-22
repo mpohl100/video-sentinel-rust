@@ -15,7 +15,7 @@ mod wrapped_relative_mosaic;
 pub use anonymized_mosaic::AnonymizedMosaic;
 pub use cached_relative_data::CachedRelativeData;
 pub use colored_rectangle::ColoredRectangle;
-pub use funcs::{deduce_mosaics, deduce_rectangles};
+pub use funcs::{deduce_mosaics, deduce_mosaics_par, deduce_rectangles};
 pub use graph::{Graph, MosaicMerger, dfs};
 pub use mosaic::Mosaic;
 pub use mosaics_per_rectangle::MosaicsPerRectangle;

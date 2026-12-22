@@ -8,7 +8,7 @@
 
 use crate::slices::Rectangle;
 
-use super::{MosaicMerger, WrappedMosaic};
+use super::{Graph, WrappedMosaic};
 
 /// Stores mosaics assembled for one rectangle and indexes mosaics touching each side.
 #[derive(Clone)]
@@ -100,16 +100,17 @@ impl MosaicsPerRectangle {
             return Err("rectangles are not aligned for a right append".to_owned());
         }
 
-        let mut merger = MosaicMerger::new(
-            self.mosaics_at(&self.touching_right),
-            other.mosaics_at(&other.touching_left),
-            |left, right| {
-                left.try_merge_right(&right)?;
-                Ok(left)
-            },
-            WrappedMosaic::touching_right,
-        );
-        let connected_mosaics = merger.connect_all_mosaics()?;
+        let primary = self.mosaics_at(&self.touching_right);
+        let secondary = other.mosaics_at(&other.touching_left);
+        let mut graph = Graph::new(primary.len() + secondary.len());
+        for (primary_index, left) in primary.iter().enumerate() {
+            for (secondary_index, right) in secondary.iter().enumerate() {
+                if left.touching_right(right)? {
+                    graph.add_edge(primary_index, primary.len() + secondary_index);
+                }
+            }
+        }
+        let connected_mosaics = Self::merge_graph_components(&primary, &secondary, &graph)?;
         let mut mosaics = self.mosaics_excluding(&self.touching_right);
         mosaics.extend(other.mosaics_excluding(&other.touching_left));
         mosaics.extend(connected_mosaics);
@@ -140,16 +141,17 @@ impl MosaicsPerRectangle {
             return Err("rectangles are not aligned for a down append".to_owned());
         }
 
-        let mut merger = MosaicMerger::new(
-            self.mosaics_at(&self.touching_down),
-            other.mosaics_at(&other.touching_up),
-            |upper, lower| {
-                upper.try_merge_down(&lower)?;
-                Ok(upper)
-            },
-            WrappedMosaic::touching_down,
-        );
-        let connected_mosaics = merger.connect_all_mosaics()?;
+        let primary = self.mosaics_at(&self.touching_down);
+        let secondary = other.mosaics_at(&other.touching_up);
+        let mut graph = Graph::new(primary.len() + secondary.len());
+        for (primary_index, upper) in primary.iter().enumerate() {
+            for (secondary_index, lower) in secondary.iter().enumerate() {
+                if upper.touching_down(lower)? {
+                    graph.add_edge(primary_index, primary.len() + secondary_index);
+                }
+            }
+        }
+        let connected_mosaics = Self::merge_graph_components(&primary, &secondary, &graph)?;
         let mut mosaics = self.mosaics_excluding(&self.touching_down);
         mosaics.extend(other.mosaics_excluding(&other.touching_up));
         mosaics.extend(connected_mosaics);
@@ -167,6 +169,28 @@ impl MosaicsPerRectangle {
         indices
             .iter()
             .map(|&index| self.mosaics[index].clone())
+            .collect()
+    }
+
+    fn merge_graph_components(
+        primary: &[WrappedMosaic],
+        secondary: &[WrappedMosaic],
+        graph: &Graph,
+    ) -> Result<Vec<WrappedMosaic>, String> {
+        let inputs = primary.iter().chain(secondary).cloned().collect::<Vec<_>>();
+        graph
+            .find_subgraphs()
+            .into_iter()
+            .map(|component| {
+                let (&first_index, remaining) = component
+                    .split_first()
+                    .expect("graph components are non-empty");
+                let merged = inputs[first_index].clone();
+                for &index in remaining {
+                    merged.merge_all_slices(&inputs[index])?;
+                }
+                Ok(merged)
+            })
             .collect()
     }
 

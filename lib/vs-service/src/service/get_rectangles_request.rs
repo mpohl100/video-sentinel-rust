@@ -384,23 +384,25 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
         Session::Ordinary(ordinary_session) => {
             let color_filters = ordinary_session.color_filters.clone();
             let mosaics = match tokio::task::spawn_blocking(move || {
-                calculate_ordinary(&ordinary_session, &image)
-                    .into_iter()
-                    .map(|mosaic| {
-                        deduce_enriched_mosaic(
-                            mosaic.mosaic(),
-                            mosaic.color().clone(),
-                            mosaic.label().cloned(),
-                            ordinary_session.results,
-                        )
-                    })
-                    .collect::<Vec<_>>()
+                calculate_ordinary(&ordinary_session, &image).map(|mosaics| {
+                    mosaics
+                        .into_iter()
+                        .map(|mosaic| {
+                            deduce_enriched_mosaic(
+                                mosaic.mosaic(),
+                                mosaic.color().clone(),
+                                mosaic.label().cloned(),
+                                ordinary_session.results,
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
             })
             .await
             {
-                Ok(mosaics) if color_filters.is_empty() => mosaics,
-                Ok(mosaics) if mosaics.is_empty() => mosaics,
-                Ok(mosaics) => {
+                Ok(Ok(mosaics)) if color_filters.is_empty() => mosaics,
+                Ok(Ok(mosaics)) if mosaics.is_empty() => mosaics,
+                Ok(Ok(mosaics)) => {
                     let nb_threads = match std::thread::available_parallelism() {
                         Ok(count) => count.get(),
                         Err(error) => {
@@ -414,6 +416,7 @@ async fn calculate(session: Session, image: WrappedRgbImage) -> GetRectanglesRes
                         Err(error) => return GetRectanglesResult::ComputationFailed(error),
                     }
                 }
+                Ok(Err(error)) => return GetRectanglesResult::ComputationFailed(error),
                 Err(error) => {
                     return GetRectanglesResult::ComputationFailed(format!(
                         "ordinary calculation task failed: {error}"
@@ -753,6 +756,7 @@ mod tests {
                 include_ascii_art: true,
                 include_complete_image_ascii: false,
                 min_area: 0.0,
+                ..Default::default()
             },
             EyeParamsInput {
                 tile_params: TileParamsInput {
@@ -807,6 +811,7 @@ mod tests {
                 include_ascii_art: true,
                 include_complete_image_ascii: false,
                 min_area: 0.0,
+                ..Default::default()
             },
         );
         let invalidated_result = invalidated_request
@@ -856,6 +861,7 @@ mod tests {
             include_ascii_art: true,
             include_complete_image_ascii: false,
             min_area: 0.0,
+            ..Default::default()
         }
     }
 
@@ -871,6 +877,7 @@ mod tests {
                 include_ascii_art: true,
                 include_complete_image_ascii: false,
                 min_area: 0.0,
+                ..Default::default()
             },
             Results::Absolute,
         );

@@ -9825,6 +9825,7 @@ dependencies = [
  "criterion",
  "num-traits",
  "opencv",
+ "rayon",
  "uuid 1.28.0",
  "vs-math2d",
  "vs-math3d",

@@ -362,6 +362,83 @@ pub fn calculate_slices(
     }
 }
 
+pub(crate) fn calculate_slices_for_tile(
+    source_image: &WrappedRgbImage,
+    tile_image: &WrappedRgbImage,
+    tile_origin_x: usize,
+    tile_origin_y: usize,
+    core_rectangle: Rectangle,
+    params: BasicParams,
+) -> SliceMatrix {
+    let tile_width = usize_from_u32(tile_image.width());
+    let tile_height = usize_from_u32(tile_image.height());
+    let mut tile_matrix = SliceMatrix::new_with_options(
+        source_image.clone(),
+        params.num_mosaic_expansions(),
+        params.include_ascii_art(),
+    );
+    if tile_width <= 4 || tile_height <= 4 {
+        return tile_matrix;
+    }
+
+    let tile_rectangle = Rectangle::new(
+        Vec2D::new(0.0, 0.0),
+        Vec2D::new(f64_from_usize(tile_width), f64_from_usize(tile_height)),
+    );
+    let local_matrix = calculate_slices(tile_image, tile_rectangle, params);
+    let core_top_left = core_rectangle.get_top_left();
+    let core_bottom_right = core_rectangle.get_bottom_right();
+    let core_left = usize_from_f64(core_top_left.x);
+    let core_top = usize_from_f64(core_top_left.y);
+    let core_right = usize_from_f64(core_bottom_right.x);
+    let core_bottom = usize_from_f64(core_bottom_right.y);
+    let image_width = usize_from_u32(source_image.width());
+    let image_height = usize_from_u32(source_image.height());
+    let scan_left = core_left.max(2);
+    let scan_top = core_top.max(2);
+    let scan_right = core_right.min(image_width.saturating_sub(2));
+    let scan_bottom = core_bottom.min(image_height.saturating_sub(2));
+
+    for local_line in local_matrix.get_slice_lines() {
+        let local_y = usize::try_from(local_line.get_line_number())
+            .expect("tile scan line numbers should be non-negative");
+        let global_y = tile_origin_y + local_y;
+        if global_y < scan_top || global_y >= scan_bottom {
+            continue;
+        }
+
+        let global_line_number = i32_from_usize(global_y);
+        let mut global_slices = Vec::new();
+        for local_slice in local_line.get_slices() {
+            let slice = local_slice.get_slice();
+            let global_start_x = tile_origin_x + usize_from_f64(slice.get_start().get_x());
+            let global_end_x = tile_origin_x + usize_from_f64(slice.get_end().get_x());
+            let start_x = global_start_x.max(scan_left);
+            let end_x = global_end_x.min(scan_right.saturating_sub(1));
+            if start_x > end_x {
+                continue;
+            }
+
+            let coordinate_system = slice.get_start().get_coordinate_system().clone();
+            let start = CoordinatedPoint2D::new(
+                coordinate_system.clone(),
+                Vec2D::new(f64_from_usize(start_x), f64_from_usize(global_y)),
+            );
+            let end = CoordinatedPoint2D::new(
+                coordinate_system,
+                Vec2D::new(f64_from_usize(end_x), f64_from_usize(global_y)),
+            );
+            global_slices.push(AnnotatedSlice::new(
+                Slice::new(&start, &end),
+                global_line_number,
+            ));
+        }
+        tile_matrix.add(SliceLine::new(global_line_number, global_slices));
+    }
+
+    tile_matrix
+}
+
 fn append_mask_run(
     line: &mut SliceLine,
     coordinate_system: &AnonymizedCoordinateSystem,
@@ -582,6 +659,113 @@ pub fn find_connected_slices(slice_matrix: &mut SliceMatrix) -> Vec<SliceMatrix>
     }
 
     connected_matrices
+}
+
+#[cfg(test)]
+mod tile_tests {
+    use super::{calculate_slices, calculate_slices_for_tile};
+    use crate::slices::{BasicParams, Rectangle, SliceMatrix, WrappedRgbImage};
+    use std::collections::BTreeMap;
+    use vs_math2d::math::Vec2D;
+
+    fn normalized_runs(matrices: &[SliceMatrix]) -> Vec<(i32, f64, f64)> {
+        let mut rows = BTreeMap::<i32, Vec<(f64, f64)>>::new();
+        for matrix in matrices {
+            for line in matrix.get_slice_lines() {
+                for slice in line.get_slices() {
+                    rows.entry(line.get_line_number())
+                        .or_default()
+                        .push((slice.get_start().get_x(), slice.get_end().get_x()));
+                }
+            }
+        }
+
+        let mut merged = Vec::new();
+        for (row, mut runs) in rows {
+            runs.sort_by(|left, right| left.0.total_cmp(&right.0));
+            let mut row_runs = Vec::<(f64, f64)>::new();
+            for (start, end) in runs {
+                if let Some(previous) = row_runs.last_mut()
+                    && start <= previous.1 + 1.0
+                {
+                    previous.1 = previous.1.max(end);
+                } else {
+                    row_runs.push((start, end));
+                }
+            }
+            merged.extend(row_runs.into_iter().map(|(start, end)| (row, start, end)));
+        }
+        merged
+    }
+
+    #[test]
+    fn tiled_slice_scans_match_full_image_with_blur_and_global_coordinates() {
+        let image = WrappedRgbImage::new_with_color(17, 15, [0, 0, 0]);
+        for y in 2..13 {
+            for x in 2..15 {
+                if (x + 2 * y) % 5 < 3 {
+                    image.set_pixel(x, y, [190, 130, 70]);
+                }
+            }
+        }
+
+        let x_edges = [0_usize, 8, 17];
+        let y_edges = [0_usize, 7, 15];
+        let halo = 3_usize;
+        for grayscale in [false, true] {
+            let params = BasicParams::new(grayscale, 18, 3);
+            let full = calculate_slices(
+                &image,
+                Rectangle::new(Vec2D::new(0.0, 0.0), Vec2D::new(17.0, 15.0)),
+                params,
+            );
+            let mut tiles = Vec::new();
+            for y_index in 0..2 {
+                for x_index in 0..2 {
+                    let core_left = x_edges[x_index];
+                    let core_right = x_edges[x_index + 1];
+                    let core_top = y_edges[y_index];
+                    let core_bottom = y_edges[y_index + 1];
+                    let tile_left = core_left.saturating_sub(halo);
+                    let tile_top = core_top.saturating_sub(halo);
+                    let tile_right = (core_right + halo).min(17);
+                    let tile_bottom = (core_bottom + halo).min(15);
+                    let tile_image = image
+                        .copy_region(
+                            u32::try_from(tile_left).unwrap(),
+                            u32::try_from(tile_top).unwrap(),
+                            u32::try_from(tile_right - tile_left).unwrap(),
+                            u32::try_from(tile_bottom - tile_top).unwrap(),
+                        )
+                        .unwrap();
+                    tiles.push(calculate_slices_for_tile(
+                        &image,
+                        &tile_image,
+                        tile_left,
+                        tile_top,
+                        Rectangle::new(
+                            Vec2D::new(
+                                f64::from(u32::try_from(core_left).unwrap()),
+                                f64::from(u32::try_from(core_top).unwrap()),
+                            ),
+                            Vec2D::new(
+                                f64::from(u32::try_from(core_right).unwrap()),
+                                f64::from(u32::try_from(core_bottom).unwrap()),
+                            ),
+                        ),
+                        params,
+                    ));
+                }
+            }
+
+            assert_eq!(normalized_runs(&tiles), normalized_runs(&[full]));
+            assert!(
+                tiles
+                    .iter()
+                    .all(|tile| tile.image().shares_identity_with(&image))
+            );
+        }
+    }
 }
 
 #[cfg(test)]

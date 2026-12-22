@@ -6,10 +6,21 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::slices::{Rectangle, SliceMatrix};
+use crate::slices::{
+    BasicParams, Rectangle, SliceMatrix, WrappedRgbImage, calculate_slices,
+    calculate_slices_for_tile, find_connected_slices,
+};
+use num_traits::ToPrimitive;
+use rayon::prelude::*;
 use vs_math2d::math::Vec2D;
 
 use super::{WrappedMosaic, WrappedRelativeMosaic};
+
+struct SliceTile {
+    core: Rectangle,
+    origin_x: usize,
+    origin_y: usize,
+}
 
 pub fn deduce_mosaics(
     slice_matrices: Vec<SliceMatrix>,
@@ -22,6 +33,134 @@ pub fn deduce_mosaics(
         .map(WrappedMosaic::new)
         .map(|mosaic| WrappedRelativeMosaic::new(mosaic, surrounding_rectangle.clone()))
         .collect()
+}
+
+pub fn deduce_mosaics_par(
+    image: &WrappedRgbImage,
+    params: BasicParams,
+    surrounding_rectangle: &crate::math::Rectangle2D,
+) -> Result<Vec<WrappedRelativeMosaic>, String> {
+    let relative_x = params.relative_slice_tile_x();
+    let relative_y = params.relative_slice_tile_y();
+    if !relative_x.is_finite() || !(0.0..=1.0).contains(&relative_x) || relative_x == 0.0 {
+        return Err("relative_slice_tile_x must be finite and in (0, 1]".to_owned());
+    }
+    if !relative_y.is_finite() || !(0.0..=1.0).contains(&relative_y) || relative_y == 0.0 {
+        return Err("relative_slice_tile_y must be finite and in (0, 1]".to_owned());
+    }
+
+    let image_width = usize::try_from(image.width())
+        .map_err(|_| "image width does not fit tile coordinates".to_owned())?;
+    let image_height = usize::try_from(image.height())
+        .map_err(|_| "image height does not fit tile coordinates".to_owned())?;
+    if image_width == 0 || image_height == 0 {
+        return Err("cannot deduce mosaics from an empty image".to_owned());
+    }
+
+    let tile_width = (f64::from(image.width()) * relative_x)
+        .ceil()
+        .to_usize()
+        .filter(|&width| width > 0)
+        .ok_or_else(|| "relative_slice_tile_x produced an invalid tile width".to_owned())?;
+    let tile_height = (f64::from(image.height()) * relative_y)
+        .ceil()
+        .to_usize()
+        .filter(|&height| height > 0)
+        .ok_or_else(|| "relative_slice_tile_y produced an invalid tile height".to_owned())?;
+
+    let mut tiles = Vec::new();
+    let mut top = 0;
+    while top < image_height {
+        let bottom = top.saturating_add(tile_height).min(image_height);
+        let mut left = 0;
+        while left < image_width {
+            let right = left.saturating_add(tile_width).min(image_width);
+            tiles.push(SliceTile {
+                core: Rectangle::new(
+                    Vec2D::new(
+                        f64::from(u32::try_from(left).unwrap()),
+                        f64::from(u32::try_from(top).unwrap()),
+                    ),
+                    Vec2D::new(
+                        f64::from(u32::try_from(right).unwrap()),
+                        f64::from(u32::try_from(bottom).unwrap()),
+                    ),
+                ),
+                origin_x: left,
+                origin_y: top,
+            });
+            left = right;
+        }
+        top = bottom;
+    }
+
+    if tiles.len() == 1 {
+        let rectangle = Rectangle::new(
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(f64::from(image.width()), f64::from(image.height())),
+        );
+        let slices = calculate_slices(image, rectangle, params);
+        let connected = find_connected_slices(&mut slices.clone());
+        return Ok(deduce_mosaics(
+            connected,
+            params.min_area(),
+            surrounding_rectangle,
+        ));
+    }
+
+    let halo = 2 + usize::try_from(params.blur_kernel_size()).unwrap_or_default() / 2;
+    let tile_results = tiles
+        .par_iter()
+        .map(|tile| {
+            let core_bottom_right = tile.core.get_bottom_right();
+            let core_left = tile.origin_x;
+            let core_top = tile.origin_y;
+            let core_right = usize::try_from(core_bottom_right.x.to_u32().unwrap())
+                .expect("tile edge is within image dimensions");
+            let core_bottom = usize::try_from(core_bottom_right.y.to_u32().unwrap())
+                .expect("tile edge is within image dimensions");
+            let crop_left = core_left.saturating_sub(halo);
+            let crop_top = core_top.saturating_sub(halo);
+            let crop_right = core_right.saturating_add(halo).min(image_width);
+            let crop_bottom = core_bottom.saturating_add(halo).min(image_height);
+            let tile_image = image
+                .copy_region(
+                    u32::try_from(crop_left).unwrap(),
+                    u32::try_from(crop_top).unwrap(),
+                    u32::try_from(crop_right - crop_left).unwrap(),
+                    u32::try_from(crop_bottom - crop_top).unwrap(),
+                )
+                .map_err(|error| {
+                    format!("failed to copy tile at ({core_left}, {core_top}): {error}")
+                })?;
+            let mut slices = calculate_slices_for_tile(
+                image,
+                &tile_image,
+                crop_left,
+                crop_top,
+                tile.core,
+                params,
+            );
+            Ok(find_connected_slices(&mut slices))
+        })
+        .collect::<Vec<Result<Vec<SliceMatrix>, String>>>();
+    let tile_components = tile_results.into_iter().collect::<Result<Vec<_>, _>>()?;
+
+    // Reconcile cross-tile components with the same global traversal used by the single-tile path.
+    let mut merged_slices = SliceMatrix::new_with_options(
+        image.clone(),
+        params.num_mosaic_expansions(),
+        params.include_ascii_art(),
+    );
+    for component in tile_components.into_iter().flatten() {
+        merged_slices.merge_slice_matrix(component)?;
+    }
+    let connected = find_connected_slices(&mut merged_slices);
+    Ok(deduce_mosaics(
+        connected,
+        params.min_area(),
+        surrounding_rectangle,
+    ))
 }
 
 /// Returns one bounding rectangle per nonempty mosaic, padded by five pixels on every side.
@@ -49,11 +188,354 @@ pub fn deduce_rectangles(mosaics: &[WrappedMosaic]) -> Vec<Rectangle> {
 
 #[cfg(test)]
 mod tests {
-    use super::deduce_rectangles;
+    use super::{
+        calculate_slices, calculate_slices_for_tile, deduce_mosaics_par, deduce_rectangles,
+    };
     use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
-    use crate::mosaics::WrappedMosaic;
-    use crate::slices::{AnnotatedSlice, Slice, SliceLine, SliceMatrix, WrappedRgbImage};
+    use crate::mosaics::{WrappedMosaic, WrappedRelativeMosaic};
+    use crate::slices::{
+        AnnotatedSlice, BasicParams, Rectangle, Slice, SliceLine, SliceMatrix, WrappedRgbImage,
+    };
+    use opencv::{prelude::*, videoio};
+    use std::collections::BTreeMap;
+    use std::path::Path;
     use vs_math2d::math::Vec2D;
+
+    #[derive(Debug, PartialEq)]
+    struct MosaicSnapshot {
+        absolute_bounds: [f64; 4],
+        absolute_circle: [f64; 3],
+        absolute_center: [f64; 2],
+        absolute_area: f64,
+        absolute_average_color: [f64; 3],
+        relative_bounds: [f64; 4],
+        relative_circle: [f64; 3],
+        relative_center: [f64; 2],
+        relative_area: f64,
+        relative_average_color: [f64; 3],
+        absolute_rectangle: [f64; 4],
+        image_dimensions: (u32, u32),
+        expansion_count: u32,
+        include_ascii_art: bool,
+        slices: Vec<(i32, f64, f64, f64, f64, f64)>,
+    }
+
+    fn rectangle_values(rectangle: crate::math::CoordinatedRectangle2D) -> [f64; 4] {
+        let rectangle = rectangle.to_global_rectangle();
+        let top_left = rectangle.get_top_left();
+        let bottom_right = rectangle.get_bottom_right();
+        [top_left.x, top_left.y, bottom_right.x, bottom_right.y]
+    }
+
+    fn circle_values(circle: crate::math::CoordinatedCircle2D) -> [f64; 3] {
+        let center = circle.get_center().to_global_point().get_local_point();
+        [center.x, center.y, circle.get_radius()]
+    }
+
+    fn point_values(point: crate::math::CoordinatedPoint2D) -> [f64; 2] {
+        let point = point.to_global_point().get_local_point();
+        [point.x, point.y]
+    }
+
+    fn snapshot_mosaics(
+        mosaics: &[WrappedRelativeMosaic],
+        source_image: &WrappedRgbImage,
+    ) -> Vec<MosaicSnapshot> {
+        let mut snapshots = mosaics
+            .iter()
+            .map(|relative_mosaic| {
+                let mosaic = relative_mosaic.get_mosaic();
+                let matrix = mosaic.get_slice_matrix();
+                assert!(matrix.shares_source_image_with(source_image));
+                let absolute_color = mosaic.get_average_color();
+                let relative_color = relative_mosaic.get_average_color();
+                let absolute_rectangle = relative_mosaic.get_absolute_rectangle();
+                let top_left = absolute_rectangle.get_top_left();
+                let bottom_right = absolute_rectangle.get_bottom_right();
+                let mut slices = Vec::new();
+                for line in matrix.get_slice_lines() {
+                    for slice in line.get_slices() {
+                        let start = slice.get_start().to_global_point().get_local_point();
+                        let end = slice.get_end().to_global_point().get_local_point();
+                        slices.push((
+                            line.get_line_number(),
+                            start.x,
+                            start.y,
+                            end.x,
+                            end.y,
+                            slice.get_mass(),
+                        ));
+                    }
+                }
+                slices.sort_by(|left, right| {
+                    left.0
+                        .cmp(&right.0)
+                        .then(left.1.total_cmp(&right.1))
+                        .then(left.2.total_cmp(&right.2))
+                        .then(left.3.total_cmp(&right.3))
+                        .then(left.4.total_cmp(&right.4))
+                        .then(left.5.total_cmp(&right.5))
+                });
+
+                MosaicSnapshot {
+                    absolute_bounds: rectangle_values(mosaic.get_bounding_box()),
+                    absolute_circle: circle_values(mosaic.get_bounding_circle()),
+                    absolute_center: point_values(mosaic.get_center_of_mass()),
+                    absolute_area: mosaic.get_area(),
+                    absolute_average_color: [absolute_color.x, absolute_color.y, absolute_color.z],
+                    relative_bounds: rectangle_values(relative_mosaic.get_bounding_box()),
+                    relative_circle: circle_values(relative_mosaic.get_bounding_circle()),
+                    relative_center: point_values(relative_mosaic.get_center_of_mass()),
+                    relative_area: relative_mosaic.get_area(),
+                    relative_average_color: [relative_color.x, relative_color.y, relative_color.z],
+                    absolute_rectangle: [top_left.x, top_left.y, bottom_right.x, bottom_right.y],
+                    image_dimensions: (source_image.width(), source_image.height()),
+                    expansion_count: matrix.num_mosaic_expansions(),
+                    include_ascii_art: matrix.include_ascii_art(),
+                    slices,
+                }
+            })
+            .collect::<Vec<_>>();
+        snapshots.sort_by(|left, right| {
+            for (left_slice, right_slice) in left.slices.iter().zip(&right.slices) {
+                let order = left_slice
+                    .0
+                    .cmp(&right_slice.0)
+                    .then(left_slice.1.total_cmp(&right_slice.1))
+                    .then(left_slice.2.total_cmp(&right_slice.2))
+                    .then(left_slice.3.total_cmp(&right_slice.3))
+                    .then(left_slice.4.total_cmp(&right_slice.4))
+                    .then(left_slice.5.total_cmp(&right_slice.5));
+                if !order.is_eq() {
+                    return order;
+                }
+            }
+            left.slices.len().cmp(&right.slices.len())
+        });
+        snapshots
+    }
+
+    fn assert_snapshot_sets_equal(
+        expected: &[MosaicSnapshot],
+        actual: &[MosaicSnapshot],
+        tile_fraction: f64,
+    ) {
+        if expected.len() != actual.len() {
+            let summarize = |snapshots: &[MosaicSnapshot], others: &[MosaicSnapshot]| {
+                snapshots
+                    .iter()
+                    .filter(|snapshot| !others.iter().any(|other| other.slices == snapshot.slices))
+                    .take(12)
+                    .map(|snapshot| {
+                        (
+                            snapshot.absolute_bounds,
+                            snapshot.absolute_area,
+                            snapshot.slices.len(),
+                            snapshot.slices.first().copied(),
+                            snapshot.slices.last().copied(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            panic!(
+                "mosaic count differs at tile fraction {tile_fraction}: expected {}, actual {}; missing={:?}; extra={:?}",
+                expected.len(),
+                actual.len(),
+                summarize(expected, actual),
+                summarize(actual, expected),
+            );
+        }
+        for (index, (expected, actual)) in expected.iter().zip(actual).enumerate() {
+            if expected != actual {
+                let mut differing_fields = Vec::new();
+                if expected.absolute_bounds != actual.absolute_bounds {
+                    differing_fields.push("absolute_bounds");
+                }
+                if expected.absolute_circle != actual.absolute_circle {
+                    differing_fields.push("absolute_circle");
+                }
+                if expected.absolute_center != actual.absolute_center {
+                    differing_fields.push("absolute_center");
+                }
+                if expected.absolute_area != actual.absolute_area {
+                    differing_fields.push("absolute_area");
+                }
+                if expected.absolute_average_color != actual.absolute_average_color {
+                    differing_fields.push("absolute_average_color");
+                }
+                if expected.relative_bounds != actual.relative_bounds {
+                    differing_fields.push("relative_bounds");
+                }
+                if expected.relative_circle != actual.relative_circle {
+                    differing_fields.push("relative_circle");
+                }
+                if expected.relative_center != actual.relative_center {
+                    differing_fields.push("relative_center");
+                }
+                if expected.relative_area != actual.relative_area {
+                    differing_fields.push("relative_area");
+                }
+                if expected.relative_average_color != actual.relative_average_color {
+                    differing_fields.push("relative_average_color");
+                }
+                if expected.absolute_rectangle != actual.absolute_rectangle {
+                    differing_fields.push("absolute_rectangle");
+                }
+                if expected.image_dimensions != actual.image_dimensions {
+                    differing_fields.push("image_dimensions");
+                }
+                if expected.expansion_count != actual.expansion_count {
+                    differing_fields.push("expansion_count");
+                }
+                if expected.include_ascii_art != actual.include_ascii_art {
+                    differing_fields.push("include_ascii_art");
+                }
+                if expected.slices != actual.slices {
+                    differing_fields.push("slices");
+                }
+                panic!(
+                    "Mosaic {index} differs at tile fraction {tile_fraction}; fields {differing_fields:?}; expected slice count {}, actual slice count {}",
+                    expected.slices.len(),
+                    actual.slices.len(),
+                );
+            }
+        }
+    }
+
+    fn canonical_pixel_union(snapshots: &[MosaicSnapshot]) -> Vec<(i32, f64, f64)> {
+        let mut rows = BTreeMap::<i32, Vec<(f64, f64)>>::new();
+        for snapshot in snapshots {
+            for &(row, start_x, _, end_x, _, _) in &snapshot.slices {
+                rows.entry(row).or_default().push((start_x, end_x));
+            }
+        }
+
+        let mut union = Vec::new();
+        for (row, mut runs) in rows {
+            runs.sort_by(|left, right| left.0.total_cmp(&right.0));
+            let mut merged_runs = Vec::<(f64, f64)>::new();
+            for (start, end) in runs {
+                if let Some(previous) = merged_runs.last_mut()
+                    && start <= previous.1 + 1.0
+                {
+                    previous.1 = previous.1.max(end);
+                } else {
+                    merged_runs.push((start, end));
+                }
+            }
+            union.extend(
+                merged_runs
+                    .into_iter()
+                    .map(|(start, end)| (row, start, end)),
+            );
+        }
+        union
+    }
+
+    fn matrix_pixel_union(matrices: &[SliceMatrix]) -> Vec<(i32, f64, f64)> {
+        let mut rows = BTreeMap::<i32, Vec<(f64, f64)>>::new();
+        for matrix in matrices {
+            for line in matrix.get_slice_lines() {
+                for slice in line.get_slices() {
+                    rows.entry(line.get_line_number())
+                        .or_default()
+                        .push((slice.get_start().get_x(), slice.get_end().get_x()));
+                }
+            }
+        }
+
+        let mut union = Vec::new();
+        for (row, mut runs) in rows {
+            runs.sort_by(|left, right| left.0.total_cmp(&right.0));
+            let mut merged_runs = Vec::<(f64, f64)>::new();
+            for (start, end) in runs {
+                if let Some(previous) = merged_runs.last_mut()
+                    && start <= previous.1 + 1.0
+                {
+                    previous.1 = previous.1.max(end);
+                } else {
+                    merged_runs.push((start, end));
+                }
+            }
+            union.extend(
+                merged_runs
+                    .into_iter()
+                    .map(|(start, end)| (row, start, end)),
+            );
+        }
+        union
+    }
+
+    fn scan_raw_tiles(
+        image: &WrappedRgbImage,
+        params: BasicParams,
+        tile_fraction: f64,
+    ) -> Vec<SliceMatrix> {
+        let image_width = usize::try_from(image.width()).unwrap();
+        let image_height = usize::try_from(image.height()).unwrap();
+        let tile_width = (f64::from(image.width()) * tile_fraction).ceil() as usize;
+        let tile_height = (f64::from(image.height()) * tile_fraction).ceil() as usize;
+        let halo = 2 + usize::try_from(params.blur_kernel_size()).unwrap_or_default() / 2;
+        let mut matrices = Vec::new();
+        for core_top in (0..image_height).step_by(tile_height) {
+            let core_bottom = (core_top + tile_height).min(image_height);
+            for core_left in (0..image_width).step_by(tile_width) {
+                let core_right = (core_left + tile_width).min(image_width);
+                let crop_left = core_left.saturating_sub(halo);
+                let crop_top = core_top.saturating_sub(halo);
+                let crop_right = (core_right + halo).min(image_width);
+                let crop_bottom = (core_bottom + halo).min(image_height);
+                let tile_image = image
+                    .copy_region(
+                        u32::try_from(crop_left).unwrap(),
+                        u32::try_from(crop_top).unwrap(),
+                        u32::try_from(crop_right - crop_left).unwrap(),
+                        u32::try_from(crop_bottom - crop_top).unwrap(),
+                    )
+                    .unwrap();
+                matrices.push(calculate_slices_for_tile(
+                    image,
+                    &tile_image,
+                    crop_left,
+                    crop_top,
+                    Rectangle::new(
+                        Vec2D::new(core_left as f64, core_top as f64),
+                        Vec2D::new(core_right as f64, core_bottom as f64),
+                    ),
+                    params,
+                ));
+            }
+        }
+        matrices
+    }
+
+    fn billard_takeoff_first_frame() -> WrappedRgbImage {
+        let video_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video/BillardTakeoff.mp4");
+        let mut capture = videoio::VideoCapture::from_file(
+            video_path
+                .to_str()
+                .expect("video fixture path should be UTF-8"),
+            videoio::CAP_ANY,
+        )
+        .expect("BillardTakeoff video should open");
+        assert!(
+            capture
+                .is_opened()
+                .expect("video open state should be readable")
+        );
+
+        let mut bgr_frame = opencv::core::Mat::default();
+        assert!(
+            capture
+                .read(&mut bgr_frame)
+                .expect("first video frame should decode")
+        );
+        let mut rgb_frame = opencv::core::Mat::default();
+        crate::slices::cvt_color(&bgr_frame, &mut rgb_frame, opencv::imgproc::COLOR_BGR2RGB)
+            .expect("first frame should convert to RGB");
+        WrappedRgbImage::new(rgb_frame)
+    }
 
     fn point(x: f64, y: f64) -> CoordinatedPoint2D {
         CoordinatedPoint2D::new(
@@ -64,6 +546,183 @@ mod tests {
             )),
             Vec2D::new(x, y),
         )
+    }
+
+    fn canonical_geometry(mosaics: &[WrappedRelativeMosaic]) -> Vec<Vec<(i32, f64, f64)>> {
+        let mut geometries = Vec::new();
+        for mosaic in mosaics {
+            let matrix = mosaic.get_mosaic().get_slice_matrix();
+            let mut rows = BTreeMap::<i32, Vec<(f64, f64)>>::new();
+            for line in matrix.get_slice_lines() {
+                for slice in line.get_slices() {
+                    rows.entry(line.get_line_number())
+                        .or_default()
+                        .push((slice.get_start().get_x(), slice.get_end().get_x()));
+                }
+            }
+            let mut geometry = Vec::new();
+            for (row, mut runs) in rows {
+                runs.sort_by(|left, right| left.0.total_cmp(&right.0));
+                let mut merged_runs = Vec::<(f64, f64)>::new();
+                for (start, end) in runs {
+                    if let Some(previous) = merged_runs.last_mut()
+                        && start <= previous.1 + 1.0
+                    {
+                        previous.1 = previous.1.max(end);
+                    } else {
+                        merged_runs.push((start, end));
+                    }
+                }
+                geometry.extend(
+                    merged_runs
+                        .into_iter()
+                        .map(|(start, end)| (row, start, end)),
+                );
+            }
+            geometries.push(geometry);
+        }
+        geometries.sort_by(|left, right| {
+            for (left_item, right_item) in left.iter().zip(right) {
+                let order = left_item
+                    .0
+                    .cmp(&right_item.0)
+                    .then(left_item.1.total_cmp(&right_item.1))
+                    .then(left_item.2.total_cmp(&right_item.2));
+                if !order.is_eq() {
+                    return order;
+                }
+            }
+            left.len().cmp(&right.len())
+        });
+        geometries
+    }
+
+    fn four_tile_crossing_image() -> WrappedRgbImage {
+        let image = WrappedRgbImage::new_with_color(32, 24, [0, 0, 0]);
+        for y in 3..21 {
+            for x in 3..29 {
+                image.set_pixel(x, y, [200, 150, 100]);
+            }
+        }
+        image
+    }
+
+    #[test]
+    fn parallel_deduction_merges_four_tile_components_before_expansion() {
+        let image = four_tile_crossing_image();
+        let rectangle = crate::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(32.0, 24.0));
+
+        for expansions in [0, 1] {
+            let make_params = |tile_x, tile_y| {
+                BasicParams::new_with_min_area(false, 15, expansions, false, 0.0, 0)
+                    .with_relative_slice_tiles(tile_x, tile_y)
+            };
+            let single_tile =
+                deduce_mosaics_par(&image, make_params(1.0, 1.0), &rectangle).unwrap();
+            let four_by_four =
+                deduce_mosaics_par(&image, make_params(0.25, 0.25), &rectangle).unwrap();
+
+            assert_eq!(four_by_four.len(), single_tile.len());
+            assert_eq!(
+                canonical_geometry(&four_by_four),
+                canonical_geometry(&single_tile)
+            );
+        }
+    }
+
+    #[test]
+    fn billard_takeoff_first_frame_is_identical_for_parallel_tile_sizes() {
+        let image = billard_takeoff_first_frame();
+        let surrounding_rectangle = crate::math::Rectangle2D::new(
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(f64::from(image.width()), f64::from(image.height())),
+        );
+        let params = BasicParams::new(false, 15, 0);
+        let full_scan = calculate_slices(
+            &image,
+            crate::slices::Rectangle::new(
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(f64::from(image.width()), f64::from(image.height())),
+            ),
+            params,
+        );
+        for tile_fraction in [0.5, 0.25] {
+            let tiled_scans = scan_raw_tiles(&image, params, tile_fraction);
+            assert_eq!(
+                matrix_pixel_union(&[full_scan.clone()]),
+                matrix_pixel_union(&tiled_scans),
+                "raw tiled scan differs at fraction {tile_fraction}"
+            );
+        }
+
+        let snapshots = [1.0, 0.5, 0.25].map(|tile_fraction| {
+            let params = BasicParams::new(false, 15, 0)
+                .with_relative_slice_tiles(tile_fraction, tile_fraction);
+            let mosaics = deduce_mosaics_par(&image, params, &surrounding_rectangle)
+                .expect("mosaic deduction should succeed");
+            snapshot_mosaics(&mosaics, &image)
+        });
+
+        // Mosaic UUIDs are intentionally fresh for every deduction; all other result fields are captured.
+        let baseline_pixels = canonical_pixel_union(&snapshots[0]);
+        for (tile_fraction, tiled_snapshots) in [(0.5, &snapshots[1]), (0.25, &snapshots[2])] {
+            let tiled_pixels = canonical_pixel_union(tiled_snapshots);
+            let missing = baseline_pixels
+                .iter()
+                .filter(|pixel| !tiled_pixels.contains(pixel))
+                .take(8)
+                .copied()
+                .collect::<Vec<_>>();
+            let extra = tiled_pixels
+                .iter()
+                .filter(|pixel| !baseline_pixels.contains(pixel))
+                .take(8)
+                .copied()
+                .collect::<Vec<_>>();
+            assert!(
+                baseline_pixels == tiled_pixels,
+                "tiled pixel union mismatch at {tile_fraction}: baseline {}, tiled {}, missing {missing:?}, extra {extra:?}",
+                baseline_pixels.len(),
+                tiled_pixels.len(),
+            );
+        }
+        assert_snapshot_sets_equal(&snapshots[0], &snapshots[1], 0.5);
+        assert_snapshot_sets_equal(&snapshots[0], &snapshots[2], 0.25);
+    }
+
+    #[test]
+    fn parallel_deduction_applies_min_area_after_merging_tile_fragments() {
+        let image = WrappedRgbImage::new_with_color(32, 24, [255, 255, 255]);
+        let rectangle = crate::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(32.0, 24.0));
+        let make_params = |tile_x, tile_y| {
+            BasicParams::new_with_min_area(false, 0, 0, false, 500.0, 0)
+                .with_relative_slice_tiles(tile_x, tile_y)
+        };
+
+        let single_tile = deduce_mosaics_par(&image, make_params(1.0, 1.0), &rectangle).unwrap();
+        let quarter_tiles =
+            deduce_mosaics_par(&image, make_params(0.25, 0.25), &rectangle).unwrap();
+
+        assert_eq!(single_tile.len(), 1);
+        assert_eq!(quarter_tiles.len(), 1);
+        assert_eq!(
+            canonical_geometry(&quarter_tiles),
+            canonical_geometry(&single_tile)
+        );
+    }
+
+    #[test]
+    fn parallel_deduction_rejects_invalid_tile_fractions() {
+        let image = WrappedRgbImage::new_with_color(8, 8, [0, 0, 0]);
+        let rectangle = crate::math::Rectangle2D::new(Vec2D::new(0.0, 0.0), Vec2D::new(8.0, 8.0));
+
+        for invalid in [0.0, -0.25, 1.01, f64::NAN, f64::INFINITY] {
+            let params = BasicParams::new(false, 15, 0).with_relative_slice_tiles(invalid, 1.0);
+            assert!(deduce_mosaics_par(&image, params, &rectangle).is_err());
+
+            let params = BasicParams::new(false, 15, 0).with_relative_slice_tiles(1.0, invalid);
+            assert!(deduce_mosaics_par(&image, params, &rectangle).is_err());
+        }
     }
 
     #[test]

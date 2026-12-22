@@ -848,6 +848,7 @@ fn create_eye_service(session_id: &str) -> Result<Service, String> {
             include_ascii_art: true,
             include_complete_image_ascii: true,
             min_area: 0.0,
+            ..Default::default()
         },
         EyeParamsInput {
             tile_params: TileParamsInput {

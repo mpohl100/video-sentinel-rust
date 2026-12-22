@@ -29,6 +29,14 @@ impl WrappedMosaic {
         }
     }
 
+    pub(super) fn merge_all_slices(&self, other: &WrappedMosaic) -> Result<(), String> {
+        let other_snapshot = other.snapshot_mosaic();
+        self.mosaic
+            .lock()
+            .unwrap()
+            .merge_all_slices(&other_snapshot)
+    }
+
     #[must_use]
     pub fn get_uuid(&self) -> Uuid {
         self.mosaic.lock().unwrap().uuid()

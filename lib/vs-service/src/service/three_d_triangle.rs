@@ -588,6 +588,7 @@ mod tests {
                     include_ascii_art: true,
                     include_complete_image_ascii: false,
                     min_area: 0.0,
+                    ..Default::default()
                 },
                 Results::Absolute,
             ),

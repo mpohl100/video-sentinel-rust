@@ -31,6 +31,8 @@ fn benchmark_multiple_reference_setup(criterion: &mut Criterion) {
         include_ascii_art: Some(true),
         include_complete_image_ascii: Some(true),
         min_area: None,
+        relative_slice_tile_x: None,
+        relative_slice_tile_y: None,
     };
     let params = ObjectPreviewParams {
         tile_x: 0.5,

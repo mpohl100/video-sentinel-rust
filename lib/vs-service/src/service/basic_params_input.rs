@@ -15,6 +15,24 @@ pub struct BasicParamsInput {
     pub include_ascii_art: bool,
     pub include_complete_image_ascii: bool,
     pub min_area: f64,
+    pub relative_slice_tile_x: f64,
+    pub relative_slice_tile_y: f64,
+}
+
+impl Default for BasicParamsInput {
+    fn default() -> Self {
+        Self {
+            do_grayscale: true,
+            gradient_threshold: 15,
+            blur_kernel_size: 0,
+            num_mosaic_expansions: 1,
+            include_ascii_art: true,
+            include_complete_image_ascii: true,
+            min_area: 0.0,
+            relative_slice_tile_x: 1.0,
+            relative_slice_tile_y: 1.0,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -50,6 +68,7 @@ mod tests {
             include_ascii_art: true,
             include_complete_image_ascii: false,
             min_area: 0.0,
+            ..Default::default()
         }
     }
 
@@ -167,6 +186,37 @@ mod tests {
     }
 
     #[test]
+    fn service_preserves_relative_slice_tile_settings_on_create_and_update() {
+        let mut service = Service::new();
+        let input = BasicParamsInput {
+            relative_slice_tile_x: 0.25,
+            relative_slice_tile_y: 0.5,
+            ..basic_params_input()
+        };
+
+        assert!(matches!(
+            service.create_ordinary_session("tiled", input, Results::Absolute),
+            CreateOrdinarySessionResult::Success
+        ));
+        let params = service.get_basic_params("tiled").unwrap();
+        assert_eq!(params.relative_slice_tile_x(), 0.25);
+        assert_eq!(params.relative_slice_tile_y(), 0.5);
+
+        let updated = BasicParamsInput {
+            relative_slice_tile_x: 0.75,
+            relative_slice_tile_y: 0.25,
+            ..basic_params_input()
+        };
+        assert!(matches!(
+            service.update_basic_params("tiled", updated),
+            UpdateBasicParamsResult::Success
+        ));
+        let params = service.get_basic_params("tiled").unwrap();
+        assert_eq!(params.relative_slice_tile_x(), 0.75);
+        assert_eq!(params.relative_slice_tile_y(), 0.25);
+    }
+
+    #[test]
     fn similarity_adjustment_survives_session_creation_and_individual_updates() {
         let mut service = Service::new();
         let mut eye = eye_params_input();
@@ -227,6 +277,7 @@ mod tests {
                     include_ascii_art: false,
                     include_complete_image_ascii: true,
                     min_area: 4.5,
+                    ..Default::default()
                 },
             ),
             UpdateBasicParamsResult::Success
@@ -281,6 +332,7 @@ mod tests {
                         include_ascii_art: false,
                         include_complete_image_ascii: false,
                         min_area: 4.5,
+                        ..Default::default()
                     },
                 ),
                 UpdateBasicParamsResult::Success
@@ -563,14 +615,16 @@ mod tests {
             BasicParams::new(false, 15, 0),
             Results::Absolute,
             &larger_solid_image([255, 255, 255]),
-        );
+        )
+        .unwrap();
         assert!(!mosaics.is_empty());
 
         let relative_mosaics = calculate_ordinary_mosaics(
             BasicParams::new(false, 15, 0),
             Results::Relative,
             &larger_solid_image([255, 255, 255]),
-        );
+        )
+        .unwrap();
         assert!(!relative_mosaics.is_empty());
 
         let enriched_absolute =
@@ -613,6 +667,7 @@ mod tests {
                 include_ascii_art: true,
                 include_complete_image_ascii: false,
                 min_area: 0.0,
+                ..Default::default()
             },
             Results::Absolute,
         );
@@ -804,6 +859,7 @@ mod tests {
                 include_ascii_art: false,
                 include_complete_image_ascii: true,
                 min_area: 0.0,
+                ..Default::default()
             },
             Results::Absolute,
         );

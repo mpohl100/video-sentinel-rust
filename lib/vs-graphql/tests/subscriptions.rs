@@ -22,6 +22,7 @@ async fn frame_subscription_keeps_timestamp_and_all_mosaics_together() {
                 include_ascii_art: true,
                 include_complete_image_ascii: true,
                 min_area: 0.0,
+                ..Default::default()
             },
             Results::Absolute,
         );

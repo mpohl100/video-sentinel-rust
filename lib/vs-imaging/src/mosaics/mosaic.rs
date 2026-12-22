@@ -19,6 +19,7 @@ pub struct Mosaic {
     uuid: Uuid,
     slice_matrix: SliceMatrix,
     cached_data: Option<CachedData>,
+    expansion_pending: bool,
 }
 
 impl Mosaic {
@@ -34,16 +35,41 @@ impl Mosaic {
 impl Mosaic {
     /// Creates a mosaic from a slice matrix and applies its configured expansions.
     #[must_use]
-    pub fn new(mut slice_matrix: SliceMatrix) -> Self {
-        for _ in 0..slice_matrix.num_mosaic_expansions() {
-            slice_matrix.expand();
-            slice_matrix.clip_to_image_bounds();
-        }
+    pub fn new(slice_matrix: SliceMatrix) -> Self {
+        let mut mosaic = Self::new_unexpanded(slice_matrix);
+        mosaic.apply_configured_expansion();
+        mosaic
+    }
+
+    pub(super) fn new_unexpanded(slice_matrix: SliceMatrix) -> Self {
         Self {
             uuid: Uuid::new_v4(),
             slice_matrix,
             cached_data: None,
+            expansion_pending: true,
         }
+    }
+
+    pub(super) fn apply_configured_expansion(&mut self) {
+        if !self.expansion_pending {
+            return;
+        }
+        for _ in 0..self.slice_matrix.num_mosaic_expansions() {
+            self.slice_matrix.expand();
+            self.slice_matrix.clip_to_image_bounds();
+        }
+        self.expansion_pending = false;
+        self.cached_data = None;
+    }
+
+    pub(super) fn merge_all_slices(&mut self, other: &Mosaic) -> Result<(), String> {
+        if !self.expansion_pending || !other.expansion_pending {
+            return Err("only unexpanded mosaics can be merged during tile assembly".to_owned());
+        }
+        self.slice_matrix
+            .merge_slice_matrix(other.slice_matrix.clone())?;
+        self.cached_data = None;
+        Ok(())
     }
 
     /// Returns the smallest rectangle containing this mosaic's slices.
