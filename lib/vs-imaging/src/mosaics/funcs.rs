@@ -656,10 +656,16 @@ mod tests {
                 deduce_mosaics_par(&image, make_params(1.0, 1.0), &rectangle).unwrap();
             let four_by_four =
                 deduce_mosaics_par(&image, make_params(0.25, 0.25), &rectangle).unwrap();
+            let ten_by_ten = deduce_mosaics_par(&image, make_params(0.1, 0.1), &rectangle).unwrap();
 
             assert_eq!(four_by_four.len(), single_tile.len());
             assert_eq!(
                 canonical_geometry(&four_by_four),
+                canonical_geometry(&single_tile)
+            );
+            assert_eq!(ten_by_ten.len(), single_tile.len());
+            assert_eq!(
+                canonical_geometry(&ten_by_ten),
                 canonical_geometry(&single_tile)
             );
         }
@@ -681,7 +687,7 @@ mod tests {
             ),
             params,
         );
-        for tile_fraction in [0.5, 0.25] {
+        for tile_fraction in [0.5, 0.25, 0.1] {
             let tiled_scans = scan_raw_tiles(&image, params, tile_fraction);
             assert_eq!(
                 matrix_pixel_union(std::slice::from_ref(&full_scan)),
@@ -690,7 +696,7 @@ mod tests {
             );
         }
 
-        let snapshots = [1.0, 0.5, 0.25].map(|tile_fraction| {
+        let snapshots = [1.0, 0.5, 0.25, 0.1].map(|tile_fraction| {
             let params = BasicParams::new(false, 15, 0)
                 .with_relative_slice_tiles(tile_fraction, tile_fraction);
             let mosaics = deduce_mosaics_par(&image, params, &surrounding_rectangle)
@@ -700,7 +706,11 @@ mod tests {
 
         // Mosaic UUIDs are intentionally fresh for every deduction; all other result fields are captured.
         let baseline_pixels = canonical_pixel_union(&snapshots[0]);
-        for (tile_fraction, tiled_snapshots) in [(0.5, &snapshots[1]), (0.25, &snapshots[2])] {
+        for (tile_fraction, tiled_snapshots) in [
+            (0.5, &snapshots[1]),
+            (0.25, &snapshots[2]),
+            (0.1, &snapshots[3]),
+        ] {
             let tiled_pixels = canonical_pixel_union(tiled_snapshots);
             let missing = baseline_pixels
                 .iter()
@@ -723,6 +733,7 @@ mod tests {
         }
         assert_snapshot_sets_equal(&snapshots[0], &snapshots[1], 0.5);
         assert_snapshot_sets_equal(&snapshots[0], &snapshots[2], 0.25);
+        assert_snapshot_sets_equal(&snapshots[0], &snapshots[3], 0.1);
     }
 
     #[test]
@@ -737,11 +748,17 @@ mod tests {
         let single_tile = deduce_mosaics_par(&image, make_params(1.0, 1.0), &rectangle).unwrap();
         let quarter_tiles =
             deduce_mosaics_par(&image, make_params(0.25, 0.25), &rectangle).unwrap();
+        let tenth_tiles = deduce_mosaics_par(&image, make_params(0.1, 0.1), &rectangle).unwrap();
 
         assert_eq!(single_tile.len(), 1);
         assert_eq!(quarter_tiles.len(), 1);
+        assert_eq!(tenth_tiles.len(), 1);
         assert_eq!(
             canonical_geometry(&quarter_tiles),
+            canonical_geometry(&single_tile)
+        );
+        assert_eq!(
+            canonical_geometry(&tenth_tiles),
             canonical_geometry(&single_tile)
         );
     }
