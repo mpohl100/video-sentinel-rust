@@ -6,6 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
+use crate::slices::{TaggedRatio, Ratio, Tag};
 use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedPoint2D;
@@ -14,6 +15,7 @@ use opencv::core::{self, Mat, Point, Size, Vec3b, Vector as CvVector};
 use opencv::imgproc;
 use opencv::prelude::*;
 use vs_math2d::math::Vec2D;
+use smallvec::SmallVec;
 
 use super::{
     AnnotatedSlice, BasicParams, GrayPixelReader, PreliminaryAnnotatedSlice, PreliminarySlice,
@@ -692,6 +694,48 @@ pub fn find_connected_slices(slice_matrix: &mut SliceMatrix) -> Vec<SliceMatrix>
 
     connected_matrices
 }
+
+pub fn get_overlaps(line1: &SliceLine, line2: &SliceLine) -> SmallVec<[TaggedRatio; 16]> {
+    // convert the following code to rust
+    let mut overlaps: SmallVec<[TaggedRatio; 16]> = SmallVec::with_capacity(16);
+    let mut interesting_points: SmallVec<[f64; 16]> = SmallVec::with_capacity(16);
+    interesting_points.push(0.0);
+    interesting_points.push(1.0);
+    for slice in line1.slices() {
+        interesting_points.push(slice.get_start().get_x());
+        interesting_points.push(slice.get_end().get_x());
+    }
+    for slice in line2.slices() {
+        interesting_points.push(slice.get_start().get_x());
+        interesting_points.push(slice.get_end().get_x());
+    }
+    interesting_points.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    for i in 0..interesting_points.len() - 1 {
+        let from = interesting_points[i];
+        let to = interesting_points[i + 1];
+        if (from - to).abs() < f64::EPSILON {
+            continue; // skip zero-length intervals
+        }
+        let current_midpoint = f64::midpoint(from, to);
+        let pred = |slice: &AnnotatedSlice| {
+            slice.get_start().get_x() <= current_midpoint
+                && slice.get_end().get_x() >= current_midpoint
+        };
+        let lit = line1.slices().iter().find(|&slice| pred(slice));
+        let rit = line2.slices().iter().find(|&slice| pred(slice));
+        let mut left_tag = Tag::Empty;
+        let mut right_tag = Tag::Empty;
+        if lit.is_some() {
+            left_tag = Tag::Filled;
+        }
+        if rit.is_some() {
+            right_tag = Tag::Filled;
+        }
+        overlaps.push(TaggedRatio::new(Ratio::new(from, to), left_tag, right_tag));
+    }
+    overlaps
+}
+
 
 #[cfg(test)]
 mod tile_tests {

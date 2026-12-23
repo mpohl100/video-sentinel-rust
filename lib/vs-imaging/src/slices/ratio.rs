@@ -7,21 +7,21 @@
 )]
 
 #[derive(Clone)]
-pub(super) struct Ratio {
+pub struct Ratio {
     from: f64,
     to: f64,
 }
 
 impl Ratio {
-    pub(super) fn new(from: f64, to: f64) -> Self {
+    pub fn new(from: f64, to: f64) -> Self {
         Self { from, to }
     }
 
-    pub(super) fn from(&self) -> f64 {
+    pub fn from(&self) -> f64 {
         self.from
     }
 
-    pub(super) fn to(&self) -> f64 {
+    pub fn to(&self) -> f64 {
         self.to
     }
 }

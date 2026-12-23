@@ -6,6 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
+use crate::slices::funcs::get_overlaps;
+use crate::slices::Tag;
 use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedCircle2D;
@@ -146,33 +148,46 @@ impl SliceMatrix {
 
     #[must_use]
     pub fn touching_down(&self, other: &SliceMatrix) -> bool {
-        let Some(first_other_line) = other.lines.first() else {
-            return false;
+        let other_first_line_number = match other.lines.first() {
+            Some(line) => line.line_number(),
+            None => return false,
         };
-        let Some(previous_line_number) = first_other_line.line_number().checked_sub(1) else {
-            return false;
+        let self_last_line_number = match self.lines.last() {
+            Some(line) => line.line_number(),
+            None => return false,
         };
-        let Some(previous_line) = self.get_line(previous_line_number) else {
-            return false;
-        };
-        if !previous_line.does_overlap(first_other_line) {
+        if other_first_line_number > self_last_line_number + 1 {
             return false;
         }
-
-        let mut current_line_number = first_other_line.line_number();
-        for other_line in other.lines.iter().skip(1) {
-            let Some(this_line) = self.get_line(current_line_number) else {
-                break;
-            };
-            if this_line.overlaps_in_any_way(other_line) {
-                return false;
+        // check that all lines do not overlap on the same line
+        for line_number in other_first_line_number..=self_last_line_number {
+            let self_line = self.get_line(line_number);
+            let other_line = other.get_line(line_number);
+            match (self_line, other_line) {
+                (Some(self_line), Some(other_line)) => {
+                    let overlaps = get_overlaps(self_line, other_line);
+                    if overlaps.iter().any(|overlap| overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled) {
+                        return false;
+                    }
+                }
+                _ => {}
             }
-            let Some(next_line_number) = current_line_number.checked_add(1) else {
-                break;
-            };
-            current_line_number = next_line_number;
         }
-        true
+        // return as soon as an overlap to a previous line is found
+        for line_number in other_first_line_number..=self_last_line_number {
+            let self_line = self.get_line(line_number - 1);
+            let other_line = other.get_line(line_number);
+            match (self_line, other_line) {
+                (Some(self_line), Some(other_line)) => {
+                    let overlaps = get_overlaps(self_line, other_line);
+                    if overlaps.iter().any(|overlap| overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled) {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
     pub fn merge_down(&mut self, other: &SliceMatrix) {
