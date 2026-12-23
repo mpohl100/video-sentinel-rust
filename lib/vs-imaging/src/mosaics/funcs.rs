@@ -488,6 +488,91 @@ mod tests {
         }
     }
 
+    fn slice_mask_image(snapshots: &[MosaicSnapshot], width: u32, height: u32) -> WrappedRgbImage {
+        let image = WrappedRgbImage::new_with_color(width, height, [255, 255, 255]);
+        for snapshot in snapshots {
+            for &(row, start_x, _, end_x, _, _) in &snapshot.slices {
+                let y = row.to_u32().expect("slice row should be non-negative");
+                let start_x = start_x
+                    .ceil()
+                    .to_u32()
+                    .expect("slice start should be non-negative");
+                let end_x = end_x
+                    .floor()
+                    .to_u32()
+                    .expect("slice end should be non-negative");
+                if y >= height || start_x > end_x {
+                    continue;
+                }
+                for x in start_x..=end_x.min(width.saturating_sub(1)) {
+                    image.set_pixel(x, y, [0, 0, 0]);
+                }
+            }
+        }
+        image
+    }
+
+    fn draw_mosaic_bounds(image: &WrappedRgbImage, snapshot: &MosaicSnapshot, color: [u8; 3]) {
+        let [left, top, right, bottom] = snapshot.absolute_bounds;
+        image.draw_rectangle_outline(
+            (
+                left.floor().to_i32().expect("mosaic bound should fit i32"),
+                top.floor().to_i32().expect("mosaic bound should fit i32"),
+            ),
+            (
+                right.ceil().to_i32().expect("mosaic bound should fit i32"),
+                bottom.ceil().to_i32().expect("mosaic bound should fit i32"),
+            ),
+            color,
+        );
+    }
+
+    fn same_mosaic_bounds(left: &MosaicSnapshot, right: &MosaicSnapshot) -> bool {
+        same_float_array(&left.absolute_bounds, &right.absolute_bounds)
+    }
+
+    fn draw_mosaic_comparison_boxes(
+        image: &WrappedRgbImage,
+        baseline: &[MosaicSnapshot],
+        tiled: &[MosaicSnapshot],
+    ) {
+        const GREEN: [u8; 3] = [0, 255, 0];
+        const RED: [u8; 3] = [255, 0, 0];
+
+        for baseline_mosaic in baseline {
+            if tiled
+                .iter()
+                .any(|mosaic| same_mosaic_bounds(mosaic, baseline_mosaic))
+            {
+                draw_mosaic_bounds(image, baseline_mosaic, GREEN);
+            }
+        }
+        for tiled_mosaic in tiled {
+            if baseline
+                .iter()
+                .any(|mosaic| same_mosaic_bounds(mosaic, tiled_mosaic))
+            {
+                draw_mosaic_bounds(image, tiled_mosaic, GREEN);
+            }
+        }
+        for baseline_mosaic in baseline {
+            if !tiled
+                .iter()
+                .any(|mosaic| same_mosaic_bounds(mosaic, baseline_mosaic))
+            {
+                draw_mosaic_bounds(image, baseline_mosaic, RED);
+            }
+        }
+        for tiled_mosaic in tiled {
+            if !baseline
+                .iter()
+                .any(|mosaic| same_mosaic_bounds(mosaic, tiled_mosaic))
+            {
+                draw_mosaic_bounds(image, tiled_mosaic, RED);
+            }
+        }
+    }
+
     fn canonical_pixel_union(snapshots: &[MosaicSnapshot]) -> Vec<(i32, f64, f64)> {
         let mut rows = BTreeMap::<i32, Vec<(f64, f64)>>::new();
         for snapshot in snapshots {
@@ -761,13 +846,31 @@ mod tests {
             );
         }
 
-        let snapshots = [1.0, 0.5, 0.25, 0.1].map(|tile_fraction| {
-            let params = BasicParams::new(false, 15, 0)
-                .with_relative_slice_tiles(tile_fraction, tile_fraction);
+        let tile_configurations = [
+            (1.0, 1.0, "1x1"),
+            (0.5, 0.5, "0p5x0p5"),
+            (0.25, 0.25, "0p25x0p25"),
+            (0.1, 0.1, "0p1x0p1"),
+        ];
+        let snapshots = tile_configurations.map(|(tile_x, tile_y, _)| {
+            let params = BasicParams::new(false, 15, 0).with_relative_slice_tiles(tile_x, tile_y);
             let mosaics = deduce_mosaics_par(&image, params, &surrounding_rectangle)
                 .expect("mosaic deduction should succeed");
             snapshot_mosaics(&mosaics, &image)
         });
+
+        let diagnostic_directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video");
+        for (index, (_, _, tile_name)) in tile_configurations.iter().enumerate() {
+            let diagnostic_image =
+                slice_mask_image(&snapshots[index], image.width(), image.height());
+            draw_mosaic_comparison_boxes(&diagnostic_image, &snapshots[0], &snapshots[index]);
+            let path = diagnostic_directory.join(format!(
+                "billard_first_frame_slice_mask_tiles_{tile_name}.png"
+            ));
+            diagnostic_image
+                .save_to_file(path.to_str().expect("diagnostic path should be UTF-8"))
+                .expect("slice mask diagnostic image should be saved");
+        }
 
         // Mosaic UUIDs are intentionally fresh for every deduction; all other result fields are captured.
         let baseline_pixels = canonical_pixel_union(&snapshots[0]);
