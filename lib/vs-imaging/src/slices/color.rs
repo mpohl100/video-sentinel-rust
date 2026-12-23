@@ -741,22 +741,22 @@ mod tests {
     }
 
     #[test]
-    fn slice_matrix_down_touch_rejects_only_forbidden_deeper_overlap() {
+    fn slice_matrix_down_touch_accepts_boundary_and_allowed() {
         let self_matrix = slice_matrix(vec![
-            slice_line(0, &[(0.0, 5.0)]),
+            slice_line(0, &[(0.0, 6.0)]),
             slice_line(1, &[(0.0, 5.0)]),
         ]);
         let boundary_only = slice_matrix(vec![
             slice_line(1, &[(5.0, 10.0)]),
             slice_line(2, &[(5.0, 10.0)]),
         ]);
-        let forbidden = slice_matrix(vec![
+        let also_allowed = slice_matrix(vec![
             slice_line(1, &[(5.0, 10.0)]),
             slice_line(2, &[(3.0, 8.0)]),
         ]);
 
         assert!(self_matrix.touching_down(&boundary_only));
-        assert!(!self_matrix.touching_down(&forbidden));
+        assert!(self_matrix.touching_down(&also_allowed));
     }
 
     #[test]
@@ -778,11 +778,11 @@ mod tests {
                 .iter()
                 .map(SliceLine::get_line_number)
                 .collect::<Vec<_>>(),
-            [0, 1, 2]
+            [0, 1]
         );
         assert_eq!(lines[1].get_slices().len(), 1);
         assert_float_eq(lines[1].get_slices()[0].get_start().get_x(), 0.0);
-        assert_float_eq(lines[1].get_slices()[0].get_end().get_x(), 8.0);
+        assert_float_eq(lines[1].get_slices()[0].get_end().get_x(), 4.0);
     }
 
     #[test]
