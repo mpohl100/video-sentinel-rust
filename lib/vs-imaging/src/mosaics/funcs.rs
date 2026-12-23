@@ -220,6 +220,7 @@ pub fn deduce_mosaics_par(
     let wrapped_relative_mosaics = merged_mosaics
         .get_mosaics()
         .iter()
+        .filter(|mosaic| mosaic.get_area() > params.min_area())
         .map(|mosaic| {
             WrappedRelativeMosaic::new(
                 mosaic.clone(),
