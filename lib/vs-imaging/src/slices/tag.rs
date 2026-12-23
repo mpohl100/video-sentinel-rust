@@ -7,7 +7,7 @@
 )]
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Tag {
+pub enum Tag {
     Empty = 0,
     Filled = 1,
 }

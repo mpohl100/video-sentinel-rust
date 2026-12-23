@@ -14,6 +14,10 @@ mod slice_line;
 mod slice_matrix;
 mod wrapped_relative_rectangle;
 mod wrapped_rgb_image;
+pub mod ratio;
+pub mod tag;
+pub mod tagged_ratio;
+
 
 pub use annotated_slice::AnnotatedSlice;
 pub use basic_params::BasicParams;
@@ -37,3 +41,6 @@ pub use slice_line::SliceLine;
 pub use slice_matrix::SliceMatrix;
 pub use wrapped_relative_rectangle::WrappedRelativeRectangle;
 pub use wrapped_rgb_image::{WrappedRgbImage, cvt_color};
+pub use ratio::Ratio;
+pub use tag::Tag;
+pub use tagged_ratio::TaggedRatio;
