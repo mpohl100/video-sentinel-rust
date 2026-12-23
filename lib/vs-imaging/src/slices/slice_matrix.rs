@@ -6,8 +6,6 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::slices::funcs::get_overlaps;
-use crate::slices::Tag;
 use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedCircle2D;
@@ -15,6 +13,8 @@ use crate::math::CoordinatedPoint2D;
 use crate::math::CoordinatedRectangle2D;
 use crate::math::Point2D;
 use crate::math::Rectangle2D as MathRectangle;
+use crate::slices::Tag;
+use crate::slices::funcs::get_overlaps;
 use num_traits::ToPrimitive;
 use std::collections::BTreeMap;
 use vs_math2d::math::Vec2D;
@@ -166,7 +166,9 @@ impl SliceMatrix {
             match (self_line, other_line) {
                 (Some(self_line), Some(other_line)) => {
                     let overlaps = get_overlaps(self_line, other_line);
-                    if overlaps.iter().any(|overlap| overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled) {
+                    if overlaps.iter().any(|overlap| {
+                        overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
+                    }) {
                         return false;
                     }
                 }
@@ -174,13 +176,15 @@ impl SliceMatrix {
             }
         }
         // return as soon as an overlap to a previous line is found
-        for line_number in other_first_line_number..=self_last_line_number {
+        for line_number in other_first_line_number..=self_last_line_number + 1 {
             let self_line = self.get_line(line_number - 1);
             let other_line = other.get_line(line_number);
             match (self_line, other_line) {
                 (Some(self_line), Some(other_line)) => {
                     let overlaps = get_overlaps(self_line, other_line);
-                    if overlaps.iter().any(|overlap| overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled) {
+                    if overlaps.iter().any(|overlap| {
+                        overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
+                    }) {
                         return true;
                     }
                 }
