@@ -263,7 +263,7 @@ mod tests {
     use crate::mosaics::{WrappedMosaic, WrappedRelativeMosaic};
     use crate::slices::{
         AnnotatedSlice, BasicParams, Rectangle, Slice, SliceLine, SliceMatrix, WrappedRgbImage,
-        calculate_slices,
+        calculate_slices, find_connected_slices,
     };
     use num_traits::ToPrimitive;
     use opencv::{prelude::*, videoio};
@@ -510,6 +510,82 @@ mod tests {
             }
         }
         image
+    }
+
+    fn isolate_mosaic_snapshot(
+        snapshot: &MosaicSnapshot,
+        padding: i32,
+    ) -> (WrappedRgbImage, SliceMatrix) {
+        let min_x = snapshot
+            .slices
+            .iter()
+            .map(|slice| slice.1.floor().to_i32().expect("slice x should fit i32"))
+            .min()
+            .expect("mosaic should contain slices");
+        let max_x = snapshot
+            .slices
+            .iter()
+            .map(|slice| slice.3.floor().to_i32().expect("slice x should fit i32"))
+            .max()
+            .expect("mosaic should contain slices");
+        let min_y = snapshot
+            .slices
+            .iter()
+            .map(|slice| slice.0)
+            .min()
+            .expect("mosaic should contain slices");
+        let max_y = snapshot
+            .slices
+            .iter()
+            .map(|slice| slice.0)
+            .max()
+            .expect("mosaic should contain slices");
+        let origin_x = min_x - padding;
+        let origin_y = min_y - padding;
+        let width = u32::try_from(max_x - min_x + 1 + 2 * padding)
+            .expect("isolated mosaic image width should be positive");
+        let height = u32::try_from(max_y - min_y + 1 + 2 * padding)
+            .expect("isolated mosaic image height should be positive");
+        let image = WrappedRgbImage::new_with_color(width, height, [255, 255, 255]);
+        let coordinate_system = AnonymizedCoordinateSystem::Direct(CoordinateSystem2D::new(
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(1.0, 0.0),
+            Vec2D::new(0.0, 1.0),
+        ));
+        let mut slices_by_row = BTreeMap::<i32, Vec<AnnotatedSlice>>::new();
+        for &(row, start_x, _, end_x, _, _) in &snapshot.slices {
+            let local_row = row - origin_y;
+            let local_start_x =
+                start_x.ceil().to_i32().expect("slice start should fit i32") - origin_x;
+            let local_end_x = end_x.floor().to_i32().expect("slice end should fit i32") - origin_x;
+            let y = u32::try_from(local_row).expect("local slice row should be non-negative");
+            for x in local_start_x..=local_end_x {
+                image.set_pixel(
+                    u32::try_from(x).expect("local slice x should be non-negative"),
+                    y,
+                    [0, 0, 0],
+                );
+            }
+
+            let start = CoordinatedPoint2D::new(
+                coordinate_system.clone(),
+                Vec2D::new(f64::from(local_start_x), f64::from(local_row)),
+            );
+            let end = CoordinatedPoint2D::new(
+                coordinate_system.clone(),
+                Vec2D::new(f64::from(local_end_x), f64::from(local_row)),
+            );
+            slices_by_row
+                .entry(local_row)
+                .or_default()
+                .push(AnnotatedSlice::new(Slice::new(&start, &end), local_row));
+        }
+
+        let mut slice_matrix = SliceMatrix::new(image.clone());
+        for (row, slices) in slices_by_row {
+            slice_matrix.add(SliceLine::new(row, slices));
+        }
+        (image, slice_matrix)
     }
 
     fn canonical_pixel_union(snapshots: &[MosaicSnapshot]) -> Vec<(i32, f64, f64)> {
@@ -776,6 +852,43 @@ mod tests {
                 canonical_geometry(&single_tile)
             );
         }
+    }
+
+    #[test]
+    fn billard_takeoff_merged_mosaic_is_connected_when_isolated() {
+        let image = billard_takeoff_first_frame();
+        let surrounding_rectangle = crate::math::Rectangle2D::new(
+            Vec2D::new(0.0, 0.0),
+            Vec2D::new(f64::from(image.width()), f64::from(image.height())),
+        );
+        let params = BasicParams::new(false, 15, 0).with_relative_slice_tiles(0.5, 0.5);
+        let mosaics = deduce_mosaics_par(&image, params, &surrounding_rectangle)
+            .expect("0.5x0.5 mosaic deduction should succeed");
+        let snapshots = snapshot_mosaics(&mosaics, &image);
+        let two_pixel_slice = (165, 950.0, 165.0, 951.0, 165.0, 2.0);
+        let merged_mosaic = snapshots
+            .iter()
+            .find(|mosaic| mosaic.slices.len() > 1 && mosaic.slices.contains(&two_pixel_slice))
+            .expect("0.5x0.5 mosaic should contain the two-pixel slice");
+        assert_eq!(merged_mosaic.absolute_bounds, [174.0, 163.0, 1017.0, 203.0]);
+
+        let (isolated_image, mut isolated_matrix) = isolate_mosaic_snapshot(merged_mosaic, 10);
+        let diagnostic_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../video/billard_first_frame_0p5_merged_mosaic_isolated.png");
+        isolated_image
+            .save_to_file(
+                diagnostic_path
+                    .to_str()
+                    .expect("isolated mosaic path should be UTF-8"),
+            )
+            .expect("isolated mosaic diagnostic image should be saved");
+
+        let connected_mosaics = find_connected_slices(&mut isolated_matrix);
+        assert_eq!(
+            connected_mosaics.len(),
+            1,
+            "the isolated 0.5x0.5 mosaic should form one connected component"
+        );
     }
 
     #[test]
