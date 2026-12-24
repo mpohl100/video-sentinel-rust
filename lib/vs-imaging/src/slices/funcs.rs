@@ -588,6 +588,7 @@ pub(super) fn go_direction(
 ) -> bool {
     if direction == -1 {
         let mut top_line_number = connected_matrix.get_top_line_number();
+        let bottom_line_number = connected_matrix.get_bottom_line_number();
         if top_line_number.is_none() {
             let tl_slice = slice_matrix.get_first_slice();
             if let Some(tl_slice) = tl_slice {
@@ -609,8 +610,12 @@ pub(super) fn go_direction(
                     slice_matrix.remove_slices(&touching_slices);
                     added_something = true;
                     current_line = touching_slices.get_line_number();
-                } else {
-                    break;
+                }
+                else {
+                    match bottom_line_number {
+                        Some(bln) if current_line > bln => break,
+                        _ => break,
+                    }
                 }
             } else {
                 break;
@@ -619,6 +624,7 @@ pub(super) fn go_direction(
         return added_something;
     } else if direction == 1 {
         let mut bottom_line_number = connected_matrix.get_bottom_line_number();
+        let top_line_number = connected_matrix.get_top_line_number();
         if bottom_line_number.is_none() {
             let tl_slice = slice_matrix.get_first_slice();
             if let Some(tl_slice) = tl_slice {
@@ -641,7 +647,10 @@ pub(super) fn go_direction(
                     added_something = true;
                     current_line = touching_slices.get_line_number();
                 } else {
-                    break;
+                    match top_line_number {
+                        Some(tln) if current_line < tln => break,
+                        _ => break,
+                    }
                 }
             } else {
                 break;
