@@ -257,7 +257,8 @@ pub fn deduce_rectangles(mosaics: &[WrappedMosaic]) -> Vec<Rectangle> {
 #[cfg(test)]
 mod tests {
     use super::{
-        calculate_slices_for_tile, deduce_mosaics_par, deduce_rectangles, tile_scan_overlap,
+        calculate_slices_for_tile, deduce_mosaics_for_tile, deduce_mosaics_par,
+        deduce_rectangles, tile_scan_overlap, SliceTile,
     };
     use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
     use crate::mosaics::{WrappedMosaic, WrappedRelativeMosaic};
@@ -1043,6 +1044,148 @@ mod tests {
 
         let connected_mosaics = find_connected_slices(&mut slice_matrix);
         assert_eq!(connected_mosaics.len(), 1);
+    }
+
+    #[test]
+    fn billard_left_half_height_tiles_merge_touching_boundary_mosaics() {
+        let image = billard_takeoff_first_frame();
+        let tile_width = image.width() / 2;
+        let tile_height = image.height() / 2;
+        let tile_height_usize = usize::try_from(tile_height).unwrap();
+        let image_width = usize::try_from(image.width()).unwrap();
+        let image_height = usize::try_from(image.height()).unwrap();
+        let params = BasicParams::new(false, 15, 0).with_relative_slice_tiles(0.5, 0.5);
+        let halo = tile_scan_overlap(params.blur_kernel_size())
+            .saturating_add(2)
+            .saturating_add(usize::try_from(params.blur_kernel_size() / 2).unwrap_or(usize::MAX));
+        let upper_tile = SliceTile {
+            core: Rectangle::new(
+                Vec2D::new(0.0, 0.0),
+                Vec2D::new(f64::from(tile_width), f64::from(tile_height)),
+            ),
+            origin_x: 0,
+            origin_y: 0,
+        };
+        let lower_tile = SliceTile {
+            core: Rectangle::new(
+                Vec2D::new(0.0, f64::from(tile_height)),
+                Vec2D::new(f64::from(tile_width), f64::from(image.height())),
+            ),
+            origin_x: 0,
+            origin_y: tile_height_usize,
+        };
+        let mut upper = deduce_mosaics_for_tile(
+            &image,
+            params,
+            &upper_tile,
+            halo,
+            image_width,
+            image_height,
+        )
+        .expect("upper-left tile mosaic deduction should succeed");
+        let lower = deduce_mosaics_for_tile(
+            &image,
+            params,
+            &lower_tile,
+            halo,
+            image_width,
+            image_height,
+        )
+        .expect("lower-left tile mosaic deduction should succeed");
+
+        let contains_pixels = |mosaic: &WrappedMosaic, pixels: &[(i32, f64)]| {
+            let matrix = mosaic.get_slice_matrix();
+            pixels.iter().all(|&(row, x)| {
+                matrix.get_line(row).is_some_and(|line| {
+                    line.get_slices().iter().any(|slice| {
+                        slice.get_start().get_x() <= x && x <= slice.get_end().get_x()
+                    })
+                })
+            })
+        };
+        let upper_pixel = [(539, 35.0)];
+        let lower_pixels = [(540, 34.0), (540, 35.0), (541, 34.0)];
+        assert!(upper
+            .get_mosaics_touching_down()
+            .iter()
+            .any(|mosaic| contains_pixels(mosaic, &upper_pixel)));
+        assert!(lower
+            .get_mosaics_touching_up()
+            .iter()
+            .any(|mosaic| contains_pixels(mosaic, &lower_pixels)));
+
+        upper
+            .append_down(&lower)
+            .expect("left 0.5x0.5 tile containers should append vertically");
+
+        let merged_pixels = [(539, 35.0), (540, 34.0), (540, 35.0), (541, 34.0)];
+        let merged_mosaics = upper
+            .get_mosaics()
+            .iter()
+            .filter(|mosaic| contains_pixels(mosaic, &merged_pixels))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            merged_mosaics.len(),
+            1,
+            "the touching upper and lower left-tile mosaics should merge into one mosaic"
+        );
+        assert_eq!(merged_mosaics[0].get_area(), 4.0);
+    }
+
+    #[test]
+    fn billard_one_pixel_mosaic_touches_and_merges_with_bottom_three_pixels() {
+        let image = billard_takeoff_first_frame();
+        let make_matrix = |rows: &[(i32, &[(u32, u32)])]| {
+            let mut matrix = SliceMatrix::new(image.clone());
+            for &(row, spans) in rows {
+                let slices = spans
+                    .iter()
+                    .map(|&(start_x, end_x)| {
+                        AnnotatedSlice::new(
+                            Slice::new(
+                                &point(f64::from(start_x), f64::from(row)),
+                                &point(f64::from(end_x), f64::from(row)),
+                            ),
+                            row,
+                        )
+                    })
+                    .collect();
+                matrix.add(SliceLine::new(row, slices));
+            }
+            matrix
+        };
+        let upper = WrappedMosaic::new(make_matrix(&[(539, &[(35, 35)])]));
+        let lower = WrappedMosaic::new(make_matrix(&[
+            (540, &[(34, 35)]),
+            (541, &[(34, 34)]),
+        ]));
+
+        assert_eq!(upper.touching_down(&lower), Ok(true));
+        assert_eq!(upper.try_merge_down(&lower), Ok(true));
+        assert_eq!(upper.get_area(), 4.0);
+
+        let merged_matrix = upper.get_slice_matrix();
+        let merged_slices = merged_matrix
+            .get_slice_lines()
+            .iter()
+            .flat_map(|line| {
+                line.get_slices().iter().map(move |slice| {
+                    (
+                        line.get_line_number(),
+                        slice.get_start().get_x(),
+                        slice.get_end().get_x(),
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            merged_slices,
+            vec![
+                (539, 35.0, 35.0),
+                (540, 34.0, 35.0),
+                (541, 34.0, 34.0),
+            ]
+        );
     }
 
     #[test]
