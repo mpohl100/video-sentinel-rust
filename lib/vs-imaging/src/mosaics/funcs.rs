@@ -396,84 +396,6 @@ mod tests {
         snapshots
     }
 
-    fn mosaic_snapshots_touch(left: &MosaicSnapshot, right: &MosaicSnapshot) -> bool {
-        left.slices.iter().any(|left_slice| {
-            right.slices.iter().any(|right_slice| {
-                left_slice.0.abs_diff(right_slice.0) == 1
-                    && left_slice.1 <= right_slice.3
-                    && right_slice.1 <= left_slice.3
-            })
-        })
-    }
-
-    fn black_white_mosaic_mask(
-        mosaics: &[&MosaicSnapshot],
-        padding: i32,
-    ) -> WrappedRgbImage {
-        let min_x = mosaics
-            .iter()
-            .flat_map(|mosaic| {
-                mosaic
-                    .slices
-                    .iter()
-                    .map(|slice| slice.1.ceil().to_i32().expect("slice x should fit i32"))
-            })
-            .min()
-            .expect("mask should contain slices");
-        let max_x = mosaics
-            .iter()
-            .flat_map(|mosaic| {
-                mosaic
-                    .slices
-                    .iter()
-                    .map(|slice| slice.3.floor().to_i32().expect("slice x should fit i32"))
-            })
-            .max()
-            .expect("mask should contain slices");
-        let min_y = mosaics
-            .iter()
-            .flat_map(|mosaic| mosaic.slices.iter().map(|slice| slice.0))
-            .min()
-            .expect("mask should contain slices");
-        let max_y = mosaics
-            .iter()
-            .flat_map(|mosaic| mosaic.slices.iter().map(|slice| slice.0))
-            .max()
-            .expect("mask should contain slices");
-        let origin_x = min_x - padding;
-        let origin_y = min_y - padding;
-        let width = u32::try_from(max_x - min_x + 1 + 2 * padding)
-            .expect("mask width should be positive");
-        let height = u32::try_from(max_y - min_y + 1 + 2 * padding)
-            .expect("mask height should be positive");
-        let image = WrappedRgbImage::new_with_color(width, height, [255, 255, 255]);
-
-        for mosaic in mosaics {
-            for &(row, start_x, _, end_x, _, _) in &mosaic.slices {
-                let y = u32::try_from(row - origin_y).expect("mask row should be non-negative");
-                let start_x = start_x
-                    .ceil()
-                    .to_i32()
-                    .expect("slice start should fit i32")
-                    - origin_x;
-                let end_x = end_x
-                    .floor()
-                    .to_i32()
-                    .expect("slice end should fit i32")
-                    - origin_x;
-                for x in start_x..=end_x {
-                    image.set_pixel(
-                        u32::try_from(x).expect("mask column should be non-negative"),
-                        y,
-                        [0, 0, 0],
-                    );
-                }
-            }
-        }
-
-        image
-    }
-
     fn assert_snapshot_sets_equal(
         expected: &[MosaicSnapshot],
         actual: &[MosaicSnapshot],
@@ -1225,39 +1147,6 @@ mod tests {
                 .expect("mosaic deduction should succeed");
             snapshot_mosaics(&mosaics, &image)
         });
-
-        let additional_mosaic = snapshots[1]
-            .iter()
-            .filter(|mosaic| {
-                !snapshots[0]
-                    .iter()
-                    .any(|baseline_mosaic| baseline_mosaic.slices == mosaic.slices)
-            })
-            .min_by(|left, right| left.absolute_area.total_cmp(&right.absolute_area))
-            .expect("0.5x0.5 should contain an additional mosaic");
-        let touching_mosaic = snapshots[1]
-            .iter()
-            .filter(|mosaic| {
-                mosaic.slices != additional_mosaic.slices
-                    && mosaic.absolute_area > additional_mosaic.absolute_area
-                    && !snapshots[0]
-                        .iter()
-                        .any(|baseline_mosaic| baseline_mosaic.slices == mosaic.slices)
-                    && mosaic_snapshots_touch(additional_mosaic, mosaic)
-            })
-            .max_by(|left, right| left.absolute_area.total_cmp(&right.absolute_area))
-            .expect("a larger 0.5x0.5-only mosaic should touch the additional mosaic");
-        let diagnostic_image = black_white_mosaic_mask(&[additional_mosaic, touching_mosaic], 8);
-        let diagnostic_directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video");
-        let diagnostic_path =
-            diagnostic_directory.join("billard_first_frame_0p5_touching_mosaics_mask.png");
-        diagnostic_image
-            .save_to_file(
-                diagnostic_path
-                    .to_str()
-                    .expect("mosaic diagnostic path should be UTF-8"),
-            )
-            .expect("mosaic diagnostic mask should be saved");
 
         // Mosaic UUIDs are intentionally fresh for every deduction; all other result fields are captured.
         let baseline_pixels = canonical_pixel_union(&snapshots[0]);
