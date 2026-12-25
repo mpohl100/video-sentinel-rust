@@ -6,16 +6,16 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::slices::{TaggedRatio, Ratio, Tag};
 use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedPoint2D;
+use crate::slices::{Ratio, Tag, TaggedRatio};
 use num_traits::ToPrimitive;
 use opencv::core::{self, Mat, Point, Size, Vec3b, Vector as CvVector};
 use opencv::imgproc;
 use opencv::prelude::*;
-use vs_math2d::math::Vec2D;
 use smallvec::SmallVec;
+use vs_math2d::math::Vec2D;
 
 use super::{
     AnnotatedSlice, BasicParams, GrayPixelReader, PreliminaryAnnotatedSlice, PreliminarySlice,
@@ -843,7 +843,6 @@ pub fn get_overlaps(line1: &SliceLine, line2: &SliceLine) -> SmallVec<[TaggedRat
     }
     overlaps
 }
-
 
 #[cfg(test)]
 mod tile_tests {
