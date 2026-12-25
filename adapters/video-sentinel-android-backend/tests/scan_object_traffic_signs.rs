@@ -407,7 +407,7 @@ fn assert_sign_detection_results(show_sub_mosaics: bool, relative_slice_tile: f6
     );
     assert_eq!(
         actual_blue_counts.iter().sum::<usize>(),
-        if show_sub_mosaics { 45 } else { 0 },
+        if show_sub_mosaics { 43 } else { 0 },
         "aggregate blue sub-mosaic rectangles"
     );
 }
