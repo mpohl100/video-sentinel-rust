@@ -160,7 +160,7 @@ impl SliceLine {
 
     #[must_use]
     pub fn overlaps_in_any_way(&self, other: &SliceLine) -> bool {
-        let overlaps = get_overlaps(&self, other);
+        let overlaps = get_overlaps(self, other);
         overlaps.iter().any(|tagged_ratio| {
             tagged_ratio.left_tag() == Tag::Filled && tagged_ratio.right_tag() == Tag::Filled
         })

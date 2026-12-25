@@ -163,32 +163,26 @@ impl SliceMatrix {
         for line_number in other_first_line_number..=self_last_line_number {
             let self_line = self.get_line(line_number);
             let other_line = other.get_line(line_number);
-            match (self_line, other_line) {
-                (Some(self_line), Some(other_line)) => {
-                    let overlaps = get_overlaps(self_line, other_line);
-                    if overlaps.iter().any(|overlap| {
-                        overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
-                    }) {
-                        return false;
-                    }
+            if let (Some(self_line), Some(other_line)) = (self_line, other_line) {
+                let overlaps = get_overlaps(self_line, other_line);
+                if overlaps.iter().any(|overlap| {
+                    overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
+                }) {
+                    return false;
                 }
-                _ => {}
             }
         }
         // return as soon as an overlap to a previous line is found
         for line_number in other_first_line_number..=self_last_line_number + 2 {
             let self_line = self.get_line(line_number - 1);
             let other_line = other.get_line(line_number);
-            match (self_line, other_line) {
-                (Some(self_line), Some(other_line)) => {
-                    let overlaps = get_overlaps(self_line, other_line);
-                    if overlaps.iter().any(|overlap| {
-                        overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
-                    }) {
-                        return true;
-                    }
+            if let (Some(self_line), Some(other_line)) = (self_line, other_line) {
+                let overlaps = get_overlaps(self_line, other_line);
+                if overlaps.iter().any(|overlap| {
+                    overlap.left_tag() == Tag::Filled && overlap.right_tag() == Tag::Filled
+                }) {
+                    return true;
                 }
-                _ => {}
             }
         }
         false
