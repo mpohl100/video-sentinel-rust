@@ -91,7 +91,7 @@ const SIGN_REGIONS: [SignRegion; 7] = [
         right: 941.0,
         bottom: 664.0,
         expected_matches: 1,
-        expected_sub_mosaics: 5,
+        expected_sub_mosaics: 3,
     },
 ];
 

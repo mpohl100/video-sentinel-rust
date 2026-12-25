@@ -269,23 +269,26 @@ impl MosaicsPerRectangle {
         let left_lines = left.get_slice_lines();
         let right_lines = right.get_slice_lines();
         left_lines.len() == right_lines.len()
-            && left_lines.iter().zip(right_lines).all(|(left_line, right_line)| {
-                left_line.get_line_number() == right_line.get_line_number()
-                    && left_line.get_slices().len() == right_line.get_slices().len()
-                    && left_line
-                        .get_slices()
-                        .iter()
-                        .zip(right_line.get_slices())
-                        .all(|(left_slice, right_slice)| {
-                            let left_slice = left_slice.get_slice();
-                            let right_slice = right_slice.get_slice();
-                            left_slice.get_start().get_x() == right_slice.get_start().get_x()
-                                && left_slice.get_start().get_y()
-                                    == right_slice.get_start().get_y()
-                                && left_slice.get_end().get_x() == right_slice.get_end().get_x()
-                                && left_slice.get_end().get_y() == right_slice.get_end().get_y()
-                        })
-            })
+            && left_lines
+                .iter()
+                .zip(right_lines)
+                .all(|(left_line, right_line)| {
+                    left_line.get_line_number() == right_line.get_line_number()
+                        && left_line.get_slices().len() == right_line.get_slices().len()
+                        && left_line
+                            .get_slices()
+                            .iter()
+                            .zip(right_line.get_slices())
+                            .all(|(left_slice, right_slice)| {
+                                let left_slice = left_slice.get_slice();
+                                let right_slice = right_slice.get_slice();
+                                left_slice.get_start().get_x() == right_slice.get_start().get_x()
+                                    && left_slice.get_start().get_y()
+                                        == right_slice.get_start().get_y()
+                                    && left_slice.get_end().get_x() == right_slice.get_end().get_x()
+                                    && left_slice.get_end().get_y() == right_slice.get_end().get_y()
+                            })
+                })
     }
 
     fn mosaics_excluding(&self, excluded: &[usize]) -> Vec<WrappedMosaic> {

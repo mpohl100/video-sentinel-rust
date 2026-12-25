@@ -221,12 +221,7 @@ pub fn deduce_mosaics_par(
         .get_mosaics()
         .iter()
         .filter(|mosaic| mosaic.get_area() > params.min_area())
-        .map(|mosaic| {
-            WrappedRelativeMosaic::new(
-                mosaic.clone(),
-                surrounding_rectangle.clone(),
-            )
-        })
+        .map(|mosaic| WrappedRelativeMosaic::new(mosaic.clone(), surrounding_rectangle.clone()))
         .collect::<Vec<_>>();
     Ok(wrapped_relative_mosaics)
 }
@@ -257,8 +252,8 @@ pub fn deduce_rectangles(mosaics: &[WrappedMosaic]) -> Vec<Rectangle> {
 #[cfg(test)]
 mod tests {
     use super::{
-        calculate_slices_for_tile, deduce_mosaics_for_tile, deduce_mosaics_par,
-        deduce_rectangles, tile_scan_overlap, SliceTile,
+        SliceTile, calculate_slices_for_tile, deduce_mosaics_for_tile, deduce_mosaics_par,
+        deduce_rectangles, tile_scan_overlap,
     };
     use crate::math::{AnonymizedCoordinateSystem, CoordinateSystem2D, CoordinatedPoint2D};
     use crate::mosaics::{WrappedMosaic, WrappedRelativeMosaic};
@@ -996,45 +991,37 @@ mod tests {
             origin_x: 0,
             origin_y: tile_height_usize,
         };
-        let mut upper = deduce_mosaics_for_tile(
-            &image,
-            params,
-            &upper_tile,
-            halo,
-            image_width,
-            image_height,
-        )
-        .expect("upper-left tile mosaic deduction should succeed");
-        let lower = deduce_mosaics_for_tile(
-            &image,
-            params,
-            &lower_tile,
-            halo,
-            image_width,
-            image_height,
-        )
-        .expect("lower-left tile mosaic deduction should succeed");
+        let mut upper =
+            deduce_mosaics_for_tile(&image, params, &upper_tile, halo, image_width, image_height)
+                .expect("upper-left tile mosaic deduction should succeed");
+        let lower =
+            deduce_mosaics_for_tile(&image, params, &lower_tile, halo, image_width, image_height)
+                .expect("lower-left tile mosaic deduction should succeed");
 
         let contains_pixels = |mosaic: &WrappedMosaic, pixels: &[(i32, f64)]| {
             let matrix = mosaic.get_slice_matrix();
             pixels.iter().all(|&(row, x)| {
                 matrix.get_line(row).is_some_and(|line| {
-                    line.get_slices().iter().any(|slice| {
-                        slice.get_start().get_x() <= x && x <= slice.get_end().get_x()
-                    })
+                    line.get_slices()
+                        .iter()
+                        .any(|slice| slice.get_start().get_x() <= x && x <= slice.get_end().get_x())
                 })
             })
         };
         let upper_pixel = [(539, 35.0)];
         let lower_pixels = [(540, 34.0), (540, 35.0), (541, 34.0)];
-        assert!(upper
-            .get_mosaics_touching_down()
-            .iter()
-            .any(|mosaic| contains_pixels(mosaic, &upper_pixel)));
-        assert!(lower
-            .get_mosaics_touching_up()
-            .iter()
-            .any(|mosaic| contains_pixels(mosaic, &lower_pixels)));
+        assert!(
+            upper
+                .get_mosaics_touching_down()
+                .iter()
+                .any(|mosaic| contains_pixels(mosaic, &upper_pixel))
+        );
+        assert!(
+            lower
+                .get_mosaics_touching_up()
+                .iter()
+                .any(|mosaic| contains_pixels(mosaic, &lower_pixels))
+        );
 
         upper
             .append_down(&lower)
@@ -1077,10 +1064,7 @@ mod tests {
             matrix
         };
         let upper = WrappedMosaic::new(make_matrix(&[(539, &[(35, 35)])]));
-        let lower = WrappedMosaic::new(make_matrix(&[
-            (540, &[(34, 35)]),
-            (541, &[(34, 34)]),
-        ]));
+        let lower = WrappedMosaic::new(make_matrix(&[(540, &[(34, 35)]), (541, &[(34, 34)])]));
 
         assert_eq!(upper.touching_down(&lower), Ok(true));
         assert_eq!(upper.try_merge_down(&lower), Ok(true));
@@ -1102,11 +1086,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             merged_slices,
-            vec![
-                (539, 35.0, 35.0),
-                (540, 34.0, 35.0),
-                (541, 34.0, 34.0),
-            ]
+            vec![(539, 35.0, 35.0), (540, 34.0, 35.0), (541, 34.0, 34.0),]
         );
     }
 
