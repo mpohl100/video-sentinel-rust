@@ -265,6 +265,10 @@ impl MosaicsPerRectangle {
         Ok(canonical)
     }
 
+    fn same_coordinate(left: f64, right: f64) -> bool {
+        left.partial_cmp(&right) == Some(std::cmp::Ordering::Equal)
+    }
+
     fn same_slice_geometry(left: &SliceMatrix, right: &SliceMatrix) -> bool {
         let left_lines = left.get_slice_lines();
         let right_lines = right.get_slice_lines();
@@ -282,11 +286,19 @@ impl MosaicsPerRectangle {
                             .all(|(left_slice, right_slice)| {
                                 let left_slice = left_slice.get_slice();
                                 let right_slice = right_slice.get_slice();
-                                left_slice.get_start().get_x() == right_slice.get_start().get_x()
-                                    && left_slice.get_start().get_y()
-                                        == right_slice.get_start().get_y()
-                                    && left_slice.get_end().get_x() == right_slice.get_end().get_x()
-                                    && left_slice.get_end().get_y() == right_slice.get_end().get_y()
+                                Self::same_coordinate(
+                                    left_slice.get_start().get_x(),
+                                    right_slice.get_start().get_x(),
+                                ) && Self::same_coordinate(
+                                    left_slice.get_start().get_y(),
+                                    right_slice.get_start().get_y(),
+                                ) && Self::same_coordinate(
+                                    left_slice.get_end().get_x(),
+                                    right_slice.get_end().get_x(),
+                                ) && Self::same_coordinate(
+                                    left_slice.get_end().get_y(),
+                                    right_slice.get_end().get_y(),
+                                )
                             })
                 })
     }

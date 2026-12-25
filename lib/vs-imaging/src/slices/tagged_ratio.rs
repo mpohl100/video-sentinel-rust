@@ -16,6 +16,7 @@ pub struct TaggedRatio {
 }
 
 impl TaggedRatio {
+    #[must_use]
     pub fn new(ratio: Ratio, left_tag: Tag, right_tag: Tag) -> Self {
         Self {
             ratio,
@@ -24,14 +25,17 @@ impl TaggedRatio {
         }
     }
 
+    #[must_use]
     pub fn ratio(&self) -> &Ratio {
         &self.ratio
     }
 
+    #[must_use]
     pub fn left_tag(&self) -> Tag {
         self.left_tag
     }
 
+    #[must_use]
     pub fn right_tag(&self) -> Tag {
         self.right_tag
     }

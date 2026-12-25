@@ -13,14 +13,17 @@ pub struct Ratio {
 }
 
 impl Ratio {
+    #[must_use]
     pub fn new(from: f64, to: f64) -> Self {
         Self { from, to }
     }
 
+    #[must_use]
     pub fn from(&self) -> f64 {
         self.from
     }
 
+    #[must_use]
     pub fn to(&self) -> f64 {
         self.to
     }

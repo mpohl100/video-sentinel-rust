@@ -661,10 +661,7 @@ pub(super) fn go_direction(
         }
         let mut added_something = false;
         let mut current_line = top_line_number.expect("Did not find a top line number");
-        loop {
-            let Some(line) = connected_matrix.get_line(current_line) else {
-                break;
-            };
+        while let Some(line) = connected_matrix.get_line(current_line) {
             let touching_slices = slice_matrix.find_touching_slices(line, -1);
             trace_connected_slice_step(-1, current_line, touching_slices.as_ref());
             if let Some(touching_slices) = touching_slices {
@@ -698,10 +695,7 @@ pub(super) fn go_direction(
         }
         let mut added_something = false;
         let mut current_line = bottom_line_number.expect("Did not find a bottom line number");
-        loop {
-            let Some(line) = connected_matrix.get_line(current_line) else {
-                break;
-            };
+        while let Some(line) = connected_matrix.get_line(current_line) {
             let touching_slices = slice_matrix.find_touching_slices(line, 1);
             trace_connected_slice_step(1, current_line, touching_slices.as_ref());
             if let Some(touching_slices) = touching_slices {
