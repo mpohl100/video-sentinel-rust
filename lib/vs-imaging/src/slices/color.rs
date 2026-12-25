@@ -746,17 +746,17 @@ mod tests {
             slice_line(0, &[(0.0, 6.0)]),
             slice_line(1, &[(0.0, 5.0)]),
         ]);
-        let boundary_only = slice_matrix(vec![
+        let boundary_forbidden = slice_matrix(vec![
             slice_line(1, &[(5.0, 10.0)]),
             slice_line(2, &[(5.0, 10.0)]),
         ]);
-        let also_allowed = slice_matrix(vec![
+        let also_forbidden = slice_matrix(vec![
             slice_line(1, &[(5.0, 10.0)]),
             slice_line(2, &[(3.0, 8.0)]),
         ]);
 
-        assert!(self_matrix.touching_down(&boundary_only));
-        assert!(self_matrix.touching_down(&also_allowed));
+        assert!(!self_matrix.touching_down(&boundary_forbidden));
+        assert!(!self_matrix.touching_down(&also_forbidden));
     }
 
     #[test]
@@ -778,7 +778,7 @@ mod tests {
                 .iter()
                 .map(SliceLine::get_line_number)
                 .collect::<Vec<_>>(),
-            [0, 1]
+            [0, 1, 2]
         );
         assert_eq!(lines[1].get_slices().len(), 1);
         assert_float_eq(lines[1].get_slices()[0].get_start().get_x(), 0.0);
