@@ -688,21 +688,21 @@ mod tests {
         let mosaics = frame_result.mosaics;
 
         assert_eq!(mosaics.len(), 1);
-        assert_eq!(mosaics[0].slice_matrix.len(), 16);
-        assert_eq!(mosaics[0].slice_matrix.first().unwrap().line_number, 0);
-        assert_eq!(mosaics[0].slice_matrix.last().unwrap().line_number, 15);
-        assert_eq!(mosaics[0].slice_matrix[0].slices[0].start.x, 0.0);
-        assert_eq!(mosaics[0].slice_matrix[0].slices[0].end.x, 15.0);
+        assert_eq!(mosaics[0].slice_matrix.len(), 12);
+        assert_eq!(mosaics[0].slice_matrix.first().unwrap().line_number, 2);
+        assert_eq!(mosaics[0].slice_matrix.last().unwrap().line_number, 13);
+        assert_eq!(mosaics[0].slice_matrix[0].slices[0].start.x, 2.0);
+        assert_eq!(mosaics[0].slice_matrix[0].slices[0].end.x, 13.0);
         let ascii_art = mosaics[0]
             .ascii_art
             .as_ref()
             .expect("ASCII art should be enabled");
-        assert_eq!(ascii_art.ascii_str.lines().count(), 16);
+        assert_eq!(ascii_art.ascii_str.lines().count(), 12);
         assert!(
             ascii_art
                 .ascii_str
                 .lines()
-                .all(|row| row == "aaaaaaaaaaaaaaaa")
+                .all(|row| row == "aaaaaaaaaaaa")
         );
         assert_eq!(
             ascii_art.color_map.get(&'a'),
