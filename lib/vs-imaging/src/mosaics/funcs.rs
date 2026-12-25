@@ -395,6 +395,84 @@ mod tests {
         snapshots
     }
 
+    fn mosaic_snapshots_touch(left: &MosaicSnapshot, right: &MosaicSnapshot) -> bool {
+        left.slices.iter().any(|left_slice| {
+            right.slices.iter().any(|right_slice| {
+                left_slice.0.abs_diff(right_slice.0) == 1
+                    && left_slice.1 <= right_slice.3
+                    && right_slice.1 <= left_slice.3
+            })
+        })
+    }
+
+    fn black_white_mosaic_mask(
+        mosaics: &[&MosaicSnapshot],
+        padding: i32,
+    ) -> WrappedRgbImage {
+        let min_x = mosaics
+            .iter()
+            .flat_map(|mosaic| {
+                mosaic
+                    .slices
+                    .iter()
+                    .map(|slice| slice.1.ceil().to_i32().expect("slice x should fit i32"))
+            })
+            .min()
+            .expect("mask should contain slices");
+        let max_x = mosaics
+            .iter()
+            .flat_map(|mosaic| {
+                mosaic
+                    .slices
+                    .iter()
+                    .map(|slice| slice.3.floor().to_i32().expect("slice x should fit i32"))
+            })
+            .max()
+            .expect("mask should contain slices");
+        let min_y = mosaics
+            .iter()
+            .flat_map(|mosaic| mosaic.slices.iter().map(|slice| slice.0))
+            .min()
+            .expect("mask should contain slices");
+        let max_y = mosaics
+            .iter()
+            .flat_map(|mosaic| mosaic.slices.iter().map(|slice| slice.0))
+            .max()
+            .expect("mask should contain slices");
+        let origin_x = min_x - padding;
+        let origin_y = min_y - padding;
+        let width = u32::try_from(max_x - min_x + 1 + 2 * padding)
+            .expect("mask width should be positive");
+        let height = u32::try_from(max_y - min_y + 1 + 2 * padding)
+            .expect("mask height should be positive");
+        let image = WrappedRgbImage::new_with_color(width, height, [255, 255, 255]);
+
+        for mosaic in mosaics {
+            for &(row, start_x, _, end_x, _, _) in &mosaic.slices {
+                let y = u32::try_from(row - origin_y).expect("mask row should be non-negative");
+                let start_x = start_x
+                    .ceil()
+                    .to_i32()
+                    .expect("slice start should fit i32")
+                    - origin_x;
+                let end_x = end_x
+                    .floor()
+                    .to_i32()
+                    .expect("slice end should fit i32")
+                    - origin_x;
+                for x in start_x..=end_x {
+                    image.set_pixel(
+                        u32::try_from(x).expect("mask column should be non-negative"),
+                        y,
+                        [0, 0, 0],
+                    );
+                }
+            }
+        }
+
+        image
+    }
+
     fn assert_snapshot_sets_equal(
         expected: &[MosaicSnapshot],
         actual: &[MosaicSnapshot],
@@ -486,30 +564,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    fn slice_mask_image(snapshots: &[MosaicSnapshot], width: u32, height: u32) -> WrappedRgbImage {
-        let image = WrappedRgbImage::new_with_color(width, height, [255, 255, 255]);
-        for snapshot in snapshots {
-            for &(row, start_x, _, end_x, _, _) in &snapshot.slices {
-                let y = row.to_u32().expect("slice row should be non-negative");
-                let start_x = start_x
-                    .ceil()
-                    .to_u32()
-                    .expect("slice start should be non-negative");
-                let end_x = end_x
-                    .floor()
-                    .to_u32()
-                    .expect("slice end should be non-negative");
-                if y >= height || start_x > end_x {
-                    continue;
-                }
-                for x in start_x..=end_x.min(width.saturating_sub(1)) {
-                    image.set_pixel(x, y, [0, 0, 0]);
-                }
-            }
-        }
-        image
     }
 
     fn isolate_mosaic_snapshot(
@@ -968,6 +1022,20 @@ mod tests {
             slice_lines.push(SliceLine::new(row, slices));
         }
 
+        let diagnostic_directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video");
+        for extension in ["png", "jpg"] {
+            let diagnostic_path = diagnostic_directory.join(format!(
+                "billard_first_frame_0p5_hardcoded_mosaic_mask.{extension}"
+            ));
+            image
+                .save_to_file(
+                    diagnostic_path
+                        .to_str()
+                        .expect("hardcoded mosaic mask path should be UTF-8"),
+                )
+                .expect("hardcoded mosaic mask should be saved");
+        }
+
         let mut slice_matrix = SliceMatrix::new(image);
         for line in slice_lines {
             slice_matrix.add(line);
@@ -1015,137 +1083,38 @@ mod tests {
             snapshot_mosaics(&mosaics, &image)
         });
 
-        let two_pixel_mosaic = snapshots[0]
+        let additional_mosaic = snapshots[1]
             .iter()
-            .find(|mosaic| mosaic.absolute_bounds == [950.0, 165.0, 951.0, 165.0])
-            .expect("two-pixel mosaic should exist in the 1x1 scan");
-        let padded_outline = |bounds: [f64; 4]| {
-            (
-                (
-                    bounds[0]
-                        .floor()
-                        .to_i32()
-                        .expect("mosaic bound should fit i32")
-                        - 1,
-                    bounds[1]
-                        .floor()
-                        .to_i32()
-                        .expect("mosaic bound should fit i32")
-                        - 1,
-                ),
-                (
-                    bounds[2]
-                        .ceil()
-                        .to_i32()
-                        .expect("mosaic bound should fit i32")
-                        + 1,
-                    bounds[3]
-                        .ceil()
-                        .to_i32()
-                        .expect("mosaic bound should fit i32")
-                        + 1,
-                ),
-            )
-        };
-        let target_outline = padded_outline(two_pixel_mosaic.absolute_bounds);
-        let swallowed_mosaic = snapshots[1]
+            .filter(|mosaic| {
+                !snapshots[0]
+                    .iter()
+                    .any(|baseline_mosaic| baseline_mosaic.slices == mosaic.slices)
+            })
+            .min_by(|left, right| left.absolute_area.total_cmp(&right.absolute_area))
+            .expect("0.5x0.5 should contain an additional mosaic");
+        let touching_mosaic = snapshots[1]
             .iter()
-            .find(|mosaic| {
-                mosaic.slices.len() > two_pixel_mosaic.slices.len()
-                    && two_pixel_mosaic
-                        .slices
+            .filter(|mosaic| {
+                mosaic.slices != additional_mosaic.slices
+                    && mosaic.absolute_area > additional_mosaic.absolute_area
+                    && !snapshots[0]
                         .iter()
-                        .all(|slice| mosaic.slices.contains(slice))
+                        .any(|baseline_mosaic| baseline_mosaic.slices == mosaic.slices)
+                    && mosaic_snapshots_touch(additional_mosaic, mosaic)
             })
-            .expect("0.5x0.5 mosaic should contain the two-pixel mosaic's slice");
-        let swallowed_outline = padded_outline(swallowed_mosaic.absolute_bounds);
-        let diagnostic_images = tile_configurations
-            .iter()
-            .enumerate()
-            .map(|(index, _)| {
-                let diagnostic_image =
-                    slice_mask_image(&snapshots[index], image.width(), image.height());
-                diagnostic_image.draw_rectangle_outline(
-                    target_outline.0,
-                    target_outline.1,
-                    [255, 0, 0],
-                );
-                diagnostic_image
-            })
-            .collect::<Vec<_>>();
+            .max_by(|left, right| left.absolute_area.total_cmp(&right.absolute_area))
+            .expect("a larger 0.5x0.5-only mosaic should touch the additional mosaic");
+        let diagnostic_image = black_white_mosaic_mask(&[additional_mosaic, touching_mosaic], 8);
         let diagnostic_directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../video");
-        let diagnostic_paths = tile_configurations
-            .iter()
-            .map(|(_, _, tile_name)| {
-                diagnostic_directory.join(format!(
-                    "billard_first_frame_slice_mask_tiles_{tile_name}.png"
-                ))
-            })
-            .collect::<Vec<_>>();
-        for (diagnostic_image, path) in diagnostic_images.iter().zip(&diagnostic_paths) {
-            diagnostic_image
-                .save_to_file(path.to_str().expect("diagnostic path should be UTF-8"))
-                .expect("slice mask diagnostic image should be saved");
-        }
-        let annotated_path = diagnostic_directory
-            .join("billard_first_frame_slice_mask_tiles_0p5x0p5_merged_mosaic_outline.png");
-        let annotated_image = slice_mask_image(&snapshots[1], image.width(), image.height());
-        annotated_image.draw_rectangle_outline(target_outline.0, target_outline.1, [255, 0, 0]);
-        annotated_image.draw_rectangle_outline(
-            swallowed_outline.0,
-            swallowed_outline.1,
-            [0, 255, 0],
-        );
-        annotated_image
+        let diagnostic_path =
+            diagnostic_directory.join("billard_first_frame_0p5_touching_mosaics_mask.png");
+        diagnostic_image
             .save_to_file(
-                annotated_path
+                diagnostic_path
                     .to_str()
-                    .expect("annotated diagnostic path should be UTF-8"),
+                    .expect("mosaic diagnostic path should be UTF-8"),
             )
-            .expect("annotated 0.5x0.5 diagnostic image should be saved");
-        let annotated_image = WrappedRgbImage::from_file(
-            annotated_path
-                .to_str()
-                .expect("annotated diagnostic path should be UTF-8"),
-        )
-        .expect("annotated diagnostic image should be readable");
-        assert_eq!(
-            annotated_image.get_pixel(
-                u32::try_from(target_outline.0.0).expect("red outline x should be non-negative"),
-                u32::try_from(target_outline.0.1).expect("red outline y should be non-negative"),
-            ),
-            [255, 0, 0],
-            "annotated image should retain the red outline around the two-pixel mosaic"
-        );
-        assert_eq!(
-            annotated_image.get_pixel(
-                u32::try_from(swallowed_outline.0.0)
-                    .expect("green outline x should be non-negative"),
-                u32::try_from(swallowed_outline.0.1)
-                    .expect("green outline y should be non-negative"),
-            ),
-            [0, 255, 0],
-            "annotated image should show the green outline around the swallowing mosaic"
-        );
-        let baseline_pixels = WrappedRgbImage::from_file(
-            diagnostic_paths[0]
-                .to_str()
-                .expect("diagnostic path should be UTF-8"),
-        )
-        .expect("baseline diagnostic image should be readable")
-        .rgb_data()
-        .expect("baseline diagnostic pixels should be readable");
-        for ((_, _, tile_name), path) in tile_configurations.iter().zip(&diagnostic_paths).skip(1) {
-            let diagnostic_pixels =
-                WrappedRgbImage::from_file(path.to_str().expect("diagnostic path should be UTF-8"))
-                    .expect("diagnostic image should be readable")
-                    .rgb_data()
-                    .expect("diagnostic pixels should be readable");
-            assert_eq!(
-                baseline_pixels, diagnostic_pixels,
-                "slice mask differs for tile configuration {tile_name}"
-            );
-        }
+            .expect("mosaic diagnostic mask should be saved");
 
         // Mosaic UUIDs are intentionally fresh for every deduction; all other result fields are captured.
         let baseline_pixels = canonical_pixel_union(&snapshots[0]);
