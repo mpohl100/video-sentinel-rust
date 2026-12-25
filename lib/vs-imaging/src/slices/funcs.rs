@@ -808,14 +808,14 @@ pub fn get_overlaps(line1: &SliceLine, line2: &SliceLine) -> SmallVec<[TaggedRat
     let mut overlaps: SmallVec<[TaggedRatio; 16]> = SmallVec::with_capacity(16);
     let mut interesting_points: SmallVec<[f64; 16]> = SmallVec::with_capacity(16);
     interesting_points.push(0.0);
-    interesting_points.push(1.0);
+    interesting_points.push(20000.0);
     for slice in line1.slices() {
         interesting_points.push(slice.get_start().get_x());
-        interesting_points.push(slice.get_end().get_x());
+        interesting_points.push(slice.get_end().get_x() + 1.0);
     }
     for slice in line2.slices() {
         interesting_points.push(slice.get_start().get_x());
-        interesting_points.push(slice.get_end().get_x());
+        interesting_points.push(slice.get_end().get_x() + 1.0);
     }
     interesting_points.sort_by(|a, b| a.partial_cmp(b).unwrap());
     for i in 0..interesting_points.len() - 1 {
@@ -827,7 +827,7 @@ pub fn get_overlaps(line1: &SliceLine, line2: &SliceLine) -> SmallVec<[TaggedRat
         let current_midpoint = f64::midpoint(from, to);
         let pred = |slice: &AnnotatedSlice| {
             slice.get_start().get_x() <= current_midpoint
-                && slice.get_end().get_x() >= current_midpoint
+                && (slice.get_end().get_x() + 1.0) >= current_midpoint
         };
         let lit = line1.slices().iter().find(|&slice| pred(slice));
         let rit = line2.slices().iter().find(|&slice| pred(slice));

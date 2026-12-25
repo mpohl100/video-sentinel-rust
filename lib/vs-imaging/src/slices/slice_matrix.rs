@@ -176,7 +176,7 @@ impl SliceMatrix {
             }
         }
         // return as soon as an overlap to a previous line is found
-        for line_number in other_first_line_number..=self_last_line_number + 1 {
+        for line_number in other_first_line_number..=self_last_line_number + 2 {
             let self_line = self.get_line(line_number - 1);
             let other_line = other.get_line(line_number);
             match (self_line, other_line) {
