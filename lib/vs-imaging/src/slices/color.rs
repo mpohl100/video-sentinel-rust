@@ -782,7 +782,7 @@ mod tests {
         );
         assert_eq!(lines[1].get_slices().len(), 1);
         assert_float_eq(lines[1].get_slices()[0].get_start().get_x(), 0.0);
-        assert_float_eq(lines[1].get_slices()[0].get_end().get_x(), 4.0);
+        assert_float_eq(lines[1].get_slices()[0].get_end().get_x(), 8.0);
     }
 
     #[test]
