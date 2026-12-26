@@ -6,7 +6,7 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::slices::Rectangle;
+use crate::slices::{Rectangle, SliceMatrix, find_connected_slices};
 
 use super::{Graph, WrappedMosaic};
 
@@ -151,10 +151,27 @@ impl MosaicsPerRectangle {
                 }
             }
         }
-        let connected_mosaics = Self::merge_graph_components(&primary, &secondary, &graph)?;
+        let unchanged_mosaics = graph
+            .find_subgraphs()
+            .into_iter()
+            .filter_map(|component| {
+                (component.len() == 1).then(|| {
+                    let index = component[0];
+                    if index < primary.len() {
+                        primary[index].clone()
+                    } else {
+                        secondary[index - primary.len()].clone()
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        let connected_mosaics =
+            Self::merge_connected_graph_components(&primary, &secondary, &graph)?;
+        let connected_mosaics = Self::canonicalize_mosaics(connected_mosaics)?;
         let mut mosaics = self.mosaics_excluding(&self.touching_down);
         mosaics.extend(other.mosaics_excluding(&other.touching_up));
         mosaics.extend(connected_mosaics);
+        mosaics.extend(unchanged_mosaics);
 
         self.rectangle = Rectangle::new(
             this_top_left,
@@ -192,6 +209,98 @@ impl MosaicsPerRectangle {
                 Ok(merged)
             })
             .collect()
+    }
+
+    fn merge_connected_graph_components(
+        primary: &[WrappedMosaic],
+        secondary: &[WrappedMosaic],
+        graph: &Graph,
+    ) -> Result<Vec<WrappedMosaic>, String> {
+        let inputs = primary.iter().chain(secondary).cloned().collect::<Vec<_>>();
+        graph
+            .find_subgraphs()
+            .into_iter()
+            .filter(|component| component.len() > 1)
+            .map(|component| {
+                let (&first_index, remaining) = component
+                    .split_first()
+                    .expect("connected graph components are non-empty");
+                let merged = inputs[first_index].clone();
+                for &index in remaining {
+                    merged.merge_all_slices(&inputs[index])?;
+                }
+                Ok(merged)
+            })
+            .collect()
+    }
+
+    fn canonicalize_mosaics(mosaics: Vec<WrappedMosaic>) -> Result<Vec<WrappedMosaic>, String> {
+        let mut empty_mosaics = Vec::new();
+        let mut originals = Vec::new();
+        for mosaic in mosaics {
+            let matrix = mosaic.get_slice_matrix();
+            if matrix.get_mass() <= 0.0 {
+                empty_mosaics.push(mosaic);
+            } else {
+                originals.push((mosaic, matrix));
+            }
+        }
+
+        let Some((_, first_matrix)) = originals.first() else {
+            return Ok(empty_mosaics);
+        };
+        let mut union = first_matrix.clone();
+        for (_, matrix) in originals.iter().skip(1) {
+            union.merge_slice_matrix_as_union(matrix.clone())?;
+        }
+
+        let mut canonical = empty_mosaics;
+        for component in find_connected_slices(&mut union) {
+            let existing = originals
+                .iter()
+                .find(|(_, matrix)| Self::same_slice_geometry(matrix, &component))
+                .map(|(mosaic, _)| mosaic.clone());
+            canonical.push(existing.unwrap_or_else(|| WrappedMosaic::new_unexpanded(component)));
+        }
+        Ok(canonical)
+    }
+
+    fn same_coordinate(left: f64, right: f64) -> bool {
+        left.partial_cmp(&right) == Some(std::cmp::Ordering::Equal)
+    }
+
+    fn same_slice_geometry(left: &SliceMatrix, right: &SliceMatrix) -> bool {
+        let left_lines = left.get_slice_lines();
+        let right_lines = right.get_slice_lines();
+        left_lines.len() == right_lines.len()
+            && left_lines
+                .iter()
+                .zip(right_lines)
+                .all(|(left_line, right_line)| {
+                    left_line.get_line_number() == right_line.get_line_number()
+                        && left_line.get_slices().len() == right_line.get_slices().len()
+                        && left_line
+                            .get_slices()
+                            .iter()
+                            .zip(right_line.get_slices())
+                            .all(|(left_slice, right_slice)| {
+                                let left_slice = left_slice.get_slice();
+                                let right_slice = right_slice.get_slice();
+                                Self::same_coordinate(
+                                    left_slice.get_start().get_x(),
+                                    right_slice.get_start().get_x(),
+                                ) && Self::same_coordinate(
+                                    left_slice.get_start().get_y(),
+                                    right_slice.get_start().get_y(),
+                                ) && Self::same_coordinate(
+                                    left_slice.get_end().get_x(),
+                                    right_slice.get_end().get_x(),
+                                ) && Self::same_coordinate(
+                                    left_slice.get_end().get_y(),
+                                    right_slice.get_end().get_y(),
+                                )
+                            })
+                })
     }
 
     fn mosaics_excluding(&self, excluded: &[usize]) -> Vec<WrappedMosaic> {

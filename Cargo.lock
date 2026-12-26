@@ -9826,6 +9826,7 @@ dependencies = [
  "num-traits",
  "opencv",
  "rayon",
+ "smallvec 1.16.6",
  "uuid 1.28.0",
  "vs-math2d",
  "vs-math3d",

@@ -9,10 +9,12 @@
 use crate::math::AnonymizedCoordinateSystem;
 use crate::math::CoordinateSystem2D;
 use crate::math::CoordinatedPoint2D;
+use crate::slices::{Ratio, Tag, TaggedRatio};
 use num_traits::ToPrimitive;
 use opencv::core::{self, Mat, Point, Size, Vec3b, Vector as CvVector};
 use opencv::imgproc;
 use opencv::prelude::*;
+use smallvec::SmallVec;
 use vs_math2d::math::Vec2D;
 
 use super::{
@@ -579,6 +581,67 @@ pub fn calculate_slices_from_mask(
     Ok(slice_matrix)
 }
 
+fn connected_slice_trace_enabled() -> bool {
+    std::env::var_os("VS_TRACE_CONNECTED_SLICES").is_some()
+}
+
+fn connected_slice_summary(slice_matrix: &SliceMatrix) -> Vec<(i32, Vec<(f64, f64)>)> {
+    slice_matrix
+        .get_slice_lines()
+        .iter()
+        .map(|line| {
+            (
+                line.get_line_number(),
+                line.get_slices()
+                    .iter()
+                    .map(|slice| (slice.get_start().get_x(), slice.get_end().get_x()))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+fn trace_connected_slice_step(
+    direction: i32,
+    current_line: i32,
+    touching_line: Option<&SliceLine>,
+) {
+    if connected_slice_trace_enabled() {
+        let direction_name = if direction == -1 { "down" } else { "up" };
+        let target_line = if direction == -1 {
+            current_line.saturating_add(1)
+        } else {
+            current_line.saturating_sub(1)
+        };
+        let touching_summary = touching_line.map(|line| {
+            (
+                line.get_line_number(),
+                line.get_slices()
+                    .iter()
+                    .map(|slice| (slice.get_start().get_x(), slice.get_end().get_x()))
+                    .collect::<Vec<_>>(),
+            )
+        });
+        eprintln!(
+            "[find_connected_slices] {direction_name} from row {current_line} to row {target_line}: {touching_summary:?}"
+        );
+    }
+}
+
+fn trace_connected_slice_state(
+    stage: &str,
+    connected_matrix: &SliceMatrix,
+    remaining_matrix: &SliceMatrix,
+) {
+    if connected_slice_trace_enabled() {
+        eprintln!(
+            "[find_connected_slices] {stage}; connected={:?}; remaining={:?}",
+            connected_slice_summary(connected_matrix),
+            connected_slice_summary(remaining_matrix),
+        );
+    }
+}
+
 pub(super) fn go_direction(
     slice_matrix: &mut SliceMatrix,
     connected_matrix: &mut SliceMatrix,
@@ -598,18 +661,21 @@ pub(super) fn go_direction(
         }
         let mut added_something = false;
         let mut current_line = top_line_number.expect("Did not find a top line number");
-        loop {
-            let next_line = connected_matrix.get_line(current_line);
-            if let Some(line) = next_line {
-                let touching_slices = slice_matrix.find_touching_slices(line, -1);
-                if let Some(touching_slices) = touching_slices {
-                    connected_matrix.add_slices(touching_slices.clone());
-                    slice_matrix.remove_slices(&touching_slices);
-                    added_something = true;
-                    current_line = touching_slices.get_line_number();
-                } else {
-                    break;
-                }
+        while let Some(line) = connected_matrix.get_line(current_line) {
+            let touching_slices = slice_matrix.find_touching_slices(line, -1);
+            trace_connected_slice_step(-1, current_line, touching_slices.as_ref());
+            if let Some(touching_slices) = touching_slices {
+                connected_matrix.add_slices(touching_slices.clone());
+                slice_matrix.remove_slices(&touching_slices);
+                added_something = true;
+            }
+            let next_line = connected_matrix
+                .get_slice_lines()
+                .iter()
+                .map(SliceLine::get_line_number)
+                .find(|&line_number| line_number > current_line);
+            if let Some(next_line) = next_line {
+                current_line = next_line;
             } else {
                 break;
             }
@@ -629,18 +695,22 @@ pub(super) fn go_direction(
         }
         let mut added_something = false;
         let mut current_line = bottom_line_number.expect("Did not find a bottom line number");
-        loop {
-            let next_line = connected_matrix.get_line(current_line);
-            if let Some(line) = next_line {
-                let touching_slices = slice_matrix.find_touching_slices(line, 1);
-                if let Some(touching_slices) = touching_slices {
-                    connected_matrix.add_slices(touching_slices.clone());
-                    slice_matrix.remove_slices(&touching_slices);
-                    added_something = true;
-                    current_line = touching_slices.get_line_number();
-                } else {
-                    break;
-                }
+        while let Some(line) = connected_matrix.get_line(current_line) {
+            let touching_slices = slice_matrix.find_touching_slices(line, 1);
+            trace_connected_slice_step(1, current_line, touching_slices.as_ref());
+            if let Some(touching_slices) = touching_slices {
+                connected_matrix.add_slices(touching_slices.clone());
+                slice_matrix.remove_slices(&touching_slices);
+                added_something = true;
+            }
+            let next_line = connected_matrix
+                .get_slice_lines()
+                .iter()
+                .rev()
+                .map(SliceLine::get_line_number)
+                .find(|&line_number| line_number < current_line);
+            if let Some(next_line) = next_line {
+                current_line = next_line;
             } else {
                 break;
             }
@@ -660,7 +730,15 @@ pub(super) fn find_next_connected_slice_matrix(
     );
     let mut direction = -1; // -1 = go top to bottom, 1 = go bottom to top
     let mut found_nothing_counter = 0;
+    let mut pass_number = 0;
     loop {
+        pass_number += 1;
+        let direction_name = if direction == -1 { "down" } else { "up" };
+        trace_connected_slice_state(
+            &format!("before pass {pass_number} ({direction_name})"),
+            &connected_matrix,
+            slice_matrix,
+        );
         let added_something = go_direction(slice_matrix, &mut connected_matrix, direction);
         if direction == -1 {
             direction = 1;
@@ -672,7 +750,19 @@ pub(super) fn find_next_connected_slice_matrix(
         } else {
             found_nothing_counter += 1;
         }
+        trace_connected_slice_state(
+            &format!(
+                "after pass {pass_number} ({direction_name}, added={added_something}, empty_passes={found_nothing_counter})"
+            ),
+            &connected_matrix,
+            slice_matrix,
+        );
         if found_nothing_counter >= 2 {
+            if connected_slice_trace_enabled() {
+                eprintln!(
+                    "[find_connected_slices] stopping after {found_nothing_counter} consecutive empty passes"
+                );
+            }
             break;
         }
     }
@@ -687,10 +777,65 @@ pub fn find_connected_slices(slice_matrix: &mut SliceMatrix) -> Vec<SliceMatrix>
     let mut connected_matrices = Vec::new();
 
     while let Some(connected_slice_matrix) = find_next_connected_slice_matrix(slice_matrix) {
+        if connected_slice_trace_enabled() {
+            eprintln!(
+                "[find_connected_slices] completed component {}: {:?}",
+                connected_matrices.len() + 1,
+                connected_slice_summary(&connected_slice_matrix),
+            );
+        }
         connected_matrices.push(connected_slice_matrix);
     }
 
+    if connected_slice_trace_enabled() {
+        eprintln!(
+            "[find_connected_slices] returning {} component(s)",
+            connected_matrices.len()
+        );
+    }
+
     connected_matrices
+}
+
+pub fn get_overlaps(line1: &SliceLine, line2: &SliceLine) -> SmallVec<[TaggedRatio; 16]> {
+    // convert the following code to rust
+    let mut overlaps: SmallVec<[TaggedRatio; 16]> = SmallVec::with_capacity(16);
+    let mut interesting_points: SmallVec<[f64; 16]> = SmallVec::with_capacity(16);
+    interesting_points.push(0.0);
+    interesting_points.push(20000.0);
+    for slice in line1.slices() {
+        interesting_points.push(slice.get_start().get_x());
+        interesting_points.push(slice.get_end().get_x() + 1.0);
+    }
+    for slice in line2.slices() {
+        interesting_points.push(slice.get_start().get_x());
+        interesting_points.push(slice.get_end().get_x() + 1.0);
+    }
+    interesting_points.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    for i in 0..interesting_points.len() - 1 {
+        let from = interesting_points[i];
+        let to = interesting_points[i + 1];
+        if (from - to).abs() < f64::EPSILON {
+            continue; // skip zero-length intervals
+        }
+        let current_midpoint = f64::midpoint(from, to);
+        let pred = |slice: &AnnotatedSlice| {
+            slice.get_start().get_x() <= current_midpoint
+                && (slice.get_end().get_x() + 1.0) >= current_midpoint
+        };
+        let lit = line1.slices().iter().find(|&slice| pred(slice));
+        let rit = line2.slices().iter().find(|&slice| pred(slice));
+        let mut left_tag = Tag::Empty;
+        let mut right_tag = Tag::Empty;
+        if lit.is_some() {
+            left_tag = Tag::Filled;
+        }
+        if rit.is_some() {
+            right_tag = Tag::Filled;
+        }
+        overlaps.push(TaggedRatio::new(Ratio::new(from, to), left_tag, right_tag));
+    }
+    overlaps
 }
 
 #[cfg(test)]

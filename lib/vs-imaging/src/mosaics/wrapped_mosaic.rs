@@ -29,6 +29,12 @@ impl WrappedMosaic {
         }
     }
 
+    pub(super) fn new_unexpanded(slice_matrix: SliceMatrix) -> Self {
+        Self {
+            mosaic: Arc::new(Mutex::new(Mosaic::new_unexpanded(slice_matrix))),
+        }
+    }
+
     pub(super) fn merge_all_slices(&self, other: &WrappedMosaic) -> Result<(), String> {
         let other_snapshot = other.snapshot_mosaic();
         self.mosaic

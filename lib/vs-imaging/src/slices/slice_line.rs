@@ -6,10 +6,10 @@
     clippy::unused_async_trait_impl
 )]
 
-use crate::math::CoordinatedPoint2D;
-use vs_math2d::math::Vec2D;
-
 use super::{AnnotatedSlice, Slice};
+use crate::slices::Tag;
+use crate::{math::CoordinatedPoint2D, slices::funcs::get_overlaps};
+use vs_math2d::math::Vec2D;
 
 #[derive(Clone)]
 pub struct SliceLine {
@@ -160,15 +160,9 @@ impl SliceLine {
 
     #[must_use]
     pub fn overlaps_in_any_way(&self, other: &SliceLine) -> bool {
-        self.slices.iter().any(|slice| {
-            other.slices.iter().any(|other_slice| {
-                let start = slice.slice().get_start().get_x();
-                let end = slice.slice().get_end().get_x();
-                let other_start = other_slice.slice().get_start().get_x();
-                let other_end = other_slice.slice().get_end().get_x();
-                (start <= other_end - 1.0 && end >= other_start + 1.0)
-                    || (other_start <= end - 1.0 && other_end >= start + 1.0)
-            })
+        let overlaps = get_overlaps(self, other);
+        overlaps.iter().any(|tagged_ratio| {
+            tagged_ratio.left_tag() == Tag::Filled && tagged_ratio.right_tag() == Tag::Filled
         })
     }
 

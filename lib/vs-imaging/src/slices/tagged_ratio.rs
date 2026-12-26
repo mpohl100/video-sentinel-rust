@@ -9,14 +9,15 @@
 use super::{Ratio, Tag};
 
 #[derive(Clone)]
-pub(super) struct TaggedRatio {
+pub struct TaggedRatio {
     ratio: Ratio,
     left_tag: Tag,
     right_tag: Tag,
 }
 
 impl TaggedRatio {
-    pub(super) fn new(ratio: Ratio, left_tag: Tag, right_tag: Tag) -> Self {
+    #[must_use]
+    pub fn new(ratio: Ratio, left_tag: Tag, right_tag: Tag) -> Self {
         Self {
             ratio,
             left_tag,
@@ -24,15 +25,18 @@ impl TaggedRatio {
         }
     }
 
-    pub(super) fn ratio(&self) -> &Ratio {
+    #[must_use]
+    pub fn ratio(&self) -> &Ratio {
         &self.ratio
     }
 
-    pub(super) fn left_tag(&self) -> Tag {
+    #[must_use]
+    pub fn left_tag(&self) -> Tag {
         self.left_tag
     }
 
-    pub(super) fn right_tag(&self) -> Tag {
+    #[must_use]
+    pub fn right_tag(&self) -> Tag {
         self.right_tag
     }
 }
