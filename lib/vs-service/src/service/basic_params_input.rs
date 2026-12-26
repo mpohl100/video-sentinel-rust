@@ -698,12 +698,7 @@ mod tests {
             .as_ref()
             .expect("ASCII art should be enabled");
         assert_eq!(ascii_art.ascii_str.lines().count(), 12);
-        assert!(
-            ascii_art
-                .ascii_str
-                .lines()
-                .all(|row| row == "aaaaaaaaaaaa")
-        );
+        assert!(ascii_art.ascii_str.lines().all(|row| row == "aaaaaaaaaaaa"));
         assert_eq!(
             ascii_art.color_map.get(&'a'),
             Some(&crate::service::RgbColor {
