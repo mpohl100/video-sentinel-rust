@@ -441,7 +441,7 @@ fn deduce_enriched_mosaic_with_slice_colors<S: EnrichmentSource>(
     ));
     let slice_matrix_output: Vec<SliceLine> = slice_matrix
         .get_slice_lines()
-        .into_iter()
+        .iter()
         .map(|slice_line| SliceLine {
             line_number: slice_line.get_line_number(),
             slices: slice_line
