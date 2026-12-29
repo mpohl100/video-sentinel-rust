@@ -87,9 +87,8 @@ mod tests {
         matrix.add(SliceLine::new(2, vec![annotated_slice(1.0, 2.0, 3.0, 2)]));
         matrix.add(SliceLine::new(3, vec![annotated_slice(1.0, 3.0, 3.0, 3)]));
 
-        let expanded_lines = WrappedMosaic::new(matrix)
-            .get_slice_matrix()
-            .get_slice_lines();
+        let slice_matrix = WrappedMosaic::new(matrix).get_slice_matrix();
+        let expanded_lines = slice_matrix.get_slice_lines();
 
         assert_eq!(expanded_lines.len(), 6);
         assert_eq!(expanded_lines.first().unwrap().get_line_number(), 0);
