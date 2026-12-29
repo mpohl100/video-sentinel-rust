@@ -35,7 +35,7 @@ fn pipeline_benchmarks(c: &mut criterion::Criterion) {
     bench_with_setup(
         &mut group,
         "slices_calculate_slices",
-        Duration::from_millis(400),
+        Duration::from_millis(700),
         || frame.clone(),
         |image: WrappedRgbImage| {
             calculate_slices(&image, frame_rectangle, basic_params())

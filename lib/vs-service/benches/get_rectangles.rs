@@ -44,7 +44,7 @@ fn get_rectangles_benchmarks(c: &mut criterion::Criterion) {
     bench_with_setup(
         &mut group,
         "service_get_rectangles_ordinary",
-        Duration::from_millis(550),
+        Duration::from_millis(5000),
         || {
             let index = ordinary_index.get();
             ordinary_index.set((index + 1) % frames.len());
@@ -63,7 +63,7 @@ fn get_rectangles_benchmarks(c: &mut criterion::Criterion) {
     bench_with_setup(
         &mut group,
         "service_get_rectangles_eye",
-        Duration::from_secs(5),
+        Duration::from_secs(8),
         || {
             let index = eye_index.get();
             eye_index.set((index + 1) % frames.len());
@@ -80,7 +80,7 @@ fn get_rectangles_benchmarks(c: &mut criterion::Criterion) {
     bench_with_setup(
         &mut group,
         "service_get_rectangles_object",
-        Duration::from_secs(2),
+        Duration::from_secs(4),
         || {
             let index = object_index.get();
             object_index.set((index + 1) % frames.len());
