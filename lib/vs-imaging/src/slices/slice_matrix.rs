@@ -584,8 +584,8 @@ impl SliceMatrix {
     }
 
     #[must_use]
-    pub fn get_slice_lines(&self) -> Vec<SliceLine> {
-        self.lines.clone()
+    pub fn get_slice_lines(&self) -> &Vec<SliceLine> {
+        &self.lines
     }
 
     pub fn expand(&mut self) {
